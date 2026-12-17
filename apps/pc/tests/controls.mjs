@@ -14,6 +14,11 @@ try {
     page.getByRole("button", { name, exact: true }).click();
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "贵宾席颜色" }).waitFor();
+  const fits = await page
+    .locator(".ink-list")
+    .evaluate((el) => el.scrollWidth <= el.clientWidth);
+  assert.ok(fits, "价位区操作应完整显示在右栏");
   await click("管理价位区");
   const dialog = page.getByRole("dialog", { name: "管理价位区" });
   await dialog.waitFor();

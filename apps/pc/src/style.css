@@ -806,6 +806,7 @@ aside select {
   left: 15px;
 }
 .ink-list {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 7px;
   margin-bottom: 9px;
