@@ -1,5 +1,10 @@
 import {
   uid,
+  seats,
+  fanCenter,
+  placeFan,
+  rowCount,
+  transform,
   world,
   local,
   rowMode,
@@ -21,6 +26,7 @@ export function canSplitGrid(b: Block) {
   return (
     b.kind === "rows" &&
     !b.curve &&
+    !b.rowWidths &&
     !b.extra &&
     !b.ellipse &&
     b.layout !== "扇形" &&
@@ -166,4 +172,115 @@ export function joinWithAisle(a: Block, b: Block) {
       reverse: left.reverse,
     },
   );
+}
+
+export function canSplitRows(b: Block) {
+  return (
+    canSplitGrid(b) ||
+    (b.kind === "rows" &&
+      !b.ellipse &&
+      b.numbering === "连续" &&
+      (b.layout === "扇形" || !!b.curve || !!b.rowWidths))
+  );
+}
+export function splitRows(b: Block, after: number): Block[] {
+  if (canSplitGrid(b)) return splitGrid(b, after);
+  if (
+    !canSplitRows(b) ||
+    !Number.isInteger(after) ||
+    after < 1 ||
+    after >= b.cols
+  )
+    throw Error("请选连续编号的直排、弧形或扇形看台");
+  const fan = b.layout === "扇形",
+    cuts = aisleCuts(b),
+    sign = b.mirrored ? -1 : 1;
+  const widths = Array.from({ length: b.rows }, (_, r) => rowCount(b, r));
+  const split = widths.map((n) =>
+    fan ? Math.round((n * after) / b.cols) : after,
+  );
+  if (split.some((n, r) => n < 1 || n >= widths[r]))
+    throw Error("切点需要在每排内保留两段座位");
+  const original = seats({
+    ...b,
+    overrides: Object.fromEntries(
+      Object.entries(b.overrides).map(([k, v]) => [k, { fit: v.fit }]),
+    ),
+  });
+  return [false, true].map((back) => {
+    const from = back ? after : 0,
+      to = back ? b.cols : after;
+    const starts = split.map(
+      (n, r) =>
+        b.first +
+        (b.rowOffsets?.[r] ?? 0) +
+        (b.reverse ? (back ? 0 : widths[r] - n) : back ? n : 0),
+    );
+    const part: Block = {
+      ...b,
+      id: back ? uid() : b.id,
+      section: b.section || b.name,
+      name: b.name + (back ? " · 后段" : " · 前段"),
+      cols: to - from,
+      rowWidths: split.map((n, r) => (back ? widths[r] - n : n)),
+      first: starts[0],
+      rowOffsets: starts.map((n) => n - starts[0]),
+      overrides: {},
+      rowBands: { ...b.rowBands },
+      aisles: cuts
+        .filter((n) => n > from && n < to)
+        .map((n) => n - from)
+        .join(","),
+    };
+    const ratio = (part.cols + aisleCuts(part).length) / (b.cols + cuts.length);
+    if (fan) {
+      const angle = b.fanAngle ?? 90;
+      part.fanAngle = angle * ratio;
+      placeFan(
+        part,
+        fanCenter(b),
+        b.rotation + (sign * (back ? -1 : 1) * (angle - part.fanAngle)) / 2,
+      );
+    } else {
+      const x = ((back ? 1 : -1) * (span(b) - span(part))) / 2;
+      Object.assign(
+        part,
+        world(b, { x: x * sign, y: -b.curve * ((2 * x) / span(b)) ** 2 }),
+      );
+      part.curve = b.curve * (span(part) / span(b)) ** 2;
+    }
+    // Reproject the source grid into each child's local axes, independently of manual nudges.
+    const generated = seats(part);
+    let cursor = 0,
+      base = 0;
+    for (let r = 0; r < b.rows; r++) {
+      const first = back ? split[r] : 0,
+        last = back ? widths[r] : split[r];
+      for (let c = first; c < last; c++) {
+        const old = original[base + c],
+          s = generated[cursor++];
+        const target = local(part, world(b, old));
+        const fit = {
+          x: sign * (target.x - s.x),
+          y: target.y - s.y,
+          angle: sign * (b.rotation + old.angle - part.rotation - s.angle),
+          ...(old.aisleBefore === s.aisleBefore
+            ? {}
+            : { aisleBefore: old.aisleBefore }),
+        };
+        const meta = b.overrides[old.key] ?? {};
+        const next = { ...meta, fit };
+        if (meta.offset) {
+          const delta = transform(
+            { x: sign * meta.offset.x, y: meta.offset.y },
+            b.rotation - part.rotation,
+          );
+          next.offset = { x: sign * delta.x, y: delta.y };
+        }
+        part.overrides[s.key] = next;
+      }
+      base += widths[r];
+    }
+    return part;
+  });
 }

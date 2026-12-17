@@ -498,3 +498,146 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   assert.equal(seats(joined)[8].num, 9);
   assert.equal(joined.y, 10);
 }
+{
+  const { splitRows, fillBoundary, clearPosition, obstacles } =
+    await import("@ep/venue-core");
+  const { block, seats, geometry, fanCenter } = await import("@ep/venue-model");
+  for (const layout of ["弧形", "扇形"])
+    for (const mirrored of [false, true])
+      for (const reverse of [false, true]) {
+        const b = block("rows", "曲线", 53, -77, "0", {
+          rows: 6,
+          cols: 11,
+          layout,
+          rotation: 28,
+          curve: layout === "扇形" ? 0 : 24,
+          extra: 1,
+          fanAngle: 123,
+          aisles: "3,8",
+          reverse,
+          mirrored,
+          rowBands: { 1: "2" },
+          overrides: {
+            "0-7": { offset: { x: 5, y: 8 }, accessible: true },
+            "1-10": { removed: true },
+            "3-2": { note: "视线", band: "1" },
+          },
+        });
+        const snapshot = (b) =>
+          seats(b).map((s) => {
+            const p = world(b, s);
+            return [
+              s.row,
+              s.num,
+              Math.round(p.x * 1e5),
+              Math.round(p.y * 1e5),
+              Math.round(((s.angle + b.rotation + 720) % 360) * 1e5),
+              s.note,
+              s.band,
+              s.accessible,
+              s.aisleBefore,
+            ];
+          });
+        for (const k of [1, 3, 5, 9, 10]) {
+          const parts = splitRows(b, k);
+          assert.deepEqual(parts.flatMap(snapshot).sort(), snapshot(b).sort());
+          if (layout === "扇形")
+            for (const part of parts) {
+              const c = fanCenter(part),
+                q = fanCenter(b);
+              assert.ok(Math.hypot(c.x - q.x, c.y - q.y) < 1e-6);
+            }
+        }
+      }
+  const border = block("boundary", "北区", 0, 0, "1", {
+    w: 190,
+    h: 152,
+    rotation: 25,
+    polygon: [
+      { x: -0.5, y: -0.5 },
+      { x: 0.5, y: -0.5 },
+      { x: 0, y: 0.5 },
+    ],
+  });
+  const platform = block("stage", "舞台", 0, 0, "1", { w: 44, h: 44 });
+  const existing = [geometry(platform)];
+  const { grid, count } = fillBoundary(border, existing, 19, 22);
+  assert.ok(count > 0 && count < 60);
+  assert.equal(seats(grid).length, count);
+  assert.equal(
+    fillBoundary(border, [...existing, geometry(grid)], 19, 22).count,
+    0,
+  );
+  assert.throws(() => fillBoundary(border, existing, 0, 19));
+  const hit = obstacles(existing);
+  assert.ok(seats(grid).every((s) => !hit(world(grid, s))));
+  const shift = clearPosition([{ x: 0, y: 0 }], hit);
+  assert.ok(shift && !hit(shift));
+  assert.equal(
+    clearPosition([{ x: 0, y: 0 }], () => true),
+    null,
+  );
+  console.log(
+    "Arc and fan split positions, angle, offsets, obstacle lookup and clipped fill verified",
+  );
+}
+{
+  const { block, seats } = await import("@ep/venue-model");
+  const engine = createEditor(source);
+  const a = block("rows", "A", 0, 0, "0", {
+    cols: 3,
+    rotation: 90,
+    mirrored: true,
+  });
+  const b = block("rows", "B", 100, 0, "1", { cols: 3 });
+  engine.add(a);
+  engine.add(b);
+  const gesture = createInteraction(engine, {
+    worldAt: (e) => ({ x: e.clientX, y: e.clientY }),
+    screenAt: (x, y) => ({ x, y }),
+    scale: () => 1,
+    origin: () => ({ x: 0, y: 0 }),
+    pan: noOp,
+    capture: noOp,
+    release: noOp,
+    hint: noOp,
+    redraw: noOp,
+  });
+  engine.choose("seat");
+  engine.seatMove.value = true;
+  engine.select([seats(a)[1].id, seats(b)[1].id]);
+  const origin = { ...at, clientX: 0, clientY: 0 },
+    dest = { ...origin, clientX: 36, clientY: 34 };
+  gesture.down(origin);
+  gesture.move(dest);
+  for (const o of [a, b]) {
+    const q = world(o, seats(o)[1]);
+    assert.ok(Math.abs(q.x - o.x - 36) < 1e-6 && Math.abs(q.y - 34) < 1e-6);
+  }
+  gesture.cancel();
+  assert.deepEqual(a.overrides, {});
+  assert.deepEqual(b.overrides, {});
+  gesture.down(origin);
+  gesture.end(dest);
+  engine.undo();
+  assert.deepEqual(engine.area.value.blocks[0].overrides, {});
+  engine.avoid.value = true;
+  engine.snap.value = false;
+  gesture.down(origin);
+  gesture.end({ ...origin, clientX: 100 });
+  const [moved, fixed] = engine.shapes.value;
+  assert.ok(
+    moved.list.every((s) =>
+      fixed.list.every((t) => {
+        const p = world(moved.b, s),
+          q = world(fixed.b, t);
+        return Math.hypot(p.x - q.x, p.y - q.y) >= 16;
+      }),
+    ),
+  );
+  engine.undo();
+  assert.equal(engine.area.value.blocks[0].x, 0);
+  console.log(
+    "Mirrored multi-seat adjustments, cancellation, stand avoidance and undo verified",
+  );
+}

@@ -763,6 +763,19 @@ components:
       type: object
       additionalProperties: false
       properties:
+        excluded:
+          type: boolean
+        offset:
+          $ref: "#/components/schemas/Point"
+        fit:
+          type: object
+          additionalProperties: false
+          required: [x, y, angle]
+          properties:
+            x: {type: number}
+            y: {type: number}
+            angle: {type: number}
+            aisleBefore: {type: boolean}
         band:
           type: string
           minLength: 1
@@ -871,6 +884,12 @@ components:
           type: boolean
         reverse:
           type: boolean
+        rowWidths:
+          type: array
+          maxItems: 100
+          items:
+            type: integer
+            minimum: 1
         rowOffsets:
           type: array
           items:

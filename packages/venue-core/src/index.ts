@@ -9,3 +9,4 @@ export * from "./stadium";
 export * from "./join";
 export * from "./templates";
 export * from "./rows";
+export * from "./placement";

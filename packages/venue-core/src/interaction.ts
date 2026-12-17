@@ -1,3 +1,4 @@
+import { obstacles, clearPosition } from "./placement";
 import { joinTargets } from "./join";
 import { reshapeFan, overlapsFan } from "./stands";
 import {
@@ -168,7 +169,48 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     clearPolygon();
     ed.add(b);
   }
+  let bending: { b: Block; mid: Point } | undefined;
+  function finishCurve() {
+    if (!bending) return;
+    const b = bending.b;
+    clearCurve();
+    ed.add(b);
+  }
+  function clearCurve() {
+    if (!bending) return;
+    bending = undefined;
+    tooltip.value = "";
+    redraw();
+  }
+  function bend(p: Point) {
+    if (!bending) return;
+    const { b, mid } = bending;
+    const depth = Math.max(
+      -200,
+      Math.min(
+        200,
+        Math.round(
+          transform({ x: p.x - mid.x, y: p.y - mid.y }, -b.rotation).y,
+        ),
+      ),
+    );
+    const shift = transform({ x: 0, y: depth }, b.rotation);
+    Object.assign(b, {
+      curve: depth,
+      layout: depth ? "弧形" : "直排",
+      x: mid.x + shift.x,
+      y: mid.y + shift.y,
+    });
+    tooltip.value = b.cols + " 座 · 弧深 " + depth + " · 单击或回车确认";
+    redraw();
+  }
   function polygonKey(e: KeyboardInput) {
+    if (bending && ["Enter", "Escape"].includes(e.key)) {
+      if (e.key === "Enter") finishCurve();
+      else clearCurve();
+      e.preventDefault();
+      return true;
+    }
     if (!corners.value.length) return false;
     if (e.key === "Enter") finishPolygon();
     else if (
@@ -242,6 +284,7 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
       const seat = o.list.find(
         (s) => Math.abs(s.x - q.x) < 9 && Math.abs(s.y - q.y) < 9,
       );
+      if (!seat && o.clipped) continue;
       if (
         !seat &&
         (o.b.layout === "扇形" || o.b.ellipse) &&
@@ -267,8 +310,11 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
       | "create"
       | "resize"
       | "vertex"
+      | "seatMove"
       | "brush"
       | "bend";
+    translateSeats?: (dx: number, dy: number, restore?: boolean) => void;
+    blocked?: ReturnType<typeof obstacles>;
     grip?: FanGrip;
     secondPoint?: boolean;
     last?: PointerInput;
@@ -308,6 +354,11 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     const p = position(e),
       t = tool.value,
       found = t === "measure" ? undefined : hit(p);
+    if (bending && !space.value && e.button === 0) {
+      bend(p);
+      finishCurve();
+      return;
+    }
     const d: Gesture = {
       mode: "box",
       from: p,
@@ -371,6 +422,8 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
       if (d.mode === "move") {
         if (b.kind === "rows" && chosen.value.size === 1)
           d.join = joinTargets({ ...b }, ed.area.value.blocks);
+        if (ed.avoid.value && ed.selected.value.some((b) => b.kind === "rows"))
+          d.blocked = obstacles(shapes.value, chosen.value);
         d.moving = bounds(shapes.value.filter((o) => chosen.value.has(o.b.id)));
         d.targets = shapes.value
           .filter((o) => !chosen.value.has(o.b.id))
@@ -395,11 +448,49 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
         }));
     } else if (t === "seat" && found?.seat) {
       const id = found.seat.id;
-      ed.select(
-        (e.shiftKey || ed.toggleSeats) && chosen.value.has(id)
-          ? ids.value.filter((i) => i !== id)
-          : [...(ed.toggleSeats ? ids.value : d.base), id],
-      );
+      if (ed.seatMove.value && !ed.toggleSeats && !e.shiftKey) {
+        if (!chosen.value.has(id)) ed.select([id]);
+        const picks = ed.picks.value;
+        const originals = new Map(picks.map(({ b }) => [b, b.overrides]));
+        const blocked = obstacles(shapes.value, chosen.value);
+        d.mode = "seatMove";
+        d.translateSeats = (dx, dy, restore = false) => {
+          if (restore || (!dx && !dy)) {
+            for (const [b, initial] of originals) b.overrides = initial;
+            tooltip.value = "";
+            return;
+          }
+          if (
+            picks.some(({ b, s }) => {
+              const q = world(b, s);
+              return blocked({ x: q.x + dx, y: q.y + dy });
+            })
+          ) {
+            tooltip.value = "与座位或物体重叠，保留上一个有效位置";
+            return;
+          }
+          const next = new Map<Block, Block["overrides"]>();
+          for (const [b, m] of originals) next.set(b, { ...m });
+          for (const { b, s } of picks) {
+            const delta = transform({ x: dx, y: dy }, -b.rotation);
+            const meta = originals.get(b)![s.key] ?? {};
+            next.get(b)![s.key] = {
+              ...meta,
+              offset: {
+                x: (meta.offset?.x ?? 0) + delta.x * (b.mirrored ? -1 : 1),
+                y: (meta.offset?.y ?? 0) + delta.y,
+              },
+            };
+          }
+          for (const [b, m] of next) b.overrides = m;
+          tooltip.value = picks.length + " 座 · 偏移 " + dx + " / " + dy;
+        };
+      } else
+        ed.select(
+          (e.shiftKey || ed.toggleSeats) && chosen.value.has(id)
+            ? ids.value.filter((i) => i !== id)
+            : [...(ed.toggleSeats ? ids.value : d.base), id],
+        );
     } else ed.select(d.base);
     drag = d;
     port.capture(e.pointerId);
@@ -409,6 +500,10 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     const p = position(e),
       d = drag;
     if (!d) {
+      if (bending) {
+        bend(p);
+        return;
+      }
       if (tool.value === "measure" && !space.value && !preview.value) {
         port.hint("", "crosshair");
         const last = measurement.value;
@@ -448,23 +543,25 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
         tip,
         preview.value || space.value || tool.value === "pan"
           ? "grab"
-          : tool.value !== "select"
-            ? "crosshair"
-            : h?.grip
-              ? "grab"
-              : h?.bend
-                ? "ns-resize"
-                : h?.vertex !== undefined
-                  ? "crosshair"
-                  : h?.corner
-                    ? h.corner.x === h.corner.y
-                      ? "nwse-resize"
-                      : "nesw-resize"
-                    : h?.rotate
-                      ? "crosshair"
-                      : h
-                        ? "move"
-                        : "default",
+          : s && tool.value === "seat" && ed.seatMove.value
+            ? "move"
+            : tool.value !== "select"
+              ? "crosshair"
+              : h?.grip
+                ? "grab"
+                : h?.bend
+                  ? "ns-resize"
+                  : h?.vertex !== undefined
+                    ? "crosshair"
+                    : h?.corner
+                      ? h.corner.x === h.corner.y
+                        ? "nwse-resize"
+                        : "nesw-resize"
+                      : h?.rotate
+                        ? "crosshair"
+                        : h
+                          ? "move"
+                          : "default",
       );
       return;
     }
@@ -481,6 +578,16 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     d.to = p;
     const dx = p.x - d.from.x,
       dy = p.y - d.from.y;
+    if (d.translateSeats) {
+      const stay = Math.hypot(dx, dy) * port.scale() < 3;
+      const horizontal = Math.abs(dx) > Math.abs(dy);
+      d.translateSeats(
+        stay || (e.shiftKey && !horizontal) ? 0 : Math.round(dx),
+        stay || (e.shiftKey && horizontal) ? 0 : Math.round(dy),
+      );
+      redraw();
+      return;
+    }
     if (d.mode === "pan") {
       port.pan(
         d.start.x + e.clientX - d.screen.x,
@@ -749,6 +856,27 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
         Math.hypot(e.clientX - d.screen.x, e.clientY - d.screen.y) >= 4;
       measure(d.from, done ? position(e) : d.from, !!done, e.shiftKey);
     }
+    if (
+      d.blocked &&
+      !e.altKey &&
+      Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y) * port.scale() > 3
+    ) {
+      const moving = shapes.value
+        .filter((o) => chosen.value.has(o.b.id))
+        .flatMap(({ b, list }) => list.map((s) => world(b, s)));
+      const shift = clearPosition(moving, d.blocked);
+      if (!shift) {
+        for (const { b, x, y, rotation } of d.poses)
+          Object.assign(b, { x, y, rotation });
+        ed.notify("周围空间不足，已恢复原位");
+      } else if (shift.x || shift.y) {
+        for (const { b } of d.poses) {
+          b.x += shift.x;
+          b.y += shift.y;
+        }
+        ed.notify("已自动避开相邻座位或物体");
+      }
+    }
     if (d.mode === "brush") ed.paint(new Set(touched.keys()));
     resetStroke();
     drag = undefined;
@@ -769,14 +897,27 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
         corners.value.push(d.to);
         cursor = d.to;
       }
+    } else if (
+      d.draft?.kind === "rows" &&
+      ed.freeRow.value &&
+      ed.curveRow.value
+    ) {
+      const b = d.draft;
+      if (b.cols < 3) ed.notify("请至少拖出三个座位再设置弧度");
+      else {
+        bending = { b, mid: { x: b.x, y: b.y } };
+        tooltip.value = "移动鼠标调整弧度 · 单击确认 · Esc 取消";
+      }
     } else if (d.draft) ed.add(d.draft);
-    if (d.poses.length) ed.commit(d.before);
+    if (d.poses.length || d.translateSeats) ed.commit(d.before);
     redraw();
   }
   function cancel() {
+    clearCurve();
     clearMeasure();
     resetStroke();
     if (!drag) return;
+    drag.translateSeats?.(0, 0, true);
     for (const { b, ...pose } of drag.poses) Object.assign(b, pose);
     drag = undefined;
     tooltip.value = "";
@@ -816,6 +957,10 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     corners,
     guides,
     touched,
+    clearCurve,
+    get draft() {
+      return bending?.b ?? drag?.draft;
+    },
     get cursor() {
       return cursor;
     },

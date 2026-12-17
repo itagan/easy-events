@@ -83,9 +83,11 @@ import { sameRing, fitFanArc, overlapsFan } from "@ep/venue-core";
 import RowGuides from "./RowGuides.vue";
 import {
   canSplitGrid,
+  canSplitRows,
+  fillBoundary,
   joinWithAisle,
   mergeGrids,
-  splitGrid,
+  splitRows,
   validate,
 } from "@ep/venue-core";
 import TemplatePicker from "./TemplatePicker.vue";
@@ -99,6 +101,8 @@ import CanvasRulers from "./CanvasRulers.vue";
 import { useScene } from "./scene";
 import {
   type Block,
+  seats,
+  world,
   type Layout,
   layoutOf,
   capacity,
@@ -135,6 +139,9 @@ const {
   brushCount,
   layout,
   snap,
+  avoid,
+  seatMove,
+  curveRow,
   past,
   future,
   message,
@@ -188,6 +195,7 @@ const {
   polygonKey,
   finishPolygon,
   clearPolygon,
+  clearCurve,
 } = useScene(host, ed);
 const drawRows = ref(3),
   drawCols = ref(8);
@@ -261,12 +269,16 @@ const context = computed(
                 : "点击座位排查看属性 · 拖动框选物体",
       measure: "点击两点或拖动测距 · Shift 限制水平或垂直 · Esc 退出",
       brush: "按住拖动连续刷区 · Alt 单击吸取价位 · Esc 取消",
-      seat: "拖动框选座位，按住 Shift 追加选择",
+      seat: seatMove.value
+        ? "拖动选中座位 · Shift 限制方向 · Esc 取消"
+        : "拖动框选座位，按住 Shift 追加选择",
       pan: "拖动画布 · 滚轮缩放",
       boundary: "点击添加边界角点 · Enter 闭合 · 拖动绘制矩形",
-      rows: ed.freeRow.value
-        ? "从首座拖向末座 · Shift 按 15° 对齐"
-        : "从首座拖动，横向定座数，纵向定排数",
+      rows: curveRow.value
+        ? "先拖出首末座，再移动调整弧度 · 单击确认"
+        : ed.freeRow.value
+          ? "从首座拖向末座 · Shift 按 15° 对齐"
+          : "从首座拖动，横向定座数，纵向定排数",
       table: "点击放置圆桌，或拖动指定直径",
       standing: "单击添加角点，或拖动绘制矩形站区",
       stage: "拖动绘制舞台或物体",
@@ -346,8 +358,86 @@ const curveField: ["curve", string, number, number] = [
   200,
 ];
 const { freeRow } = ed;
+function drawMode(mode: "矩形拉排" | "自由单排" | "曲线单排") {
+  clearCurve();
+  freeRow.value = mode !== "矩形拉排";
+  curveRow.value = mode === "曲线单排";
+}
+const fillOpen = ref(false),
+  fillGap = ref(19),
+  fillStep = ref(22);
+watch([() => current.value?.id, tool, preview], () => (fillOpen.value = false));
+const proposed = computed<
+  { grid?: Block; count?: number; error?: string } | undefined
+>(() => {
+  const b = current.value;
+  if (!fillOpen.value || b?.kind !== "boundary") return;
+  try {
+    return fillBoundary(b, ed.shapes.value, fillGap.value, fillStep.value);
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+});
+const fillDots = computed(() => {
+  const p = proposed.value;
+  if (!p?.grid) return "";
+  const screen = camera.value;
+  const grid = p.grid;
+  return seats(grid)
+    .map((s) => {
+      const q = world(grid, s);
+      return (
+        "M" +
+        (q.x * screen.scale + screen.x) +
+        " " +
+        (q.y * screen.scale + screen.y) +
+        "h.01"
+      );
+    })
+    .join("");
+});
+function applyFill() {
+  const p = proposed.value;
+  if (!p?.grid || !p.count) return;
+  const draft = ed.exportPlan();
+  draft.areas[ed.index.value].blocks.push(p.grid);
+  const issue = validate(draft);
+  if (issue) return notify(issue);
+  ed.add(p.grid);
+  fillOpen.value = false;
+  notify("已填充 " + p.count + " 座");
+}
+function colorEnclosed() {
+  const b = current.value;
+  if (!b) return;
+  const hits = new Set(enclosed.value);
+  const targets = ed.shapes.value;
+  edit(() => {
+    for (const { b: block, list } of targets) {
+      const overrides = { ...block.overrides };
+      let changed = false;
+      for (const s of list)
+        if (hits.has(s.id)) {
+          overrides[s.key] = { ...overrides[s.key], band: b.band };
+          changed = true;
+        }
+      if (changed) block.overrides = overrides;
+    }
+  });
+  notify("已将区内 " + hits.size + " 座设为边界价位");
+}
+function resetOffsets() {
+  const picked = picks.value;
+  edit(() => {
+    for (const { b, s } of picked) {
+      const meta = b.overrides[s.key];
+      if (meta) delete meta.offset;
+    }
+  });
+}
+
 function switchLayout(l: Layout) {
-  freeRow.value = false;
+  drawMode("矩形拉排");
   ed.switchLayout(l);
 }
 const guideMode = ref<"过道" | "拆分">();
@@ -361,7 +451,7 @@ function replaceRows(after?: number, reflow = false) {
     const next =
       after === undefined
         ? [(reflow ? joinWithAisle : mergeGrids)(rows[0], rows[1])]
-        : splitGrid(rows[0], after);
+        : splitRows(rows[0], after);
     const replace = (blocks: Block[]) =>
       blocks.flatMap((b) =>
         b.id === rows[0].id ? next : rows.some((r) => r.id === b.id) ? [] : [b],
@@ -392,6 +482,8 @@ function setCuts(parts: number[]) {
   const b = current.value!;
   edit(() => {
     const center = b.layout === "扇形" ? fanCenter(b) : null;
+    for (const meta of Object.values(b.overrides))
+      if (meta.fit) delete meta.fit.aisleBefore;
     b.aisles = [...new Set(parts)].sort((a, b) => a - b).join(",");
     if (center) placeFan(b, center, b.rotation);
   });
@@ -850,6 +942,15 @@ function restoreSeats() {
       <template v-if="!preview">
         <button
           class="snap"
+          :aria-pressed="avoid"
+          :class="{ active: avoid }"
+          title="自动避让座位和物体，拖动时按 Alt 暂停"
+          @click="avoid = !avoid"
+        >
+          <MoveHorizontal />避让
+        </button>
+        <button
+          class="snap"
           :class="{ active: rulers }"
           :aria-pressed="rulers"
           title="显示或隐藏标尺"
@@ -961,6 +1062,26 @@ function restoreSeats() {
       </div>
       <div key="board" class="board" :class="{ ruled: rulers && !preview }">
         <div class="hall" ref="host" aria-label="场馆画布"></div>
+        <svg
+          v-if="fillDots"
+          style="
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+          "
+          aria-hidden="true"
+        >
+          <path
+            :d="fillDots"
+            stroke="#08776d"
+            :stroke-width="Math.max(1, 13 * camera.scale)"
+            stroke-linecap="round"
+            opacity=".62"
+            fill="none"
+          />
+        </svg>
         <RowGuides
           v-if="guideMode && rowBlock && !preview"
           :block="rowBlock"
@@ -1043,14 +1164,24 @@ function restoreSeats() {
           >
           <template v-else>
             <div v-if="tool === 'rows' && !rowBlock" class="segments">
-              <button :class="{ active: !freeRow }" @click="freeRow = false">
-                矩形拉排
-              </button>
-              <button :class="{ active: freeRow }" @click="freeRow = true">
-                自由单排
+              <button
+                v-for="(name, i) in [
+                  '矩形拉排',
+                  '自由单排',
+                  '曲线单排',
+                ] as const"
+                :key="name"
+                :class="{ active: i === (curveRow ? 2 : freeRow ? 1 : 0) }"
+                @click="drawMode(name)"
+              >
+                {{ name }}
               </button>
             </div>
-            <p v-if="tool === 'rows' && freeRow && !rowBlock">
+            <p v-if="tool === 'rows' && curveRow && !rowBlock">
+              沿首座到末座拖出至少 3
+              座，松开后移动指针设置弧度。单击或回车完成，Esc 取消。
+            </p>
+            <p v-else-if="tool === 'rows' && freeRow && !rowBlock">
               按下确定首座，向任意方向拖出座位。按住 Shift 对齐
               15°，单击放置一个座位。
             </p>
@@ -1202,7 +1333,7 @@ function restoreSeats() {
                 v-for="m in ['过道', '拆分'] as const"
                 :key="m"
                 :class="guideMode === m ? 'primary' : 'outline'"
-                :disabled="m === '拆分' && !canSplitGrid(rowBlock)"
+                :disabled="m === '拆分' && !canSplitRows(rowBlock)"
                 @click="guideMode = guideMode === m ? undefined : m"
               >
                 {{ m === "过道" ? "编辑过道" : "拆分排块" }}
@@ -1215,8 +1346,8 @@ function restoreSeats() {
                   : "点击首排两座之间的圆点拆分，后段将生成新座位 ID。"
               }}Esc 退出。
             </p>
-            <p v-else-if="!canSplitGrid(rowBlock)">
-              拆分仅支持连续编号的等宽直排。
+            <p v-else-if="!canSplitRows(rowBlock)">
+              请使用连续编号的等宽直排、弧形或扇形排块。
             </p>
             <p v-if="rowBlock.rowOffsets?.length">
               已按扇区逐排接续。改变座数、过道或角度后请重新编排。
@@ -1313,6 +1444,25 @@ function restoreSeats() {
               <X />
             </button>
           </h3>
+          <div class="segments">
+            <button :class="{ active: !seatMove }" @click="seatMove = false">
+              框选座位
+            </button>
+            <button :class="{ active: seatMove }" @click="seatMove = true">
+              拖动座位
+            </button>
+          </div>
+          <p v-if="seatMove">
+            拖动选区微调位置，Shift
+            限制方向。与其他座位或设施重叠时保留上一个有效位置。
+          </p>
+          <button
+            class="outline wide"
+            v-if="picks.some((o) => o.b.overrides[o.s.key]?.offset)"
+            @click="resetOffsets"
+          >
+            恢复座位原位
+          </button>
           <strong>已选 {{ picks.length }} 个座位</strong>
           <p>
             {{ area.name }} ·
@@ -1393,7 +1543,52 @@ function restoreSeats() {
             >
               选中区内 {{ enclosed.length }} 座
             </button>
-            <p>按座位中心判断范围，修改边界不会自动更改票价。</p>
+            <button
+              v-if="enclosed.length"
+              class="outline wide restore"
+              @click="colorEnclosed"
+            >
+              区内统一价位
+            </button>
+            <p>按座位中心判断范围，统一价位会覆盖区内原价位。</p>
+            <button class="outline wide" @click="fillOpen = !fillOpen">
+              {{ fillOpen ? "取消填充" : "智能填充座位" }}
+            </button>
+            <template v-if="fillOpen">
+              <div class="pair">
+                <label
+                  >座距<input
+                    class="field"
+                    type="number"
+                    min="16"
+                    max="200"
+                    v-model.number="fillGap"
+                    aria-label="填充座距"
+                /></label>
+                <label
+                  >排距<input
+                    class="field"
+                    type="number"
+                    min="16"
+                    max="200"
+                    v-model.number="fillStep"
+                    aria-label="填充排距"
+                /></label>
+              </div>
+              <p>
+                {{
+                  proposed?.error ||
+                  "沿边界方向布置，预留边距并跳过已占用位置。座位采用边界价位。"
+                }}
+              </p>
+              <button
+                class="primary wide"
+                :disabled="!proposed?.count"
+                @click="applyFill"
+              >
+                填充 {{ proposed?.count ?? 0 }} 座
+              </button>
+            </template>
           </template>
           <template v-if="current.kind === 'table'"
             ><label>桌子形状</label

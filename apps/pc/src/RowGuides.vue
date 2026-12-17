@@ -17,7 +17,15 @@ const hover = ref(0),
 const guides = computed(() => {
   const b = props.block,
     c = props.camera;
-  const grid = seats({ ...b, overrides: {} });
+  const grid = seats({
+    ...b,
+    overrides: Object.fromEntries(
+      Object.entries(b.overrides).map(([k, m]) => [
+        k,
+        { fit: m.fit, offset: m.offset },
+      ]),
+    ),
+  });
   return Array.from({ length: b.cols - 1 }, (_, i) => {
     const after = i + 1;
     let offset = 0;

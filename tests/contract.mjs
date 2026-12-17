@@ -148,3 +148,21 @@ check(
   block("rows", "看台", 0, 0, "b", { rows: 2, rowOffsets: [0, 2] }),
 );
 check("Block", block("rows", "看台", 0, 0, "b", { rowOffsets: [-1] }), false);
+
+const { splitRows, fillBoundary } = await import("@ep/venue-core");
+for (const part of splitRows(
+  block("rows", "A", 12, 15, "1", {
+    layout: "扇形",
+    rows: 5,
+    cols: 10,
+    aisles: "3,6",
+    overrides: { "2-3": { offset: { x: 2, y: -1 } } },
+  }),
+  4,
+))
+  check("Block", part);
+check(
+  "Block",
+  fillBoundary(block("boundary", "区", 0, 0, "1"), [], 19, 22).grid,
+);
+check("Override", { offset: { x: "1", y: 0 } }, false);

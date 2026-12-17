@@ -3,6 +3,9 @@ export * from "./ellipse";
 export type Kind =
   "rows" | "table" | "standing" | "stage" | "text" | "boundary";
 export type Override = {
+  excluded?: boolean;
+  offset?: Point;
+  fit?: Point & { angle: number; aisleBefore?: boolean };
   band?: string;
   removed?: boolean;
   accessible?: boolean;
@@ -49,6 +52,7 @@ export interface Block {
   reverse: boolean;
   numbering: string;
   rowOffsets?: number[];
+  rowWidths?: number[];
   aisles: string;
   capacity: number;
   color: string;
@@ -161,6 +165,8 @@ export const layoutOf = (b: Block): Layout =>
   b.layout || (b.curve ? "弧形" : "直排");
 export function rowCount(b: Block, r: number) {
   if (b.kind !== "rows") return b.cols;
+  if (r > 0 && b.rowWidths?.[r])
+    return b.cols + Math.max(0, b.rowWidths[r] - b.rowWidths[0]);
   if (b.ellipse)
     return b.cols + Math.floor((r * b.step * ovalTurn(b.ellipse)) / b.gap);
   if (b.layout !== "扇形") return b.cols + r * b.extra;
@@ -212,7 +218,7 @@ export function seats(b: Block) {
     for (let c = 0; c < n; c++) {
       const key = r + "-" + c,
         meta = b.overrides[key] || {};
-      if (meta.removed) continue;
+      if (meta.removed || meta.excluded) continue;
       const i = b.reverse ? n - 1 - c : c;
       const parity =
         b.numbering === "仅奇数" ? 1 : b.numbering === "仅偶数" ? 0 : null;
@@ -267,15 +273,17 @@ export function seats(b: Block) {
           : table
             ? 0
             : Math.atan((8 * x * b.curve) / (span * span));
+      const direction = b.mirrored ? -1 : 1;
       list.push({
-        angle: ((b.mirrored ? 1 : -1) * tangent * 180) / Math.PI,
+        angle: direction * ((meta.fit?.angle ?? 0) - (tangent * 180) / Math.PI),
         rowIndex: r,
         columnIndex: c,
-        aisleBefore: gaps.includes(c),
+        aisleBefore: meta.fit?.aisleBefore ?? gaps.includes(c),
         id: b.id + "/" + key,
         key,
-        x: b.mirrored ? -projectedX : projectedX,
-        y: projectedY,
+        x:
+          direction * (projectedX + (meta.fit?.x ?? 0) + (meta.offset?.x ?? 0)),
+        y: projectedY + (meta.fit?.y ?? 0) + (meta.offset?.y ?? 0),
         z: b.z + b.rise * r,
         row: meta.rowLabel || row,
         autoRow: row,
@@ -334,7 +342,9 @@ export function geometry(b: Block) {
       : b.layout === "扇形"
         ? fanHandle(b)
         : { x: w / 2 + 17, y: (-(b.rows - 1) * b.step) / 2 - b.curve };
-  return { b, list, w, h, cy, handle };
+  const clipped =
+    b.kind === "rows" && Object.values(b.overrides).some((m) => m.excluded);
+  return { b, list, w, h, cy, handle, clipped };
 }
 export function fanHandle(b: Block) {
   const { outer, angle, radius } = fanMetrics(b);

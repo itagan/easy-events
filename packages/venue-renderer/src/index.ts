@@ -85,6 +85,7 @@ export function createScene(ed: Editor) {
   } = input;
   const stop = [
     ed.on("toolChange", () => {
+      input.clearCurve();
       input.clearMeasure();
       clearPolygon();
       clearHover();
@@ -103,7 +104,7 @@ export function createScene(ed: Editor) {
   // Reuse unchanged Pixi objects while moving blocks and drawing a marquee.
   function draw() {
     if (!ready.value) return;
-    const { hovered, cursor, drag } = input;
+    const { hovered, cursor, drag, draft } = input;
     overlay.clear();
     const line = input.measurement.value;
     measureText.visible = !!line;
@@ -270,15 +271,16 @@ export function createScene(ed: Editor) {
       entry.node.angle = b.rotation;
     });
     if (
-      drag?.draft &&
-      ((drag.draft.kind !== "standing" && drag.draft.kind !== "boundary") ||
-        (!corners.value.length &&
+      draft &&
+      ((draft.kind !== "standing" && draft.kind !== "boundary") ||
+        (drag &&
+          !corners.value.length &&
           Math.hypot(drag.to.x - drag.from.x, drag.to.y - drag.from.y) *
             view.scale.x >=
             4))
     ) {
       draftNode = layer.addChild(
-        paintShape(geometry(drag.draft), plan.value.bands, new Set(), false),
+        paintShape(geometry(draft), plan.value.bands, new Set(), false),
       );
       draftNode.alpha = 0.76;
     }
@@ -483,6 +485,7 @@ export function createScene(ed: Editor) {
     clearPolygon,
     distances,
     brushing,
+    clearCurve: input.clearCurve,
     busy: input.busy,
     setAlt: input.setAlt,
   };

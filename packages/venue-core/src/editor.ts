@@ -1,3 +1,4 @@
+import { clearPosition, obstacles } from "./placement";
 import { stadiumLayers, type StadiumOptions } from "./stadium";
 import {
   uniformRing,
@@ -7,6 +8,7 @@ import {
 } from "./stands";
 import {
   uid,
+  seats,
   inside,
   local,
   polygonPoints,
@@ -87,7 +89,10 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
     emit("selectionChange");
   }
 
-  const freeRow = ref(false);
+  const freeRow = ref(false),
+    curveRow = ref(false),
+    seatMove = ref(false),
+    avoid = ref(false);
   const repeat = ref(false);
   const layout = ref<Layout>("直排"),
     brush = ref("单座"),
@@ -161,6 +166,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       b.first,
       b.numbering,
       b.rowOffsets,
+      b.rowWidths,
       b.letters,
       b.rowMode,
       b.reverse,
@@ -525,7 +531,23 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       defaults[kind],
     );
   }
+  function safePlacement(blocks: Block[], upper: Block[][] = []) {
+    if (!avoid.value) return true;
+    const points = blocks.flatMap((b) => seats(b).map((s) => world(b, s)));
+    const shift = clearPosition(points, obstacles(shapes.value));
+    if (!shift) return false;
+    if (shift.x || shift.y) {
+      for (const b of [...blocks, ...upper.flat()]) {
+        b.x += shift.x;
+        b.y += shift.y;
+      }
+      notify("已自动避开相邻座位或物体");
+    }
+    return true;
+  }
   function add(b: Block) {
+    if (b.kind === "rows" && !safePlacement([b]))
+      return notify("周围空间不足，请更换位置");
     edit(() => {
       if (b.kind === "boundary") area.value.blocks.unshift(b);
       else area.value.blocks.push(b);
@@ -624,6 +646,8 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       center,
       area.value.blocks,
     );
+    if (!safePlacement(layers[0], layers.slice(1)))
+      throw Error("周围空间不足，请更换位置");
     edit(() => {
       const [base, ...upper] = layers;
       area.value.blocks.push(...base);
@@ -648,7 +672,9 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
     if (!Number.isFinite(center.x) || !Number.isFinite(center.y))
       throw new RangeError("圆心无效");
     const { b, rotations } = ringTemplate(options, band.value);
-    insertStands(buildStands(b, center, rotations, area.value.blocks));
+    const blocks = buildStands(b, center, rotations, area.value.blocks);
+    if (!safePlacement(blocks)) throw Error("周围空间不足，请更换位置");
+    insertStands(blocks);
   }
   function appendFan(direction: 1 | -1, spacing = 0) {
     const b = current.value;
@@ -685,6 +711,9 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
   return {
     plan,
     freeRow,
+    curveRow,
+    seatMove,
+    avoid,
     boundarySeats,
     repeat,
     layout,

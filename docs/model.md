@@ -48,6 +48,9 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |体育场|ellipse、stadiumId|ellipse.a/b 为半轴，start/end 为弧度。沿法线外扩，按弧长排座。跑道由直道和弯道块组合，不能仅靠 layout 判定整个体育场类型。|
 |编号|rowMode、letters、start、first、reverse、numbering、aisles|排号模式、旧字母开关、起始排、起始座、反向、座号规则、过道切点。过道以逗号分隔，扇形和椭圆按首排比例映射。|
 |扇区接续|rowOffsets?: number[]|连续编号时每排起始值为 first 加 rowOffsets[行索引]，缺省偏移为 0。偏移量是此前扇区该排总列数减去此前扇区首排总列数。反向只改变本排计数方向，移除座保留原序号。|
+|拆分形状|Block.rowWidths、Override.fit|rowWidths 保存拆分时各排物理列数。后排以当前 cols 加相对首排的增量计数。fit.x、fit.y、fit.angle 是相对新排块基础网格的局部校正量，角度用度，aisleBefore 可修正比例取整后的过道。|
+|手动偏移|Override.offset|x、y 使用块内未镜像坐标。展开时先加形状校正和手动偏移，再镜像、旋转和平移。恢复原位只移除 offset。|
+|填充裁剪|Override.excluded|为 true 时该位置不生成库存，恢复手动删座不会恢复裁剪掉的网格点。座号保留网格索引。|
 |其他图元|tableShape、polygon、capacity、objectType、fontSize、color|桌形、归一化多边形顶点、站区容量、物体类别、文字字号和颜色。多边形按宽高展开。|
 |三维扩展|z、rise、height、pitch、roll、modelUrl|块相对标高、逐排抬升、厚度、俯仰、滚转和模型地址。座位绝对高度为区域标高加 z 加行索引乘 rise，单位米。渲染器目前为二维。|
 |局部覆盖|rowBands、overrides|行索引映射和座位键映射。Override 可含 band、removed、accessible、companion、note、rowLabel。|
