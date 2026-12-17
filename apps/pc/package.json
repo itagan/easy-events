@@ -5,7 +5,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit",
-    "test": "VITE_DATA_SOURCE=mock npm run build && node tests/editor.mjs && node tests/ring.mjs && node tests/tickets.mjs && node tests/stock.mjs && node tests/parity.mjs && node tests/library.mjs && node tests/http.mjs",
+    "test": "VITE_DATA_SOURCE=mock npm run build && node tests/editor.mjs && node tests/ring.mjs && node tests/layout.mjs && node tests/tickets.mjs && node tests/stock.mjs && node tests/parity.mjs && node tests/library.mjs && node tests/http.mjs",
     "prebuild": "npm --prefix ../.. run api:types",
     "pretypecheck": "npm --prefix ../.. run api:types",
     "predev": "npm --prefix ../.. run api:types"

@@ -7,6 +7,10 @@ import {
 } from "./stands";
 import {
   uid,
+  inside,
+  local,
+  polygonPoints,
+  world,
   fanCenter,
   placeFan,
   transform,
@@ -46,12 +50,14 @@ export const tools = [
   "stage",
   "text",
   "measure",
+  "boundary",
 ] as const;
 export type Tool = (typeof tools)[number];
 export const names = {
   rows: "座位排",
   table: "桌位",
   standing: "站立区",
+  boundary: "分区边界",
   stage: "舞台或物体",
   text: "文本标签",
 };
@@ -81,6 +87,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
     emit("selectionChange");
   }
 
+  const freeRow = ref(false);
   const repeat = ref(false);
   const layout = ref<Layout>("直排"),
     brush = ref("单座"),
@@ -153,6 +160,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       b.start,
       b.first,
       b.numbering,
+      b.rowOffsets,
       b.letters,
       b.rowMode,
       b.reverse,
@@ -401,6 +409,20 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
         }
     });
   }
+  function boundarySeats(b: Block) {
+    if (b.kind !== "boundary") return [];
+    const polygon = polygonPoints(b);
+    return shapes.value.flatMap(({ b: block, list }) =>
+      list
+        .filter((s) => {
+          const p = local(b, world(block, s));
+          return polygon
+            ? inside(polygon, p)
+            : Math.abs(p.x) <= b.w / 2 && Math.abs(p.y) <= b.h / 2;
+        })
+        .map((s) => s.id),
+    );
+  }
   function patchSeats(change: Override) {
     const modified = new Set<Block>();
     for (const { s, b } of picks.value) {
@@ -486,6 +508,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       },
       table: { w: 56, h: 56 },
       stage: { w: 240, h: 64 },
+      boundary: { w: 200, h: 100 },
       standing: { w: 170, h: 100 },
       text: { w: 120, h: 30, color: "#387265" },
     };
@@ -504,7 +527,8 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
   }
   function add(b: Block) {
     edit(() => {
-      area.value.blocks.push(b);
+      if (b.kind === "boundary") area.value.blocks.unshift(b);
+      else area.value.blocks.push(b);
       if (!repeat.value) choose();
       select([b.id]);
     });
@@ -660,6 +684,8 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
   }
   return {
     plan,
+    freeRow,
+    boundarySeats,
     repeat,
     layout,
     brush,

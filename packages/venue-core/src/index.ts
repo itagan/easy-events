@@ -8,3 +8,4 @@ export * from "./stands";
 export * from "./stadium";
 export * from "./join";
 export * from "./templates";
+export * from "./rows";

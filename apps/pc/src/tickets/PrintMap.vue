@@ -151,7 +151,9 @@ onBeforeUnmount(() =>
             <template v-if="b.kind !== 'rows'">
               <g
                 v-if="b.kind !== 'text'"
-                :fill="eco ? 'white' : '#edf3f3'"
+                :fill="
+                  b.kind === 'boundary' ? 'none' : eco ? 'white' : '#edf3f3'
+                "
                 stroke="#66817e"
               >
                 <polygon
@@ -175,7 +177,10 @@ onBeforeUnmount(() =>
                   rx="4"
                 />
               </g>
-              <text font-size="12">
+              <text
+                font-size="12"
+                :y="b.kind === 'boundary' ? -b.h / 2 - 5 : 0"
+              >
                 {{ b.name }}
                 {{ b.kind === "standing" ? b.capacity + "人" : "" }}
               </text>

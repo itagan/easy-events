@@ -16,6 +16,18 @@ const start = ref("1"),
     first: 1,
     reverse: false,
   });
+const fans = computed(() =>
+  props.editor.selected.value.filter(
+    (b) => b.kind === "rows" && b.layout === "扇形",
+  ),
+);
+function changeMode(e: Event) {
+  const mode = (e.target as HTMLSelectElement).value;
+  options.value.ring = mode === "环形接续" ? "顺时针" : undefined;
+  options.value.anchor = fans.value[0]?.id;
+  options.value.acrossAisle = mode === "座号接续";
+  options.value.order = mode === "座号接续" ? "从左到右" : "从上到下";
+}
 const preview = computed(() =>
   numberingPreview(props.editor.selected.value, {
     ...options.value,
@@ -44,14 +56,19 @@ function apply() {
     <select
       class="field"
       aria-label="编排方式"
-      :value="options.acrossAisle ? '座号接续' : '排号接续'"
-      @change="
-        options.acrossAisle =
-          ($event.target as HTMLSelectElement).value === '座号接续';
-        options.order = options.acrossAisle ? '从左到右' : '从上到下';
+      :value="
+        options.ring
+          ? '环形接续'
+          : options.acrossAisle
+            ? '座号接续'
+            : '排号接续'
       "
+      @change="changeMode"
     >
       <option value="排号接续">前后排块 · 排号接续</option>
+      <option v-if="fans.length > 1" value="环形接续">
+        扇形看台 · 跨区接续
+      </option>
       <option value="座号接续">并排排块 · 同排座号接续</option>
     </select>
     <label>统一分区名称</label>
@@ -62,15 +79,30 @@ function apply() {
       maxlength="28"
       v-model="options.section"
     />
-    <label>排块顺序</label>
-    <select class="field" aria-label="排块顺序" v-model="options.order">
-      <option
-        v-for="o in ['从上到下', '从下到上', '从左到右', '从右到左']"
-        :key="o"
-      >
-        {{ o }}
-      </option>
-    </select>
+    <template v-if="options.ring">
+      <label>起始扇区</label
+      ><select class="field" aria-label="起始扇区" v-model="options.anchor">
+        <option v-for="b in fans" :key="b.id" :value="b.id">
+          {{ b.name }}
+        </option>
+      </select>
+      <label>环绕方向</label
+      ><select class="field" aria-label="环绕方向" v-model="options.ring">
+        <option>顺时针</option>
+        <option>逆时针</option>
+      </select>
+    </template>
+    <template v-else>
+      <label>排块顺序</label>
+      <select class="field" aria-label="排块顺序" v-model="options.order">
+        <option
+          v-for="o in ['从上到下', '从下到上', '从左到右', '从右到左']"
+          :key="o"
+        >
+          {{ o }}
+        </option>
+      </select>
+    </template>
     <div class="pair">
       <div>
         <label>排号类型</label
@@ -105,7 +137,7 @@ function apply() {
           v-model.number="options.first"
         />
       </div>
-      <div>
+      <div v-if="!options.ring">
         <label>座号方向</label
         ><select
           class="field"
@@ -123,7 +155,14 @@ function apply() {
         ><strong>{{ r.range }}</strong>
       </div>
     </div>
-    <p>
+    <p v-if="options.ring">
+      {{
+        preview.length
+          ? "每排按实际列数跨区接续，保留删座缺口。修改座数或角度后请重新编排。"
+          : "请选择同圈、同排数和排距的扇区，排座号不得超过 9999。"
+      }}
+    </p>
+    <p v-else>
       {{
         preview.length
           ? options.acrossAisle

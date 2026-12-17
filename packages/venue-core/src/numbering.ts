@@ -1,3 +1,4 @@
+import { sameRing } from "./stands";
 import { type Block, rowText, rowMode, rowCount } from "@ep/venue-model";
 export type BatchOrder = "从上到下" | "从下到上" | "从左到右" | "从右到左";
 export type NumberingOptions = {
@@ -7,6 +8,8 @@ export type NumberingOptions = {
   first: number;
   reverse: boolean;
   acrossAisle?: boolean;
+  ring?: "顺时针" | "逆时针";
+  anchor?: string;
   section?: string;
 };
 // Operate on block centers, never the render stack. IDs and seat-level overrides stay intact.
@@ -20,13 +23,33 @@ export function numberingPreview(blocks: Block[], options: NumberingOptions) {
     .sort((a, b) => sign * (a[axis] - b[axis]) || a[other] - b[other]);
   let start = options.start;
   let nextSeat = first;
-  const across = options.acrossAisle;
+  const ring = options.ring;
+  const across = options.acrossAisle || !!ring;
+  if (ring) {
+    const anchor = sorted.find((b) => b.id === options.anchor) ?? sorted[0];
+    if (
+      !anchor ||
+      sorted.some((b) => !sameRing(anchor, b) || b.step !== anchor.step)
+    )
+      return [];
+    const turn = (b: Block) =>
+      ((((b.rotation - anchor.rotation) * (ring === "顺时针" ? 1 : -1)) % 360) +
+        360) %
+      360;
+    sorted.sort((a, b) => turn(a) - turn(b));
+  }
+  const starts = Array.from({ length: sorted[0]?.rows ?? 0 }, () => first);
   if (
     across &&
     (sorted.some(
-      (b) => b.rows !== sorted[0].rows || rowCount(b, b.rows - 1) !== b.cols,
+      (b) =>
+        b.rows !== sorted[0].rows ||
+        (!ring && rowCount(b, b.rows - 1) !== b.cols),
     ) ||
-      first + sorted.reduce((n, b) => n + b.cols, 0) - 1 > 9999)
+      starts.some(
+        (_, r) =>
+          first + sorted.reduce((n, b) => n + rowCount(b, r), 0) - 1 > 9999,
+      ))
   )
     return [];
   const totalRows = across
@@ -43,12 +66,14 @@ export function numberingPreview(blocks: Block[], options: NumberingOptions) {
   )
     return [];
   return sorted.map((b) => {
+    const backward = ring ? (ring === "顺时针") !== !!b.mirrored : reverse;
     const patch = {
       start,
       rowMode: mode,
       letters: mode !== "数字",
       first: nextSeat,
-      reverse,
+      reverse: backward,
+      rowOffsets: ring ? starts.map((n) => n - nextSeat) : undefined,
       ...(across ? { numbering: "连续" } : {}),
       ...(section ? { section } : {}),
     };
@@ -59,10 +84,23 @@ export function numberingPreview(blocks: Block[], options: NumberingOptions) {
       const end = nextSeat + b.cols - 1;
       range +=
         " 排 · " +
-        (reverse ? end : nextSeat) +
+        (backward ? end : nextSeat) +
         " → " +
-        (reverse ? nextSeat : end) +
+        (backward ? nextSeat : end) +
         " 座";
+      if (ring) {
+        const r = b.rows - 1,
+          lo = starts[r],
+          hi = lo + rowCount(b, r) - 1;
+        if (r)
+          range +=
+            " · 末排 " +
+            (backward ? hi : lo) +
+            " → " +
+            (backward ? lo : hi) +
+            " 座";
+        for (let i = 0; i < b.rows; i++) starts[i] += rowCount(b, i);
+      }
       nextSeat = end + 1;
     } else start += b.rows;
     const modeBefore = rowMode(b);

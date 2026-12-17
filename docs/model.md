@@ -42,11 +42,12 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |---|---|---|
 |Plan|version、metersPerUnit、areas、bands|version 固定 1 表示数据格式。比例为每画布单位的米数。区域与价位区数组保存排序。|
 |Area / Band|id、name、elevation、blocks / id、name、color|区域标高单位米。颜色仅用于展示，关联使用 ID。|
-|Block|kind、name、section、band|rows 排块，table 桌位，standing 站区，stage 场地物体，text 标签。场地物体和标签不产生库存。|
+|Block|kind、name、section、band|rows 排块，table 桌位，standing 站区，stage 场地物体，text 标签，boundary 分区边界。只有排块、桌位和站区产生库存。|
 |平面|x、y、w、h、rotation、mirrored|图内世界坐标，横向右、纵向下。尺寸为画布单位，旋转为度。world 将座位局部坐标旋转平移，镜像由局部生成阶段处理。|
 |排布|rows、cols、gap、step、curve、extra、layout、fanAngle|排数、首排座数、座距、排距、弧深、逐排增座、排布方式、扇形角度。旧图缺 layout 时按 curve 回落。|
 |体育场|ellipse、stadiumId|ellipse.a/b 为半轴，start/end 为弧度。沿法线外扩，按弧长排座。跑道由直道和弯道块组合，不能仅靠 layout 判定整个体育场类型。|
 |编号|rowMode、letters、start、first、reverse、numbering、aisles|排号模式、旧字母开关、起始排、起始座、反向、座号规则、过道切点。过道以逗号分隔，扇形和椭圆按首排比例映射。|
+|扇区接续|rowOffsets?: number[]|连续编号时每排起始值为 first 加 rowOffsets[行索引]，缺省偏移为 0。偏移量是此前扇区该排总列数减去此前扇区首排总列数。反向只改变本排计数方向，移除座保留原序号。|
 |其他图元|tableShape、polygon、capacity、objectType、fontSize、color|桌形、归一化多边形顶点、站区容量、物体类别、文字字号和颜色。多边形按宽高展开。|
 |三维扩展|z、rise、height、pitch、roll、modelUrl|块相对标高、逐排抬升、厚度、俯仰、滚转和模型地址。座位绝对高度为区域标高加 z 加行索引乘 rise，单位米。渲染器目前为二维。|
 |局部覆盖|rowBands、overrides|行索引映射和座位键映射。Override 可含 band、removed、accessible、companion、note、rowLabel。|

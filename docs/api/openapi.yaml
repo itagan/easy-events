@@ -819,6 +819,7 @@ components:
             - rows
             - table
             - standing
+            - boundary
             - stage
             - text
         name:
@@ -870,6 +871,11 @@ components:
           type: boolean
         reverse:
           type: boolean
+        rowOffsets:
+          type: array
+          items:
+            type: integer
+            minimum: 0
         numbering:
           type: string
         aisles:

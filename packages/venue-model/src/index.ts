@@ -1,6 +1,7 @@
 import { ovalTurn, ovalRow, type Ellipse } from "./ellipse";
 export * from "./ellipse";
-export type Kind = "rows" | "table" | "standing" | "stage" | "text";
+export type Kind =
+  "rows" | "table" | "standing" | "stage" | "text" | "boundary";
 export type Override = {
   band?: string;
   removed?: boolean;
@@ -47,6 +48,7 @@ export interface Block {
   letters: boolean;
   reverse: boolean;
   numbering: string;
+  rowOffsets?: number[];
   aisles: string;
   capacity: number;
   color: string;
@@ -280,7 +282,7 @@ export function seats(b: Block) {
         rowLabel: meta.rowLabel || "",
         companion: meta.companion,
         note: meta.note || "",
-        num,
+        num: num + (b.numbering === "连续" ? (b.rowOffsets?.[r] ?? 0) : 0),
         band: meta.band || b.rowBands?.[r] || b.band,
         accessible: meta.accessible,
       });

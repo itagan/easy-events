@@ -405,3 +405,96 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
     "Venue templates, across-aisle numbering, seat expansion and undo verified",
   );
 }
+{
+  const { mergeGrids, splitGrid } = await import("@ep/venue-core");
+  const { block, seats } = await import("@ep/venue-model");
+  const physical = (b) =>
+    seats(b).map((s) => {
+      const p = world(b, s);
+      return [
+        p.x.toFixed(5),
+        p.y.toFixed(5),
+        s.num,
+        s.row,
+        s.band,
+        s.note,
+        s.accessible,
+        s.companion,
+      ];
+    });
+  for (const mirrored of [true, false])
+    for (const reverse of [true, false]) {
+      const b = block("rows", "前区", 100, 120, "0", {
+        rows: 4,
+        cols: 12,
+        rotation: 36,
+        first: 8,
+        mirrored,
+        reverse,
+        aisles: "2,6,9",
+        rowBands: { 1: "2" },
+        overrides: {
+          "1-8": { band: "1", note: "侧视" },
+          "3-10": { removed: true },
+          "2-7": { accessible: true },
+          "2-8": { companion: true },
+        },
+      });
+      for (const after of [1, 4, 6, 9]) {
+        const [x, y] = splitGrid(b, after);
+        assert.deepEqual(
+          [...physical(x), ...physical(y)].sort(),
+          physical(b).sort(),
+        );
+        const merged = mergeGrids(y, x);
+        assert.deepEqual(physical(merged), physical(b));
+        assert.equal(merged.aisles, b.aisles);
+        assert.throws(() => mergeGrids(x, { ...y, y: y.y + 1 }));
+      }
+      assert.throws(() => splitGrid({ ...b, layout: "扇形" }, 4));
+    }
+  const arena = createEditor(source);
+  arena.createRing(
+    { count: 12, rows: 8, cols: 12, spacing: 3, sweep: 360, rotation: 19 },
+    { x: 10, y: 30 },
+  );
+  const sectors = arena.area.value.blocks;
+  for (const ring of ["顺时针", "逆时针"]) {
+    const preview = numberingPreview(sectors, {
+      mode: "数字",
+      order: "从左到右",
+      anchor: sectors[8].id,
+      ring,
+      first: 3,
+      start: 1,
+      section: "主看台",
+    });
+    assert.equal(preview[0].id, sectors[8].id);
+    const numbered = preview.flatMap((p) =>
+      seats({ ...sectors.find((b) => b.id === p.id), ...p.patch }),
+    );
+    for (let r = 0; r < 8; r++) {
+      const nums = numbered
+        .filter((s) => s.rowIndex === r)
+        .map((s) => s.num)
+        .sort((a, b) => a - b);
+      assert.deepEqual(
+        nums,
+        nums.map((_, i) => i + 3),
+      );
+    }
+  }
+  console.log("Grid split/merge geometry, metadata and fan numbering passed");
+}
+{
+  const { joinWithAisle } = await import("@ep/venue-core");
+  const { block, seats } = await import("@ep/venue-model");
+  const joined = joinWithAisle(
+    block("rows", "左", 0, 10, "A"),
+    block("rows", "右", 400, 0, "B"),
+  );
+  assert.equal(joined.aisles, "8");
+  assert.equal(seats(joined)[8].band, "B");
+  assert.equal(seats(joined)[8].num, 9);
+  assert.equal(joined.y, 10);
+}

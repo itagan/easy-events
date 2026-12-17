@@ -135,6 +135,12 @@ export function paintShape(
         .stroke({ width: 2, color: "#75d9c8" });
       label(b.name, 0, -4, "#ffffff", 17, b.w - 12);
     } else g.roundRect(x, y, b.w, b.h, 3).fill(b.color);
+  } else if (b.kind === "boundary") {
+    const pts = polygonPoints(b);
+    if (pts) g.poly(pts.flatMap((p) => [p.x, p.y]));
+    else g.rect(x, y, b.w, b.h);
+    g.fill({ color, alpha: 0.07 }).stroke({ color, width: 2 });
+    label(b.name, 0, y - 10, color, 12, b.w);
   } else if (b.kind === "standing") {
     const pts = polygonPoints(b);
     if (pts) g.poly(pts.flatMap((p) => [p.x, p.y]));

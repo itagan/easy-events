@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ref,
+  watch,
   computed,
   onMounted,
   onUnmounted,
@@ -79,6 +80,14 @@ const labels = [
 import { editor, tools, names } from "./editor";
 import RingBuilder from "./RingBuilder.vue";
 import { sameRing, fitFanArc, overlapsFan } from "@ep/venue-core";
+import RowGuides from "./RowGuides.vue";
+import {
+  canSplitGrid,
+  joinWithAisle,
+  mergeGrids,
+  splitGrid,
+  validate,
+} from "@ep/venue-core";
 import TemplatePicker from "./TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/venue-core";
 const expansions = ["本排", "本块", "同分区", "同价位"] as const;
@@ -246,7 +255,7 @@ const context = computed(
           : current.value?.kind === "rows"
             ? "靠近看台端点自动拼接 · Alt 临时关闭"
             : current.value?.polygon
-              ? "拖动绿色角点修形 · 拖动站区内部移动"
+              ? "拖动绿色角点修形 · 拖动内部移动"
               : ids.value.length
                 ? "拖动移动 · Alt 暂停吸附 · 拖顶部圆点旋转"
                 : "点击座位排查看属性 · 拖动框选物体",
@@ -254,7 +263,10 @@ const context = computed(
       brush: "按住拖动连续刷区 · Alt 单击吸取价位 · Esc 取消",
       seat: "拖动框选座位，按住 Shift 追加选择",
       pan: "拖动画布 · 滚轮缩放",
-      rows: "从首座拖动，横向定座数，纵向定排数",
+      boundary: "点击添加边界角点 · Enter 闭合 · 拖动绘制矩形",
+      rows: ed.freeRow.value
+        ? "从首座拖向末座 · Shift 按 15° 对齐"
+        : "从首座拖动，横向定座数，纵向定排数",
       table: "点击放置圆桌，或拖动指定直径",
       standing: "单击添加角点，或拖动绘制矩形站区",
       stage: "拖动绘制舞台或物体",
@@ -333,7 +345,58 @@ const curveField: ["curve", string, number, number] = [
   -200,
   200,
 ];
-const switchLayout = ed.switchLayout;
+const { freeRow } = ed;
+function switchLayout(l: Layout) {
+  freeRow.value = false;
+  ed.switchLayout(l);
+}
+const guideMode = ref<"过道" | "拆分">();
+watch(
+  [() => current.value?.id, tool, preview],
+  () => (guideMode.value = undefined),
+);
+function replaceRows(after?: number, reflow = false) {
+  try {
+    const rows = selected.value;
+    const next =
+      after === undefined
+        ? [(reflow ? joinWithAisle : mergeGrids)(rows[0], rows[1])]
+        : splitGrid(rows[0], after);
+    const replace = (blocks: Block[]) =>
+      blocks.flatMap((b) =>
+        b.id === rows[0].id ? next : rows.some((r) => r.id === b.id) ? [] : [b],
+      );
+    const draft = ed.exportPlan();
+    draft.areas[ed.index.value].blocks = replace(area.value.blocks);
+    const error = validate(draft);
+    if (error) return notify(error);
+    edit(() => {
+      area.value.blocks = draft.areas[ed.index.value].blocks;
+      ed.select(next.map((b) => b.id));
+    });
+    guideMode.value = undefined;
+    notify(after === undefined ? "已合并排块" : "已拆分为两个排块");
+  } catch (e) {
+    notify((e as Error).message);
+  }
+}
+const enclosed = computed(() =>
+  current.value?.kind === "boundary" ? ed.boundarySeats(current.value) : [],
+);
+function selectEnclosed() {
+  const seats = enclosed.value;
+  choose("seat");
+  ed.select(seats);
+}
+function setCuts(parts: number[]) {
+  const b = current.value!;
+  edit(() => {
+    const center = b.layout === "扇形" ? fanCenter(b) : null;
+    b.aisles = [...new Set(parts)].sort((a, b) => a - b).join(",");
+    if (center) placeFan(b, center, b.rotation);
+  });
+}
+
 let session: { before: string; block: Block; original: Block } | undefined;
 function live(
   b: Block,
@@ -439,6 +502,10 @@ function key(e: KeyboardEvent) {
     polygonKey(e)
   )
     return;
+  if (e.key === "Escape" && guideMode.value) {
+    guideMode.value = undefined;
+    return;
+  }
   if (e.key === "Escape") {
     if (session && e.target instanceof HTMLInputElement) {
       const { block, original } = session;
@@ -631,7 +698,10 @@ function seatChange(key: string, e: Event) {
   );
 }
 function numbering(e: Event) {
-  edit(() => (current.value!.numbering = value(e)));
+  edit(() => {
+    current.value!.numbering = value(e);
+    delete current.value!.rowOffsets;
+  });
 }
 function aisles(e: Event) {
   const parts = value(e)
@@ -645,11 +715,7 @@ function aisles(e: Event) {
     (e.target as HTMLInputElement).value = b.aisles;
     return notify("请填写第一排内的过道位置，多个位置用逗号分隔");
   }
-  edit(() => {
-    const center = b.layout === "扇形" ? fanCenter(b) : null;
-    b.aisles = [...new Set(parts.map(Number))].sort((a, b) => a - b).join(",");
-    if (center) placeFan(b, center, b.rotation);
-  });
+  setCuts(parts.map(Number));
   (e.target as HTMLInputElement).value = b.aisles;
 }
 const tierSelection = computed(() => {
@@ -882,11 +948,27 @@ function restoreSeats() {
             <Orbit />体育场
           </button></template
         >
+        <button
+          aria-label="绘制分区边界"
+          title="绘制分区边界"
+          :class="{ primary: tool === 'boundary' }"
+          @click="choose('boundary')"
+        >
+          <Scan />边界
+        </button>
         <div class="space" />
         <button title="快捷键" @click="help = true"><Keyboard /></button>
       </div>
       <div key="board" class="board" :class="{ ruled: rulers && !preview }">
         <div class="hall" ref="host" aria-label="场馆画布"></div>
+        <RowGuides
+          v-if="guideMode && rowBlock && !preview"
+          :block="rowBlock"
+          :camera="camera"
+          :action="guideMode"
+          @split="replaceRows"
+          @aisles="setCuts"
+        />
         <span
           v-for="(d, i) in distances"
           :key="'gap' + i"
@@ -960,144 +1042,186 @@ function restoreSeats() {
             </p></template
           >
           <template v-else>
-            <div class="segments">
-              <button
-                v-for="(l, i) in layouts"
-                :key="l"
-                :class="{ active: mode === l }"
-                @click="switchLayout(l)"
-              >
-                <svg
-                  width="42"
-                  height="27"
-                  viewBox="0 0 44 28"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="3.3"
-                  stroke-linecap="round"
-                  stroke-dasharray=".3 5.2"
-                >
-                  <path v-if="i === 0" d="M5 6H39M5 14H39M5 22H39" />
-                  <path
-                    v-else-if="i === 1"
-                    d="M5 3Q22 10 39 3M5 11Q22 18 39 11M5 19Q22 26 39 19"
-                  />
-                  <path
-                    v-else
-                    d="M12 4Q22 11 32 4M8 10Q22 21 36 10M3 16Q22 32 41 16"
-                  /></svg
-                >{{ l }}
+            <div v-if="tool === 'rows' && !rowBlock" class="segments">
+              <button :class="{ active: !freeRow }" @click="freeRow = false">
+                矩形拉排
+              </button>
+              <button :class="{ active: freeRow }" @click="freeRow = true">
+                自由单排
               </button>
             </div>
-            <template v-if="rowBlock">
-              <div class="slider-line">
-                <label>{{ mode === "扇形" ? "展开角度" : "弧深" }}</label>
-                <strong v-if="mode === '扇形'"
-                  ><input
-                    type="number"
-                    class="angle-value"
-                    aria-label="扇形角度数值"
-                    min="10"
-                    max="180"
-                    step="0.01"
-                    :value="Number((rowBlock.fanAngle ?? 90).toFixed(2))"
-                    @input="live(rowBlock, fanField, $event)"
-                    @blur="finishLive($event)"
-                  />°</strong
-                >
-                <strong v-else>{{ rowBlock.curve }}</strong>
-              </div>
-              <input
-                class="slider"
-                type="range"
-                :step="mode === '扇形' ? 0.01 : 1"
-                :min="mode === '扇形' ? 10 : -200"
-                :max="mode === '扇形' ? 180 : 200"
-                :aria-label="mode === '扇形' ? '展开角度' : '弧深调节'"
-                :value="
-                  mode === '扇形' ? rowBlock.fanAngle || 90 : rowBlock.curve
-                "
-                @input="
-                  live(
-                    rowBlock,
-                    mode === '扇形' ? fanField : curveField,
-                    $event,
-                  )
-                "
-                @change="finishLive()"
-                @blur="finishLive()"
-              />
-              <p v-if="mode === '扇形'">
-                首排 {{ rowBlock.cols }} 座 → 末排
-                {{ rowCount(rowBlock, rowBlock.rows - 1) }} 座 · 内半径
-                {{
-                  (fanMetrics(rowBlock).radius * plan.metersPerUnit).toFixed(1)
-                }}
-                m
-              </p>
-              <p>
-                {{
-                  mode === "扇形"
-                    ? "橙点调两侧边界，绿点调内径和排数，空心点绕圆心旋转。"
-                    : "上下拖动橙色手柄，调整弧深和方向。"
-                }}
-              </p>
-              <div v-if="mode === '扇形'" class="join-stand">
-                <label
-                  >拼接间隔 (°)<input
-                    type="number"
-                    min="0"
-                    max="180"
-                    step="0.5"
-                    v-model.number="seam"
-                /></label>
-                <div>
-                  <button @click="join(-1)">↶ 逆时针拼接</button
-                  ><button @click="join(1)">↷ 顺时针拼接</button>
-                </div>
-                <button @click="selectRing(rowBlock)">选中同圈看台</button>
-              </div>
-            </template>
+            <p v-if="tool === 'rows' && freeRow && !rowBlock">
+              按下确定首座，向任意方向拖出座位。按住 Shift 对齐
+              15°，单击放置一个座位。
+            </p>
             <template v-else>
-              <p>
-                点击放置默认看台，或拖动设置首排座数和排数。{{
-                  mode === "扇形" ? "外排按座距自动增座。" : ""
-                }}
-              </p>
-              <div class="pair">
-                <label
-                  >排数<input
-                    class="field"
-                    type="number"
-                    min="1"
-                    max="100"
-                    aria-label="精确绘制排数"
-                    v-model.number="drawRows"
-                /></label>
-                <label
-                  >首排座数<input
-                    class="field"
-                    type="number"
-                    min="1"
-                    max="150"
-                    aria-label="精确绘制首排座数"
-                    v-model.number="drawCols"
-                /></label>
+              <div class="segments">
+                <button
+                  v-for="(l, i) in layouts"
+                  :key="l"
+                  :class="{ active: mode === l }"
+                  @click="switchLayout(l)"
+                >
+                  <svg
+                    width="42"
+                    height="27"
+                    viewBox="0 0 44 28"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3.3"
+                    stroke-linecap="round"
+                    stroke-dasharray=".3 5.2"
+                  >
+                    <path v-if="i === 0" d="M5 6H39M5 14H39M5 22H39" />
+                    <path
+                      v-else-if="i === 1"
+                      d="M5 3Q22 10 39 3M5 11Q22 18 39 11M5 19Q22 26 39 19"
+                    />
+                    <path
+                      v-else
+                      d="M12 4Q22 11 32 4M8 10Q22 21 36 10M3 16Q22 32 41 16"
+                    /></svg
+                  >{{ l }}
+                </button>
               </div>
-              <button
-                class="outline wide"
-                :disabled="!preciseBlock"
-                @click="insertRows"
-              >
-                居中绘制{{
-                  preciseBlock ? " · " + preciseBlock.count + " 座" : ""
-                }}
-              </button>
-              <p v-if="!preciseBlock">
-                1–100 排，首排 1–150 座，合计不超过 15,000 座。
-              </p>
+              <template v-if="rowBlock">
+                <div class="slider-line">
+                  <label>{{ mode === "扇形" ? "展开角度" : "弧深" }}</label>
+                  <strong v-if="mode === '扇形'"
+                    ><input
+                      type="number"
+                      class="angle-value"
+                      aria-label="扇形角度数值"
+                      min="10"
+                      max="180"
+                      step="0.01"
+                      :value="Number((rowBlock.fanAngle ?? 90).toFixed(2))"
+                      @input="live(rowBlock, fanField, $event)"
+                      @blur="finishLive($event)"
+                    />°</strong
+                  >
+                  <strong v-else>{{ rowBlock.curve }}</strong>
+                </div>
+                <input
+                  class="slider"
+                  type="range"
+                  :step="mode === '扇形' ? 0.01 : 1"
+                  :min="mode === '扇形' ? 10 : -200"
+                  :max="mode === '扇形' ? 180 : 200"
+                  :aria-label="mode === '扇形' ? '展开角度' : '弧深调节'"
+                  :value="
+                    mode === '扇形' ? rowBlock.fanAngle || 90 : rowBlock.curve
+                  "
+                  @input="
+                    live(
+                      rowBlock,
+                      mode === '扇形' ? fanField : curveField,
+                      $event,
+                    )
+                  "
+                  @change="finishLive()"
+                  @blur="finishLive()"
+                />
+                <p v-if="mode === '扇形'">
+                  首排 {{ rowBlock.cols }} 座 → 末排
+                  {{ rowCount(rowBlock, rowBlock.rows - 1) }} 座 · 内半径
+                  {{
+                    (fanMetrics(rowBlock).radius * plan.metersPerUnit).toFixed(
+                      1,
+                    )
+                  }}
+                  m
+                </p>
+                <p>
+                  {{
+                    mode === "扇形"
+                      ? "橙点调两侧边界，绿点调内径和排数，空心点绕圆心旋转。"
+                      : "上下拖动橙色手柄，调整弧深和方向。"
+                  }}
+                </p>
+                <div v-if="mode === '扇形'" class="join-stand">
+                  <label
+                    >拼接间隔 (°)<input
+                      type="number"
+                      min="0"
+                      max="180"
+                      step="0.5"
+                      v-model.number="seam"
+                  /></label>
+                  <div>
+                    <button @click="join(-1)">↶ 逆时针拼接</button
+                    ><button @click="join(1)">↷ 顺时针拼接</button>
+                  </div>
+                  <button @click="selectRing(rowBlock)">选中同圈看台</button>
+                </div>
+              </template>
+              <template v-else>
+                <p>
+                  点击放置默认看台，或拖动设置首排座数和排数。{{
+                    mode === "扇形" ? "外排按座距自动增座。" : ""
+                  }}
+                </p>
+                <div class="pair">
+                  <label
+                    >排数<input
+                      class="field"
+                      type="number"
+                      min="1"
+                      max="100"
+                      aria-label="精确绘制排数"
+                      v-model.number="drawRows"
+                  /></label>
+                  <label
+                    >首排座数<input
+                      class="field"
+                      type="number"
+                      min="1"
+                      max="150"
+                      aria-label="精确绘制首排座数"
+                      v-model.number="drawCols"
+                  /></label>
+                </div>
+                <button
+                  class="outline wide"
+                  :disabled="!preciseBlock"
+                  @click="insertRows"
+                >
+                  居中绘制{{
+                    preciseBlock ? " · " + preciseBlock.count + " 座" : ""
+                  }}
+                </button>
+                <p v-if="!preciseBlock">
+                  1–100 排，首排 1–150 座，合计不超过 15,000 座。
+                </p>
+              </template>
             </template>
           </template>
+          <div v-if="rowBlock && !rowBlock.ellipse && rowBlock.cols > 1">
+            <div class="actions">
+              <button
+                v-for="m in ['过道', '拆分'] as const"
+                :key="m"
+                :class="guideMode === m ? 'primary' : 'outline'"
+                :disabled="m === '拆分' && !canSplitGrid(rowBlock)"
+                @click="guideMode = guideMode === m ? undefined : m"
+              >
+                {{ m === "过道" ? "编辑过道" : "拆分排块" }}
+              </button>
+            </div>
+            <p v-if="guideMode">
+              {{
+                guideMode === "过道"
+                  ? "点击首排圆点增删过道，拖动橙点移位。"
+                  : "点击首排两座之间的圆点拆分，后段将生成新座位 ID。"
+              }}Esc 退出。
+            </p>
+            <p v-else-if="!canSplitGrid(rowBlock)">
+              拆分仅支持连续编号的等宽直排。
+            </p>
+            <p v-if="rowBlock.rowOffsets?.length">
+              已按扇区逐排接续。改变座数、过道或角度后请重新编排。
+            </p>
+          </div>
           <div class="join-stand" v-if="rowBlock?.stadiumId">
             <button
               @click="
@@ -1162,6 +1286,12 @@ function restoreSeats() {
             }}
           </p>
           <p>按图纸比例换算，仅供布局参考，不计入保存和撤销。</p>
+        </section>
+        <section v-else-if="tool === 'boundary' && !current">
+          <h3><Scan />分区边界</h3>
+          <p>
+            单击添加角点，点首点或回车闭合。也可以拖出矩形。边界不增加容量，绘制后可选中内部座位统一分配价位。
+          </p>
         </section>
         <section v-else-if="tool === 'brush'">
           <h3><Paintbrush />连续刷区</h3>
@@ -1244,6 +1374,27 @@ function restoreSeats() {
               :value="current.section || ''"
               @change="fieldChange('section', $event)"
           /></template>
+          <template v-if="current.kind === 'boundary'">
+            <label>边界颜色</label>
+            <select
+              class="field"
+              aria-label="边界颜色"
+              :value="current.band"
+              @change="ed.applyBand(value($event))"
+            >
+              <option v-for="b in plan.bands" :key="b.id" :value="b.id">
+                {{ b.name }}
+              </option>
+            </select>
+            <button
+              class="outline wide restore"
+              :disabled="!enclosed.length"
+              @click="selectEnclosed"
+            >
+              选中区内 {{ enclosed.length }} 座
+            </button>
+            <p>按座位中心判断范围，修改边界不会自动更改票价。</p>
+          </template>
           <template v-if="current.kind === 'table'"
             ><label>桌子形状</label
             ><select
@@ -1428,6 +1579,20 @@ function restoreSeats() {
             <button class="outline" @click="ed.align('y')">水平对齐</button
             ><button class="outline" @click="ed.align('x')">垂直对齐</button>
           </div>
+          <template
+            v-if="selected.length === 2 && selected.every(canSplitGrid)"
+          >
+            <div class="actions">
+              <button class="outline" @click="replaceRows()">合并排块</button>
+              <button class="outline" @click="replaceRows(undefined, true)">
+                靠拢合并
+              </button>
+            </div>
+            <p>
+              合并要求座号相连、行列对齐。靠拢合并会移动后段，沿用前段分区和起始号，留一条过道。两种操作都会重建后段座位
+              ID。
+            </p>
+          </template>
           <BatchNumbering
             v-if="selected.filter((b) => b.kind === 'rows').length > 1"
             :editor="ed"

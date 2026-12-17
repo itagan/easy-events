@@ -271,7 +271,7 @@ export function createScene(ed: Editor) {
     });
     if (
       drag?.draft &&
-      (drag.draft.kind !== "standing" ||
+      ((drag.draft.kind !== "standing" && drag.draft.kind !== "boundary") ||
         (!corners.value.length &&
           Math.hypot(drag.to.x - drag.from.x, drag.to.y - drag.from.y) *
             view.scale.x >=

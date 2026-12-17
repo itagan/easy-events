@@ -160,7 +160,10 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
   function finishPolygon() {
     const shape = polygonBounds(corners.value);
     if (!shape) return ed.notify("至少需要三个角点，边线不能交叉或重叠");
-    const b = ed.make("standing", shape);
+    const b = ed.make(
+      tool.value === "boundary" ? "boundary" : "standing",
+      shape,
+    );
     Object.assign(b, shape);
     clearPolygon();
     ed.add(b);
@@ -336,6 +339,8 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     } else if (t !== "select" && t !== "seat") {
       d.mode = "create";
       d.draft = ed.make(t, p);
+      if (t === "rows" && ed.freeRow.value)
+        Object.assign(d.draft, { layout: "直排", curve: 0, rows: 1, cols: 1 });
     } else if (t === "select" && found) {
       const b = found.o.b;
       if (
@@ -696,7 +701,21 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
         const b = d.draft;
         b.x = rect.x + rect.w / 2;
         b.y = rect.y + rect.h / 2;
-        if (b.kind === "rows") {
+        if (b.kind === "rows" && ed.freeRow.value) {
+          const angle = Math.atan2(dy, dx);
+          const degrees = (angle * 180) / Math.PI;
+          b.rotation = e.shiftKey
+            ? Math.round(degrees / 15) * 15
+            : Math.round(degrees * 10) / 10;
+          b.cols = Math.min(150, 1 + Math.round(Math.hypot(dx, dy) / b.gap));
+          const center = transform(
+            { x: ((b.cols - 1) * b.gap) / 2, y: 0 },
+            b.rotation,
+          );
+          b.x = d.from.x + center.x;
+          b.y = d.from.y + center.y;
+          tooltip.value = b.cols + " 座 · " + b.rotation + "°";
+        } else if (b.kind === "rows") {
           b.cols = Math.min(150, 1 + Math.floor(rect.w / b.gap));
           b.rows = Math.min(100, 1 + Math.floor(rect.h / b.step));
           if (b.layout === "扇形") while (capacity(b) > 15000) b.rows--;
@@ -736,7 +755,7 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     port.release();
     tooltip.value = "";
     if (
-      d.draft?.kind === "standing" &&
+      (d.draft?.kind === "standing" || d.draft?.kind === "boundary") &&
       (corners.value.length ||
         Math.hypot(e.clientX - d.screen.x, e.clientY - d.screen.y) < 4)
     ) {

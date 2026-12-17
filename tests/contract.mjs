@@ -141,3 +141,10 @@ console.log(
 
 const { createVenueTemplate, venueTemplates } = await import("@ep/venue-core");
 for (const name of venueTemplates) check("Plan", createVenueTemplate(name));
+const { block } = await import("@ep/venue-model");
+check("Block", block("boundary", "内场", 0, 0, "b"));
+check(
+  "Block",
+  block("rows", "看台", 0, 0, "b", { rows: 2, rowOffsets: [0, 2] }),
+);
+check("Block", block("rows", "看台", 0, 0, "b", { rowOffsets: [-1] }), false);
