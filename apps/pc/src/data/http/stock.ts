@@ -92,7 +92,7 @@ export function createStockApi(
     generation = 0;
   let versions = new Map<string, number>();
   const listeners = new Set<() => void>();
-  function check(value = revision) {
+  function check(value: number) {
     if (!revision || value !== revision)
       throw new DataError("REVISION_CONFLICT", "场次配置已变化，请刷新页面");
   }
@@ -121,7 +121,7 @@ export function createStockApi(
   function requireWrite(control = false) {
     if (scope === "PREVIEW" || control !== (scope === "CONTROL"))
       throw new DataError("FORBIDDEN", "当前模式不允许此操作");
-    check();
+    check(revision);
     generation++;
   }
   function publish(next: Stock, stockVersion = version) {
@@ -149,7 +149,7 @@ export function createStockApi(
   return {
     async getStock() {
       if (scope === "PREVIEW") return emptyStock();
-      check();
+      check(revision);
       const request = ++generation;
       const [snapshot, orders, locks] = await Promise.all([
         scope === "CONTROL" ? api.getControl() : api.getInventory(),
