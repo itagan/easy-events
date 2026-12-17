@@ -1,4 +1,8 @@
-# EntertainmentPerformance
+# EasyEvents
+
+[开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
+
+新同事可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。当前业务数据保存在浏览器，HTTP 契约用于后续联调。
 
 PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单独管理依赖和构建配置。开发环境使用 Node 22 和 npm 10。
 
@@ -100,7 +104,7 @@ F 聚焦选中的物体或单座，M 点击两点或按住拖动测距，Shift �
 
 ## 验证
 
-- npm test 依次运行无浏览器内核测试、PC 端回归、Vue 2.7 示例集成测试。后两者需要本机 Chrome。
+- npm test 依次运行无浏览器内核测试、接口契约测试、PC 端回归、Vue 2.7 示例集成测试。后两者需要本机 Chrome。
 - npm run typecheck 检查共享包、SDK、PC TypeScript 与 Vue 模板。
 - npm run build 构建 PC 端。
 - npm run test:pc 构建后使用本机 Chrome 和 Playwright 在隔离的浏览器上下文中测试。包含 470 座示例、弧形控制柄、扇形自动增座、实时参数与取消、刷区继承和撤销、吸附与间距、框选改区、预览、镜像、旋转、绘排、跨区域统计、重号校验与保存回读。另有 [票务回归](apps/pc/tests/tickets.mjs) 覆盖批量编排、排序、价格覆盖、换场、连座与限购。截图保存在 apps/pc/test-results 目录。

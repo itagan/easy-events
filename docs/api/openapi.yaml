@@ -1,0 +1,1671 @@
+openapi: 3.1.0
+info:
+  title: EasyEvents 场馆与指定座接口草案
+  version: 0.1.0
+  description: 仅用于前后端评审，当前 PC 使用本地模拟。时间带偏移，货币为人民币分。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /plans:
+    get:
+      operationId: listPlans
+      summary: 图库摘要
+      tags:
+        - 编辑
+      description: 编辑人员。按更新时间倒序，以 ID 打破并列。
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: 图库摘要
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PlanSummary"
+                    minItems: 0
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /plans/{planId}:
+    get:
+      operationId: getWorkspace
+      summary: 读取图与全部场次副本
+      tags:
+        - 编辑
+      description: 编辑人员。返回一致快照。
+      parameters:
+        - $ref: "#/components/parameters/planId"
+      responses:
+        "200":
+          description: 读取图与全部场次副本
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+    put:
+      operationId: saveWorkspace
+      summary: 新建或保存工作区
+      tags:
+        - 编辑
+      description: 编辑人员。revision=0 仅创建，更新须带基线版本。原子保存，返回新版本，禁止遗漏已有场次。
+      parameters:
+        - $ref: "#/components/parameters/planId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Workspace"
+      responses:
+        "200":
+          description: 新建或保存工作区
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/catalog:
+    get:
+      operationId: getCatalog
+      summary: 读取选座图、票价和规则
+      tags:
+        - 选座
+      description: 观众及工作人员。按可见范围筛选，排除内部售票处配置。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+      responses:
+        "200":
+          description: 读取选座图、票价和规则
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/inventory:
+    get:
+      operationId: getInventory
+      summary: 读取库存全量快照
+      tags:
+        - 选座
+      description: 观众及工作人员。仅返回聚合占用和余量。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+      responses:
+        "200":
+          description: 读取库存全量快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inventory"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/control:
+    get:
+      operationId: getControl
+      summary: 读取售控详情
+      tags:
+        - 售控
+      description: 仅售控人员。返回运营保留原因和指定座锁到期时间。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+      responses:
+        "200":
+          description: 读取售控详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Control"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/holds:
+    post:
+      operationId: changeHolds
+      summary: 批量预留或释放
+      tags:
+        - 售控
+      description: 仅售控人员。指定座整批成功或失败。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldChange"
+            example:
+              revision: 7
+              action: HOLD
+              placeIds:
+                - b1/0-2
+              reason: 摄像机位
+      responses:
+        "200":
+          description: 批量预留或释放
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Control"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/locks:
+    post:
+      operationId: createLock
+      summary: 核单并锁座
+      tags:
+        - 选座
+      description: 按身份校验渠道。服务器计价并原子占用，默认 900 秒。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLock"
+            example:
+              revision: 7
+              channel: BUYER
+              items:
+                - placeId: b1/0-0
+                  ticketId: adult
+                  qty: 1
+      responses:
+        "201":
+          description: 核单并锁座
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lock"
+              example:
+                id: lk1
+                showId: s1
+                revision: 7
+                serverTime: 2027-05-02T18:00:00+08:00
+                expiresAt: 2027-05-02T18:15:00+08:00
+                items:
+                  - placeId: b1/0-0
+                    ticketId: adult
+                    qty: 1
+                    unitCents: 8800
+                    bandId: vip
+                    label: 正厅 中区 A排 1座
+                subtotalCents: 8800
+                stockVersion: 31
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/locks/{lockId}:
+    get:
+      operationId: getLock
+      summary: 恢复本人有效锁
+      tags:
+        - 选座
+      description: 仅持有人。超时返回 410，已转单返回 409。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/lockId"
+      responses:
+        "200":
+          description: 恢复本人有效锁
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lock"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "410":
+          $ref: "#/components/responses/410"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+    delete:
+      operationId: releaseLock
+      summary: 取消本人锁座
+      tags:
+        - 选座
+      description: 仅持有人。已释放或已过期仍返回 204，已售不可释放。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/lockId"
+        - $ref: "#/components/parameters/Idempotency"
+      responses:
+        "204":
+          description: 取消本人锁座
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/orders:
+    post:
+      operationId: createOrder
+      summary: 锁转确认订单
+      tags:
+        - 订单
+      description: 仅持有人。模拟确认或现场已确认交易，在线支付另行设计。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrder"
+            example:
+              lockId: lk1
+              extraQty: 0
+      responses:
+        "201":
+          description: 锁转确认订单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              example:
+                id: ord1
+                showId: s1
+                revision: 7
+                version: 1
+                createdAt: 2027-05-02T18:01:00+08:00
+                items:
+                  - placeId: b1/0-0
+                    ticketId: adult
+                    qty: 1
+                    unitCents: 8800
+                    bandId: vip
+                    label: 正厅 中区 A排 1座
+                totalCents: 8800
+                currency: CNY
+                stockVersion: 32
+                status: CONFIRMED
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "410":
+          $ref: "#/components/responses/410"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+    get:
+      operationId: listOrders
+      summary: 按场次查询订单
+      tags:
+        - 订单
+      description: 默认本人，ALL 需售控权限，按创建时间与 ID 倒序。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: scope
+          schema:
+            type: string
+            enum:
+              - MINE
+              - ALL
+            default: MINE
+      responses:
+        "200":
+          description: 按场次查询订单
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Order"
+                    minItems: 0
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/orders/{orderId}:
+    get:
+      operationId: getOrder
+      summary: 读取订单详情
+      tags:
+        - 订单
+      description: 仅订单所属用户或授权工作人员。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/orderId"
+      responses:
+        "200":
+          description: 读取订单详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/orders/{orderId}/moves:
+    post:
+      operationId: moveSeat
+      summary: 同区换座
+      tags:
+        - 订单
+      description: 本人或授权工作人员，校验订单版本并原子交换。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/orderId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Move"
+            example:
+              orderVersion: 1
+              fromPlaceId: b1/0-0
+              toPlaceId: b1/0-1
+      responses:
+        "200":
+          description: 同区换座
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /plans/{planId}/shows:
+    get:
+      operationId: listShows
+      summary: 查询可见场次
+      tags:
+        - 选座
+      description: 仅返回可见场次摘要。按开场时间升序，未定时间排最后，同时间按 ID 排序。
+      parameters:
+        - $ref: "#/components/parameters/planId"
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: 查询可见场次
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ShowSummary"
+                    minItems: 0
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    planId:
+      name: planId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    showId:
+      name: showId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    orderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    lockId:
+      name: lockId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    Idempotency:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 一次逻辑写操作一个 UUID，超时重试沿用。
+      schema:
+        type: string
+        format: uuid
+  responses:
+    "400":
+      description: 请求格式错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "401":
+      description: 未登录或会话失效
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "403":
+      description: 角色或资源权限不足
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "404":
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "409":
+      description: 配置、库存、订单版本或幂等冲突
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: SEAT_UNAVAILABLE
+            message: 该位置已被占用
+            placeIds:
+              - b1/0-0
+            requestId: req9
+            retryable: false
+    "410":
+      description: 锁座已过期
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "422":
+      description: 业务规则校验不通过
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "429":
+      description: 请求过于频繁
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    default:
+      description: 其他错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Point:
+      type: object
+      additionalProperties: false
+      required:
+        - x
+        - y
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+    Ellipse:
+      type: object
+      additionalProperties: false
+      required:
+        - a
+        - b
+        - start
+        - end
+      properties:
+        a:
+          type: number
+        b:
+          type: number
+        start:
+          type: number
+        end:
+          type: number
+    Override:
+      type: object
+      additionalProperties: false
+      properties:
+        band:
+          type: string
+          minLength: 1
+        removed:
+          type: boolean
+        accessible:
+          type: boolean
+        companion:
+          type: boolean
+        note:
+          type: string
+        rowLabel:
+          type: string
+    Block:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - name
+        - band
+        - x
+        - y
+        - z
+        - rotation
+        - height
+        - pitch
+        - roll
+        - rise
+        - w
+        - h
+        - rows
+        - cols
+        - gap
+        - step
+        - curve
+        - extra
+        - start
+        - first
+        - letters
+        - reverse
+        - numbering
+        - aisles
+        - capacity
+        - color
+        - overrides
+      properties:
+        id:
+          type: string
+          minLength: 1
+        kind:
+          type: string
+          enum:
+            - rows
+            - table
+            - standing
+            - stage
+            - text
+        name:
+          type: string
+        band:
+          type: string
+          minLength: 1
+        x:
+          type: number
+        y:
+          type: number
+        z:
+          type: number
+        rotation:
+          type: number
+        height:
+          type: number
+        pitch:
+          type: number
+        roll:
+          type: number
+        rise:
+          type: number
+        w:
+          type: number
+        h:
+          type: number
+        rows:
+          type: integer
+          minimum: 1
+        cols:
+          type: integer
+          minimum: 1
+        gap:
+          type: number
+        step:
+          type: number
+        curve:
+          type: number
+        extra:
+          type: integer
+        start:
+          type: integer
+          minimum: 0
+        first:
+          type: integer
+          minimum: 0
+        letters:
+          type: boolean
+        reverse:
+          type: boolean
+        numbering:
+          type: string
+        aisles:
+          type: string
+        capacity:
+          type: integer
+          minimum: 0
+        color:
+          type: string
+        overrides:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/Override"
+        mirrored:
+          type: boolean
+        section:
+          type: string
+        rowMode:
+          type: string
+        tableShape:
+          type: string
+        objectType:
+          type: string
+        fontSize:
+          type: number
+        polygon:
+          type: array
+          items:
+            $ref: "#/components/schemas/Point"
+          minItems: 3
+        modelUrl:
+          type: string
+        fanAngle:
+          type: number
+        layout:
+          type: string
+          enum:
+            - 直排
+            - 弧形
+            - 扇形
+            - 椭圆
+        ellipse:
+          $ref: "#/components/schemas/Ellipse"
+        stadiumId:
+          type: string
+          minLength: 1
+        rowBands:
+          type: object
+          additionalProperties:
+            type: string
+            minLength: 1
+    Area:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - elevation
+        - blocks
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        elevation:
+          type: number
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Block"
+          minItems: 0
+    Band:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - color
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        color:
+          type: string
+          minLength: 1
+    Plan:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - version
+        - metersPerUnit
+        - areas
+        - bands
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        version:
+          type: integer
+          const: 1
+        metersPerUnit:
+          type: number
+          exclusiveMinimum: 0
+        areas:
+          type: array
+          items:
+            $ref: "#/components/schemas/Area"
+          minItems: 1
+        bands:
+          type: array
+          items:
+            $ref: "#/components/schemas/Band"
+          minItems: 1
+    Ticket:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - priceCents
+        - quota
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        priceCents:
+          type: integer
+          minimum: 0
+          maximum: 999999900
+        quota:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+        description:
+          type: string
+        perOrder:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+    Office:
+      type: object
+      additionalProperties: false
+      required:
+        - discount
+        - override
+        - instructions
+      properties:
+        discount:
+          type: boolean
+        override:
+          type: boolean
+        instructions:
+          type: string
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        only:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          uniqueItems: true
+    Show:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - limit
+        - currency
+        - timeZone
+        - tickets
+        - linksCents
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        limit:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          maximum: 100
+        currency:
+          type: string
+          enum:
+            - CNY
+        timeZone:
+          type: string
+          minLength: 1
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+          minItems: 0
+        linksCents:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+              maximum: 999999900
+          description: bandId → ticketId → 分。无键未关联，null 继承，0 免费。
+        startsAt:
+          type: string
+          format: date-time
+        allowMove:
+          type: boolean
+        preventSingles:
+          type: boolean
+        extra:
+          type: object
+          additionalProperties: false
+          required:
+            - name
+            - priceCents
+          properties:
+            name:
+              type: string
+              minLength: 1
+            priceCents:
+              type: integer
+              minimum: 0
+              maximum: 999999900
+        office:
+          $ref: "#/components/schemas/Office"
+    Binding:
+      type: object
+      additionalProperties: false
+      required:
+        - map
+        - show
+      properties:
+        map:
+          $ref: "#/components/schemas/Plan"
+        show:
+          $ref: "#/components/schemas/Show"
+        custom:
+          type: boolean
+    Workspace:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - plan
+        - bindings
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        plan:
+          $ref: "#/components/schemas/Plan"
+        bindings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Binding"
+          minItems: 0
+    PlanSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - revision
+        - updatedAt
+        - seatCount
+        - standingCapacity
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 1
+        updatedAt:
+          type: string
+          format: date-time
+        seatCount:
+          type: integer
+          minimum: 0
+        standingCapacity:
+          type: integer
+          minimum: 0
+    Catalog:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - map
+        - show
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        map:
+          $ref: "#/components/schemas/Plan"
+        show:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - name
+            - limit
+            - currency
+            - timeZone
+            - tickets
+            - linksCents
+          properties:
+            id:
+              type: string
+              minLength: 1
+            name:
+              type: string
+              minLength: 1
+            limit:
+              type:
+                - integer
+                - "null"
+              minimum: 1
+              maximum: 100
+            currency:
+              type: string
+              enum:
+                - CNY
+            timeZone:
+              type: string
+              minLength: 1
+            tickets:
+              type: array
+              items:
+                $ref: "#/components/schemas/Ticket"
+              minItems: 0
+            linksCents:
+              type: object
+              additionalProperties:
+                type: object
+                additionalProperties:
+                  type:
+                    - integer
+                    - "null"
+                  minimum: 0
+                  maximum: 999999900
+              description: bandId → ticketId → 分。无键未关联，null 继承，0 免费。
+            startsAt:
+              type: string
+              format: date-time
+            allowMove:
+              type: boolean
+            preventSingles:
+              type: boolean
+            extra:
+              type: object
+              additionalProperties: false
+              required:
+                - name
+                - priceCents
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                priceCents:
+                  type: integer
+                  minimum: 0
+                  maximum: 999999900
+    PlaceStock:
+      type: object
+      additionalProperties: false
+      required:
+        - placeId
+        - remaining
+        - held
+        - locked
+        - sold
+      properties:
+        placeId:
+          type: string
+          minLength: 1
+        remaining:
+          type: integer
+          minimum: 0
+        held:
+          type: integer
+          minimum: 0
+        locked:
+          type: integer
+          minimum: 0
+        sold:
+          type: integer
+          minimum: 0
+    Inventory:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - stockVersion
+        - serverTime
+        - places
+        - ticketRemaining
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        stockVersion:
+          type: integer
+          minimum: 0
+        serverTime:
+          type: string
+          format: date-time
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaceStock"
+          minItems: 0
+        ticketRemaining:
+          type: object
+          additionalProperties:
+            type:
+              - integer
+              - "null"
+            minimum: 0
+    Hold:
+      type: object
+      additionalProperties: false
+      required:
+        - placeId
+        - reason
+        - at
+      properties:
+        placeId:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+    Control:
+      type: object
+      additionalProperties: false
+      required:
+        - inventory
+        - holds
+        - expiresAtBySeat
+      properties:
+        inventory:
+          $ref: "#/components/schemas/Inventory"
+        holds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Hold"
+          minItems: 0
+        expiresAtBySeat:
+          type: object
+          additionalProperties:
+            type: string
+            format: date-time
+    HoldChange:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - placeIds
+        - revision
+      properties:
+        action:
+          type: string
+          enum:
+            - HOLD
+            - RELEASE
+        placeIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          uniqueItems: true
+        revision:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          maxLength: 64
+    Line:
+      type: object
+      additionalProperties: false
+      required:
+        - placeId
+        - ticketId
+        - qty
+      properties:
+        placeId:
+          type: string
+          minLength: 1
+        ticketId:
+          type: string
+          minLength: 1
+        qty:
+          type: integer
+          minimum: 1
+    CreateLock:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - channel
+        - items
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        channel:
+          type: string
+          enum:
+            - BUYER
+            - COUNTER
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Line"
+          minItems: 1
+    PricedLine:
+      type: object
+      additionalProperties: false
+      required:
+        - placeId
+        - ticketId
+        - qty
+        - unitCents
+        - bandId
+        - label
+      properties:
+        placeId:
+          type: string
+          minLength: 1
+        ticketId:
+          type: string
+          minLength: 1
+        qty:
+          type: integer
+          minimum: 1
+        unitCents:
+          type: integer
+          minimum: 0
+          maximum: 999999900
+        bandId:
+          type: string
+          minLength: 1
+        label:
+          type: string
+          minLength: 1
+    Lock:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - showId
+        - revision
+        - serverTime
+        - expiresAt
+        - items
+        - subtotalCents
+        - stockVersion
+      properties:
+        id:
+          type: string
+          minLength: 1
+        showId:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 1
+        serverTime:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PricedLine"
+          minItems: 1
+        subtotalCents:
+          type: integer
+          minimum: 0
+        stockVersion:
+          type: integer
+          minimum: 0
+    Counter:
+      type: object
+      additionalProperties: false
+      required:
+        - method
+        - discountPercent
+      properties:
+        method:
+          type: string
+          enum:
+            - CASH
+            - CARD_TERMINAL
+            - COMPLIMENTARY
+        discountPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        overrideCents:
+          type: integer
+          minimum: 0
+          maximum: 999999900
+    CreateOrder:
+      type: object
+      additionalProperties: false
+      required:
+        - lockId
+        - extraQty
+      properties:
+        lockId:
+          type: string
+          minLength: 1
+        extraQty:
+          type: integer
+          minimum: 0
+          maximum: 99
+        counter:
+          $ref: "#/components/schemas/Counter"
+    Order:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - showId
+        - revision
+        - version
+        - createdAt
+        - items
+        - totalCents
+        - currency
+        - stockVersion
+        - status
+      properties:
+        id:
+          type: string
+          minLength: 1
+        showId:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PricedLine"
+          minItems: 1
+        totalCents:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          enum:
+            - CNY
+        stockVersion:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+            - CONFIRMED
+        counter:
+          $ref: "#/components/schemas/Counter"
+        extra:
+          type: object
+          additionalProperties: false
+          required:
+            - name
+            - qty
+            - unitCents
+          properties:
+            name:
+              type: string
+              minLength: 1
+            qty:
+              type: integer
+              minimum: 1
+            unitCents:
+              type: integer
+              minimum: 0
+              maximum: 999999900
+        guestLabel:
+          type: string
+    Move:
+      type: object
+      additionalProperties: false
+      required:
+        - orderVersion
+        - fromPlaceId
+        - toPlaceId
+      properties:
+        orderVersion:
+          type: integer
+          minimum: 1
+        fromPlaceId:
+          type: string
+          minLength: 1
+        toPlaceId:
+          type: string
+          minLength: 1
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - requestId
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+        requestId:
+          type: string
+          minLength: 1
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+        placeIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          uniqueItems: true
+        currentRevision:
+          type: integer
+          minimum: 1
+        retryable:
+          type: boolean
+    ShowSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - timeZone
+        - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        timeZone:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 1
+        startsAt:
+          type: string
+          format: date-time

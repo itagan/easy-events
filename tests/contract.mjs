@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+import Ajv from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+import { sample } from "@ep/venue-model";
+import { inventory, newShow } from "../apps/pc/src/tickets/sales.ts";
+import {
+  toWorkspace,
+  fromShow,
+  lockRequest,
+  orderRequest,
+} from "../docs/api/mapping.ts";
+const spec = parse(readFileSync("docs/api/openapi.yaml", "utf8"));
+const ajv = new Ajv({ strict: true, allErrors: true });
+addFormats(ajv);
+const schemas = spec.components.schemas;
+const validators = new Map();
+for (const name of Object.keys(schemas)) {
+  const schema = JSON.parse(
+    JSON.stringify({
+      $defs: schemas,
+      $ref: "#/components/schemas/" + name,
+    }).replaceAll("#/components/schemas/", "#/$defs/"),
+  );
+  validators.set(name, ajv.compile(schema));
+}
+function check(name, data, expected = true) {
+  const validate = validators.get(name);
+  assert.equal(
+    validate(data),
+    expected,
+    name + " " + ajv.errorsText(validate.errors),
+  );
+}
+const flow = JSON.parse(readFileSync("docs/api/flow.json", "utf8"));
+const guide = readFileSync("docs/api/README.md", "utf8");
+function checkReferences(node) {
+  if (!node || typeof node !== "object") return;
+  if (node.$ref) {
+    assert.ok(node.$ref.startsWith("#/components/"));
+    assert.ok(
+      node.$ref
+        .split("/")
+        .slice(1)
+        .reduce((parent, key) => parent?.[key], spec),
+      node.$ref,
+    );
+  }
+  if (node.example && node.schema?.$ref) {
+    const name = node.schema.$ref.split("/").at(-1);
+    assert.deepEqual(node.example, flow[name], name + " example drift");
+  }
+  for (const value of Object.values(node)) checkReferences(value);
+}
+checkReferences(spec);
+const operations = new Set();
+for (const [path, methods] of Object.entries(spec.paths))
+  for (const [verb, op] of Object.entries(methods)) {
+    assert.ok(!operations.has(op.operationId));
+    operations.add(op.operationId);
+    const shortPath = path
+      .replace("/plans/{planId}", "P")
+      .replace("/shows/{showId}", "S");
+    assert.ok(
+      guide.includes(
+        "|" + verb.toUpperCase() + " " + shortPath + "|" + op.operationId + "|",
+      ),
+      "Missing endpoint in guide: " + path,
+    );
+    const params = op.parameters.map((p) =>
+      p.$ref ? spec.components.parameters[p.$ref.split("/").pop()] : p,
+    );
+    assert.deepEqual(
+      params.filter((p) => p.in === "path").map((p) => p.name),
+      [...path.matchAll(/{(\w+)}/g)].map((m) => m[1]),
+    );
+    if (verb !== "get")
+      assert.ok(params.some((p) => p.name === "Idempotency-Key" && p.required));
+  }
+for (const [name, data] of Object.entries(flow)) check(name, data);
+const plan = sample(),
+  show = newShow(plan, 0);
+const clock = {
+  zone: "Asia/Shanghai",
+  encode: (t) => t + ":00+08:00",
+  decode: (t) => t.slice(0, 16),
+};
+show.startsAt = "2027-05-02T19:30";
+show.office = {
+  discount: true,
+  override: false,
+  instructions: "检票",
+  start: "2027-05-02T18:00",
+  end: "",
+};
+show.extra = { name: "节目单", price: 1.99 };
+show.links["2"][show.tickets[1].id] = 0;
+show.links["2"][show.tickets[0].id] = 399.5;
+const workspace = JSON.parse(
+  JSON.stringify(toWorkspace(plan, [{ map: plan, show }], 7, clock)),
+);
+check("Workspace", workspace);
+assert.deepEqual(fromShow(workspace.bindings[0].show, clock), show);
+assert.equal(
+  workspace.bindings[0].show.linksCents["2"][show.tickets[0].id],
+  39950,
+);
+assert.equal(workspace.bindings[0].show.extra.priceCents, 199);
+const request = lockRequest(
+  [{ place: inventory(plan)[0], ticket: show.tickets[0].id, qty: 1 }],
+  7,
+);
+check("CreateLock", request);
+check("CreateLock", { ...request, items: [] }, false);
+check("CreateLock", { ...request, totalCents: 0 }, false);
+check(
+  "HoldChange",
+  { action: "HOLD", revision: 7, placeIds: ["x", "x"] },
+  false,
+);
+check(
+  "CreateOrder",
+  orderRequest("lk1", 0, { method: "现金", discount: 10, override: 0 }),
+);
+check("CreateOrder", orderRequest("lk1", 100), false);
+check(
+  "Show",
+  { ...workspace.bindings[0].show, startsAt: show.startsAt },
+  false,
+);
+assert.throws(() =>
+  orderRequest("lk1", 0, { method: "现金", discount: 0, override: 1.001 }),
+);
+console.log(
+  operations.size +
+    " operations, " +
+    validators.size +
+    " schemas, example flow and domain mappings verified",
+);

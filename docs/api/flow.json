@@ -1,0 +1,62 @@
+{
+  "CreateLock": {
+    "revision": 7,
+    "channel": "BUYER",
+    "items": [{ "placeId": "b1/0-0", "ticketId": "adult", "qty": 1 }]
+  },
+  "Lock": {
+    "id": "lk1",
+    "showId": "s1",
+    "revision": 7,
+    "serverTime": "2027-05-02T18:00:00+08:00",
+    "expiresAt": "2027-05-02T18:15:00+08:00",
+    "items": [
+      {
+        "placeId": "b1/0-0",
+        "ticketId": "adult",
+        "qty": 1,
+        "unitCents": 8800,
+        "bandId": "vip",
+        "label": "正厅 中区 A排 1座"
+      }
+    ],
+    "subtotalCents": 8800,
+    "stockVersion": 31
+  },
+  "CreateOrder": { "lockId": "lk1", "extraQty": 0 },
+  "Order": {
+    "id": "ord1",
+    "showId": "s1",
+    "revision": 7,
+    "version": 1,
+    "createdAt": "2027-05-02T18:01:00+08:00",
+    "items": [
+      {
+        "placeId": "b1/0-0",
+        "ticketId": "adult",
+        "qty": 1,
+        "unitCents": 8800,
+        "bandId": "vip",
+        "label": "正厅 中区 A排 1座"
+      }
+    ],
+    "totalCents": 8800,
+    "currency": "CNY",
+    "stockVersion": 32,
+    "status": "CONFIRMED"
+  },
+  "Move": { "orderVersion": 1, "fromPlaceId": "b1/0-0", "toPlaceId": "b1/0-1" },
+  "HoldChange": {
+    "revision": 7,
+    "action": "HOLD",
+    "placeIds": ["b1/0-2"],
+    "reason": "摄像机位"
+  },
+  "Error": {
+    "code": "SEAT_UNAVAILABLE",
+    "message": "该位置已被占用",
+    "placeIds": ["b1/0-0"],
+    "requestId": "req9",
+    "retryable": false
+  }
+}

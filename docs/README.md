@@ -1,0 +1,40 @@
+# EasyEvents 开发手册
+
+适用范围为仓库中的 PC 编辑器、本机票务模拟和 Vue 2.7 接入示例。当前代码没有调用本文定义的 HTTP 服务。文中“现状”可在源码或本机复现，“提案”供前后端评审。
+
+|现在要做什么|从这里开始|对应代码|
+|---|---|---|
+|第一次运行、定位页面|[架构与代码导航](architecture.md)|[PC 入口](../apps/pc/src/main.ts)|
+|确认已经支持哪些操作、怎样验收|[功能与交互](interactions.md)|[编辑器](../apps/pc/src/App.vue) · [票务](../apps/pc/src/tickets/TicketStudio.vue)|
+|理解排座、三维参数、定价和库存|[数据字典](model.md)|[Plan](../packages/venue-model/src/index.ts) · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
+|排查保存、抢座、换座问题|[数据流和状态](flows.md)|[库存读写](../apps/pc/src/tickets/useStock.ts)|
+|讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
+|排查与参考产品的差异|[Hi.Events 实测](Hi.Events座位票务实测与对齐.md)|[场景回归](../apps/pc/tests/parity.mjs)|
+|接入其他管理系统|[Vue 2.7 示例](../examples/vue27/README.md)|[SDK](../packages/venue-renderer/src/sdk.ts)|
+
+## 新同事第一次运行
+
+在仓库根目录使用 Node 22、npm 10。首次安装后通过 localhost 打开，浏览器需要 WebGL，跨窗口库存依赖 Web Locks。
+
+```sh
+npm ci
+npm run dev:pc
+```
+
+1. 打开 [PC](http://localhost:5180/)，在演示图中选一块座位，在右栏改排数后撤销。确认画布、统计与右栏一起恢复。
+2. 进入「关联票务」，在贵宾席勾选学生票，分区价填 0，保存图与票务。在「观众试选」查看全部价格，推荐两座，将其中一张改为学生票并核对合计。
+3. 另开一个同源标签页进入同场售控。核单前没有临时锁，核单后该区域出现锁座，返回选座释放。用独立浏览器配置或复制的图演练，模拟售出会持久保存。
+4. 从 [数据流](flows.md) 跟到 [接口](api/README.md)，对照 `checkout → createLock`。本地调试不用搭建后端。
+
+## 修改后验证
+
+|命令|覆盖范围|
+|---|---|
+|`npm run typecheck`|共享包和 PC 的 TS、Vue 模板|
+|`npm run test:core`|几何、手势、历史、分区、孤座、库存和售出保护|
+|`npm run test:contract`|生成接口类型、编译转换示例、校验结构与真实示例图往返，不向外发请求|
+|`npm run test:pc`|生产构建与 Chrome 浏览器用例，依赖本机 Chrome，截图在 apps/pc/test-results|
+|`npm run test:vue27`|构建 SDK、运行 Vue 2.7 示例并验证挂载和销毁|
+|`npm test`|以上核心、契约、PC、Vue 2.7 测试，类型检查另跑|
+
+修改模型时同步检查序列化、旧数据回读、场次副本、OpenAPI 与转换测试。修改交互时记录触发方式、成功反馈、取消和失败恢复。历史需求和设计稿用于了解背景，判断当前行为以实现和回归为准。
