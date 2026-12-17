@@ -4,11 +4,10 @@ import { Plus, Trash2, ArrowLeft, Ticket, Armchair, Save } from "@lucide/vue";
 import { type Plan, uid } from "@ep/venue-model";
 import { clone, validate } from "@ep/venue-core";
 import App from "../App.vue";
-import { withLibraryLock } from "../mock";
+import type { Workspace } from "../data";
 const editing = ref(false);
 import Buyer from "./Buyer.vue";
 import {
-  newShow,
   officeShow,
   type Show,
   inventory,
@@ -16,27 +15,24 @@ import {
   validateShow,
   money,
 } from "./sales";
-const props = defineProps<{ plan: Plan; saveMap: () => void }>();
+const props = defineProps<{
+  plan: Plan;
+  workspace: Workspace;
+  saveWorkspace: (next: Workspace) => Promise<Workspace>;
+}>();
 const emit = defineEmits<{ (e: "close"): void }>();
 import Control from "./Control.vue";
-import {
-  type Binding,
-  exclusive,
-  checkUpdate,
-  readStock,
-  showKey,
-} from "./stock";
+import type { Binding } from "./stock";
 const counter = ref(false);
 const control = ref(false),
   preferred = ref("");
 
-const key = showKey(props.plan.id);
-const original = ref(localStorage.getItem(key));
-const stored: Binding[] = JSON.parse(original.value || "null") ?? [];
-function fresh(i: number): Binding {
-  return { show: newShow(props.plan, i), map: clone(props.plan) };
-}
-const records = ref<Binding[]>(stored.length ? stored : [fresh(0), fresh(1)]);
+const saving = ref(false);
+const revision = ref(props.workspace.revision);
+const records = ref<Binding[]>(clone(props.workspace.bindings));
+const savedRecords = ref<Binding[]>(
+  revision.value === null ? [] : clone(props.workspace.bindings),
+);
 const index = ref(0),
   preview = ref(false),
   message = ref("");
@@ -59,9 +55,6 @@ function changeShow(next: number) {
   message.value = "";
 }
 // Operate on the last saved snapshot, even when edits are pending in the configuration tab.
-const savedRecords = computed<Binding[]>(() =>
-  JSON.parse(original.value || "[]"),
-);
 const source = computed(() =>
   control.value || counter.value ? savedRecords.value : records.value,
 );
@@ -172,23 +165,32 @@ function numeric(e: Event) {
   return text === "" ? null : Number(text);
 }
 async function save() {
+  if (saving.value) return;
+  const names = new Set<string>();
+  for (const [i, record] of records.value.entries()) {
+    const issue = validateShow(record.show) || validate(record.map);
+    if (issue || names.has(record.show.name.trim())) {
+      index.value = i;
+      message.value = issue || "场次名称重复";
+      return;
+    }
+    names.add(record.show.name.trim());
+  }
+  saving.value = true;
   try {
-    await withLibraryLock(() =>
-      exclusive(props.plan.id, () => {
-        if (localStorage.getItem(key) !== original.value)
-          throw Error("其他页面已保存配置，请重新打开票务页面");
-        const previous: Binding[] = savedRecords.value;
-        for (const next of records.value) {
-          const before = previous.find((r) => r.show.id === next.show.id);
-          if (!before) continue;
-          const error = checkUpdate(before, next, readStock(next.show.id));
-          if (error) throw Error(next.show.name + " · " + error);
-        }
-        saveNow();
-      }),
-    );
+    const next = await props.saveWorkspace({
+      revision: revision.value,
+      bindings: records.value,
+    });
+    revision.value = next.revision;
+    records.value = clone(next.bindings);
+    savedRecords.value = next.bindings;
+    saved.value = JSON.stringify(next.bindings);
+    message.value = "座位图与场次配置已保存到本机";
   } catch (e) {
     message.value = (e as Error).message;
+  } finally {
+    saving.value = false;
   }
 }
 function enterControl() {
@@ -198,28 +200,8 @@ function enterControl() {
   }
   control.value = true;
 }
-function saveNow() {
-  const names = new Set<string>();
-  for (const record of records.value) {
-    const error = validateShow(record.show) || validate(record.map);
-    if (error || names.has(record.show.name.trim())) {
-      index.value = records.value.indexOf(record);
-      message.value = error || "场次名称重复";
-      return;
-    }
-    names.add(record.show.name.trim());
-  }
-  props.saveMap();
-  try {
-    localStorage.setItem(key, JSON.stringify(records.value));
-    saved.value = JSON.stringify(records.value);
-    original.value = saved.value;
-    message.value = "座位图与场次配置已保存到本机";
-  } catch {
-    message.value = "座位图已保存，票务配置保存失败，请检查本机存储空间";
-  }
-}
 function back() {
+  if (saving.value) return;
   if (control.value) {
     control.value = false;
     return;
@@ -260,7 +242,15 @@ onBeforeUnmount(() => {
     ><div class="snapshotEditor">
       <App :snapshot="map" @apply="applyMap" @cancel="editing = false" /></div
   ></Teleport>
-  <dialog v-else open class="tickets" aria-label="场次票务" @cancel.prevent>
+  <dialog
+    v-else
+    open
+    :inert="saving"
+    :aria-busy="saving"
+    class="tickets"
+    aria-label="场次票务"
+    @cancel.prevent
+  >
     <div class="bar">
       <button
         @click="back"
@@ -856,5 +846,17 @@ onBeforeUnmount(() => {
     gap: 4px;
     padding-inline: 10px;
   }
+}
+</style>
+<style>
+.tickets .stockNotice {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: #f7fbfaeb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
 }
 </style>

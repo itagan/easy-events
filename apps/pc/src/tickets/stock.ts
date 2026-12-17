@@ -17,6 +17,7 @@ import {
 export type Binding = { custom?: boolean; show: Show; map: Plan };
 export type Hold = { reason: string; at: number };
 export type Lock = {
+  channel?: "BUYER" | "COUNTER";
   expires: number;
   items: { id: string; ticket: string; qty: number }[];
 };
@@ -34,16 +35,6 @@ export type Stock = {
   locks: Record<string, Lock>;
 };
 export const emptyStock = (): Stock => ({ holds: {}, locks: {}, orders: {} });
-export const stockKey = (id: string) => "ep.stock.v1." + id;
-export const showKey = (id: string) => "ep.shows.v1." + id;
-export function readStock(id: string, now = Date.now()) {
-  const stock: Stock =
-    JSON.parse(localStorage.getItem(stockKey(id)) || "null") ?? emptyStock();
-  stock.orders ??= {};
-  for (const [key, lock] of Object.entries(stock.locks))
-    if (lock.expires <= now) delete stock.locks[key];
-  return stock;
-}
 export function usage(stock: Stock, except?: string) {
   const seats = new Map<string, number>(),
     tickets = new Map<string, number>();
@@ -209,15 +200,6 @@ export function checkUpdate(before: Binding, after: Binding, stock: Stock) {
       return "预留座位不能删除或换价位区，请先在售控中释放";
   }
 }
-// Serialize both snapshot writes and seat claims across tabs on the same origin.
-export async function exclusive<T>(planId: string, fn: () => T) {
-  if (!navigator.locks)
-    throw Error(
-      "本机售控需要在 localhost 或 HTTPS 下使用支持 Web Locks 的浏览器",
-    );
-  return navigator.locks.request(showKey(planId), fn);
-}
-
 export function sell(
   data: Stock,
   owner: string,

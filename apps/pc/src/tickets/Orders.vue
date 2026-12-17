@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import Sheet from "./Sheet.vue";
-import { type Stock, type Binding, usage, canMove, relocate } from "./stock";
+import type { SeatMove } from "../data";
+import { type Stock, type Binding, usage, canMove } from "./stock";
 import { inventory, money, type Place } from "./sales";
 const props = defineProps<
   Binding & {
     stock: Stock;
     now: number;
-    write: (change: (data: Stock) => void) => Promise<void>;
+    moveSeat: (input: SeatMove) => Promise<void>;
     operator?: boolean;
   }
 >();
@@ -46,9 +47,11 @@ async function move() {
   const e = edit.value!;
   busy.value = true;
   try {
-    await props.write((data) =>
-      relocate(data, props, e.order, e.from.id, target.value, props.operator),
-    );
+    await props.moveSeat({
+      orderId: e.order,
+      fromPlaceId: e.from.id,
+      toPlaceId: target.value,
+    });
     edit.value = undefined;
     msg.value = "换座成功，原座位已释放";
   } catch (err) {

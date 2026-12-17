@@ -81,7 +81,7 @@ vip 成人每张 128 元，学生取票种原价，儿童免费。economy 没有
 |Place|inventory 从场次副本生成。id、block、index、area、section、label、band、note、accessible、companion、standing、capacity、row、col、aisle、distance。站区 distance 为 Infinity，不能直接序列化成交易请求。|
 |Item|前端购物车含 place 对象、ticket ID 和 qty。持久化交易行只保留 id、ticket、qty。每个指定座总量最多 1，同站区可分票种多行。|
 |Stock.holds|以位置 ID 为键。reason 允许空字符串，at 为毫秒时间戳。仅指定座，运营释放前持续占用。|
-|Stock.locks|以试选实例 owner 为键。expires 为毫秒时间戳，items 为交易行数组。同一实例能连续下单，owner 不能充当订单 ID。|
+|Stock.locks|以核单返回的 lockId 为键。expires 为毫秒时间戳，items 为交易行数组，channel 为新锁的渠道。旧记录无需迁移，仍按到期时间释放。锁 ID 与订单 ID 独立。|
 |Stock.orders|以独立订单 ID 为键。items、at、cents、guest 及可选 extra、counter。counter 含 method、discount 和可空 override。已售唯一标识从订单推导。|
 |usage|seats 和 tickets 是数量 Map，sold 是位置至订单的索引。站区可有多单，不能用 sold 的单个值列全站区订单。|
 

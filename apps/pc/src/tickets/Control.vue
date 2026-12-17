@@ -9,13 +9,24 @@ import PrintMap from "./PrintMap.vue";
 const printing = ref(false);
 import Orders from "./Orders.vue";
 const orders = ref(false);
-import { reserve, usage } from "./stock";
+import { usage } from "./stock";
 import { useStock, paintStock } from "./useStock";
 const props = defineProps<{ plan: Plan; show: Show }>();
-const { stock, write, refresh, now } = useStock({
-  map: props.plan,
-  show: props.show,
-});
+const {
+  stock,
+  changeHolds,
+  moveSeat,
+  refresh,
+  now,
+  ready,
+  error: stockError,
+} = useStock(
+  {
+    map: props.plan,
+    show: props.show,
+  },
+  "CONTROL",
+);
 const ed = createEditor(props.plan, { toggleSeats: true }),
   scene = createScene(ed);
 const host = ref<HTMLElement>(),
@@ -112,13 +123,16 @@ async function update(release: boolean) {
   const targets = (release ? held : free).value.map((p) => p.id);
   busy.value = true;
   try {
-    await write((data) => reserve(data, targets, reason.value, release));
+    await changeHolds({
+      placeIds: targets,
+      reason: reason.value,
+      action: release ? "RELEASE" : "HOLD",
+    });
     message.value = (release ? "已释放 " : "已预留 ") + targets.length + " 座";
     select([]);
     reason.value = "";
   } catch (e) {
     message.value = (e as Error).message;
-    refresh();
   } finally {
     busy.value = false;
   }
@@ -135,8 +149,12 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div class="control">
-    <div class="workspace">
+  <div class="control" style="position: relative">
+    <div class="stockNotice" v-if="!ready || stockError" role="status">
+      {{ stockError || "正在读取库存…"
+      }}<button v-if="stockError" @click="refresh">重试</button>
+    </div>
+    <div class="workspace" :inert="!ready || !!stockError">
       <div class="row areas">
         <button
           v-for="(a, i) in plan.areas"
@@ -161,7 +179,7 @@ onBeforeUnmount(() => {
           operator
           :map="plan"
           :show="show"
-          :write="write"
+          :move-seat="moveSeat"
           :stock="stock"
           :now="now"
           @close="orders = false"
@@ -199,7 +217,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <div class="side">
+    <div class="side" :inert="!ready || !!stockError">
       <h3>指定座售控<span class="space" /><small>本机模拟</small></h3>
       <select v-model="band" aria-label="售控价位区">
         <option value="">全部价位区</option>

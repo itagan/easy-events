@@ -9,6 +9,7 @@
 |第一次运行、定位页面|[架构与代码导航](architecture.md)|[PC 入口](../apps/pc/src/main.ts)|
 |确认已经支持哪些操作、怎样验收|[功能与交互](interactions.md)|[编辑器](../apps/pc/src/App.vue) · [票务](../apps/pc/src/tickets/TicketStudio.vue)|
 |理解排座、三维参数、定价和库存|[数据字典](model.md)|[Plan](../packages/venue-model/src/index.ts) · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
+|修改模拟接口、接入后端|[PC 数据访问层](data-access.md)|[接口类型](../apps/pc/src/data/types.ts) · [Mock](../apps/pc/src/data/mock/index.ts)|
 |排查保存、抢座、换座问题|[数据流和状态](flows.md)|[库存读写](../apps/pc/src/tickets/useStock.ts)|
 |讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
 |排查与参考产品的差异|[Hi.Events 实测](Hi.Events座位票务实测与对齐.md)|[场景回归](../apps/pc/tests/parity.mjs)|
@@ -34,9 +35,10 @@ npm run dev:pc
 |---|---|
 |`npm run typecheck`|共享包和 PC 的 TS、Vue 模板|
 |`npm run test:core`|几何、手势、历史、分区、孤座、库存和售出保护|
+|`npm run test:data`|本地适配器、并发版本、回滚、库存命令、访问边界|
 |`npm run test:contract`|生成接口类型、编译转换示例、校验结构与真实示例图往返，不向外发请求|
 |`npm run test:pc`|生产构建与 Chrome 浏览器用例，依赖本机 Chrome，截图在 apps/pc/test-results|
 |`npm run test:vue27`|构建 SDK、运行 Vue 2.7 示例并验证挂载和销毁|
-|`npm test`|以上核心、契约、PC、Vue 2.7 测试，类型检查另跑|
+|`npm test`|以上核心、数据层、契约、PC、Vue 2.7 测试，类型检查另跑|
 
 修改模型时同步检查序列化、旧数据回读、场次副本、OpenAPI 与转换测试。修改交互时记录触发方式、成功反馈、取消和失败恢复。历史需求和设计稿用于了解背景，判断当前行为以实现和回归为准。

@@ -99,9 +99,11 @@ import {
   rowText,
 } from "@ep/venue-model";
 import type { Plan } from "@ep/venue-model";
-const props = defineProps<{ snapshot?: Plan }>();
+import { useData, type Workspace } from "./data";
+const props = defineProps<{ snapshot?: Plan; plans?: Plan[] }>();
+const api = useData();
 const emit = defineEmits<{ apply: [p: Plan]; cancel: [] }>();
-const ed = editor(props.snapshot, (p) => emit("apply", p));
+const ed = editor(props.plans ?? [], props.snapshot, (p) => emit("apply", p));
 const {
   plan,
   area,
@@ -133,8 +135,21 @@ const {
   save,
   conflict,
   saveCopy,
+  saving,
 } = ed;
-const tickets = ref(false);
+const tickets = ref<Workspace>();
+const opening = ref(false);
+async function openTickets() {
+  if (opening.value || saving.value) return;
+  opening.value = true;
+  try {
+    tickets.value = await api.getWorkspace(plan.value);
+  } catch (e) {
+    notify((e as Error).message);
+  } finally {
+    opening.value = false;
+  }
+}
 const sorting = ref<{ kind: "areas" | "bands"; i: number } | null>(null);
 function dropAt(kind: "areas" | "bands", to: number) {
   if (sorting.value?.kind === kind) ed.reorder(kind, sorting.value.i, to);
@@ -382,7 +397,7 @@ function back() {
   menu.value = false;
 }
 function key(e: KeyboardEvent) {
-  if (tickets.value || ringOpen.value) return;
+  if (tickets.value || ringOpen.value || opening.value || saving.value) return;
   if (e.key === "Alt") setAlt(true);
   if (
     !manage.value &&
@@ -642,7 +657,11 @@ function restoreSeats() {
 }
 </script>
 <template>
-  <div class="editor" :inert="tickets" @click="menu = false">
+  <div
+    class="editor"
+    :inert="!!tickets || opening || saving"
+    @click="menu = false"
+  >
     <header>
       <svg class="brand" viewBox="0 0 36 36" aria-label="场绘">
         <rect width="36" height="36" rx="10" fill="#096860" />
@@ -681,11 +700,7 @@ function restoreSeats() {
       >
         <Redo2 /></button
       ><i />
-      <button
-        v-if="!preview && !snapshot"
-        class="outline"
-        @click="tickets = true"
-      >
+      <button v-if="!preview && !snapshot" class="outline" @click="openTickets">
         <Ticket />关联票务
       </button>
       <button class="outline" @click="togglePreview">
@@ -1615,7 +1630,8 @@ function restoreSeats() {
   <TicketStudio
     v-if="tickets"
     :plan="plan"
-    :save-map="ed.persistMap"
-    @close="tickets = false"
+    :workspace="tickets"
+    :save-workspace="ed.saveWorkspace"
+    @close="tickets = undefined"
   />
 </template>

@@ -11,7 +11,7 @@ import {
 } from "@lucide/vue";
 import { createEditor } from "@ep/venue-core";
 import { createScene } from "@ep/venue-renderer";
-import { uid, type Plan } from "@ep/venue-model";
+import { type Plan } from "@ep/venue-model";
 import {
   type Place,
   type Show,
@@ -34,7 +34,7 @@ const orders = ref(false),
   prices = ref(false),
   expanded = ref(false),
   extra = ref(0);
-import { sell, conflicts, usage, orphanRule } from "./stock";
+import { conflicts, usage, orphanRule } from "./stock";
 import { useStock, paintStock } from "./useStock";
 const props = defineProps<{
   plan: Plan;
@@ -42,7 +42,7 @@ const props = defineProps<{
   shared: boolean;
   original?: Show;
 }>();
-const owner = uid();
+const lockId = ref("");
 const savedShow = props.original ?? props.show;
 const counter = ref<CounterSale>({
   method: "现金",
@@ -56,17 +56,27 @@ const closed = computed(
 const {
   stock,
   now,
-  write,
+  createLock,
+  releaseLock,
+  createOrder,
+  moveSeat,
+  ready,
+  error: stockError,
   refresh: reloadStock,
-} = useStock({ map: props.plan, show: savedShow });
-const used = computed(() => usage(stock.value, owner));
+} = useStock(
+  { map: props.plan, show: savedShow },
+  !props.shared ? "PREVIEW" : props.original ? "COUNTER" : "BUYER",
+);
+const used = computed(() => usage(stock.value, lockId.value));
 const pending = ref(false);
 const countdown = computed(() => {
   const seconds = Math.min(
     900,
     Math.max(
       0,
-      Math.ceil(((stock.value.locks[owner]?.expires || 0) - now.value) / 1000),
+      Math.ceil(
+        ((stock.value.locks[lockId.value]?.expires || 0) - now.value) / 1000,
+      ),
     ),
   );
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
@@ -235,7 +245,7 @@ watch(stock, () => {
     props.shared &&
     review.value &&
     !pending.value &&
-    !stock.value.locks[owner]
+    !stock.value.locks[lockId.value]
   ) {
     review.value = false;
     warning.value = "锁座已到期，请重新核对座位";
@@ -243,10 +253,9 @@ watch(stock, () => {
 });
 let disposed = false;
 async function release() {
-  if (!props.shared || !stock.value.locks[owner]) return;
-  await write((data) => {
-    delete data.locks[owner];
-  }, true);
+  if (!props.shared || !lockId.value) return;
+  await releaseLock(lockId.value);
+  lockId.value = "";
 }
 async function checkout() {
   if (pending.value) return;
@@ -262,29 +271,17 @@ async function checkout() {
       review.value = false;
       return;
     }
-    await write((data) => {
-      if (disposed) throw Error("已退出试选");
-      if (props.original && officeClosed(savedShow, Date.now()))
-        throw Error("不在现场销售时间内");
-      const current = usage(data, owner);
-      const problem = conflicts(props.show, cart.value, current);
-      if (problem) throw Error(problem);
-      if (orphanRule(props.show, places, current.seats)(cart.value))
-        throw Error("座位状态已更新，请避免留下孤座");
-      data.locks[owner] = {
-        expires: Date.now() + 15 * 60 * 1000,
-        items: cart.value.map((i) => ({
-          id: i.place.id,
-          ticket: i.ticket,
-          qty: i.qty,
-        })),
-      };
+    lockId.value = await createLock({
+      items: cart.value.map((i) => ({
+        placeId: i.place.id,
+        ticketId: i.ticket,
+        qty: i.qty,
+      })),
     });
     if (disposed) await release();
     else review.value = true;
   } catch (e) {
     warning.value = (e as Error).message;
-    reloadStock();
   } finally {
     pending.value = false;
   }
@@ -293,15 +290,12 @@ async function submit() {
   if (pending.value) return;
   pending.value = true;
   try {
-    await write((data) =>
-      sell(
-        data,
-        owner,
-        { map: props.plan, show: savedShow },
-        extra.value,
-        props.original ? { ...counter.value } : undefined,
-      ),
-    );
+    await createOrder({
+      lockId: lockId.value,
+      extraQty: extra.value,
+      counter: props.original ? { ...counter.value } : undefined,
+    });
+    lockId.value = "";
     review.value = false;
     cart.value = [];
     extra.value = 0;
@@ -310,8 +304,7 @@ async function submit() {
     orders.value = true;
   } catch (e) {
     warning.value = (e as Error).message;
-    reloadStock();
-    if (!stock.value.locks[owner]) review.value = false;
+    if (!stock.value.locks[lockId.value]) review.value = false;
   } finally {
     pending.value = false;
   }
@@ -474,13 +467,17 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="buyer" :class="{ expanded }">
+    <div class="stockNotice" v-if="!ready || stockError" role="status">
+      {{ stockError || "正在读取库存…"
+      }}<button v-if="stockError" @click="reloadStock">重试</button>
+    </div>
     <Orders
       v-if="orders"
       :map="plan"
       :show="savedShow"
       :operator="!!original"
       :stock="stock"
-      :write="write"
+      :move-seat="moveSeat"
       :now="now"
       @close="orders = false"
     />
@@ -542,7 +539,7 @@ onBeforeUnmount(() => {
         选择此座位
       </button>
     </Sheet>
-    <div class="view" :inert="review || pending">
+    <div class="view" :inert="review || pending || !ready || !!stockError">
       <div class="switches">
         <button
           v-for="(a, i) in plan.areas"
@@ -655,7 +652,7 @@ onBeforeUnmount(() => {
         <p v-if="!visible.length">当前区域没有该价位的座位。</p>
       </div>
     </div>
-    <div class="basket" :inert="pending">
+    <div class="basket" :inert="pending || !ready || !!stockError">
       <div class="suggest" v-if="!review && !total">
         <h3>推荐连座</h3>
         <div class="row">

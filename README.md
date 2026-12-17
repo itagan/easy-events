@@ -2,7 +2,7 @@
 
 [开发规范](docs/development.md) · [Agent 协作要求](AGENTS.md) · 合并前运行 `npm run verify`。
 
-[开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
+[开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [PC 数据访问层](docs/data-access.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
 
 新同事可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。当前业务数据保存在浏览器，HTTP 契约用于后续联调。
 
@@ -60,7 +60,7 @@ PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单�
 3. 顶部「关联票务」提供两场本地演示数据。默认贵宾席、标准席、经济席有示例关联，其他区需要勾选可售票种。可添加票种、设置每单限购、票种跨区限量和分区价。分区价留空沿用原价，0 表示免费。未关联票种的位置显示灰色且不可选。多票种共享同一个座位。
 4. 「复制场次」生成独立的场次座位图与价格配置。保存图与票务后，后续编辑原图不会自动改动已保存的场次副本。通过「同步当前座位图」替换当前场次的图，保留相同价位区 ID 的关联。同步后再次保存才会持久化。
 5. 「观众试选」支持地图和列表、按区域和价位筛选、列表排序、逐座选票种、站区按张添加与模拟核单。连座推荐仅搜索当前区域，不跨排块、排、过道、移除位置或价位区。优先靠近舞台，无舞台时参考排号与中心。轮椅位及陪同位需手选，核单时陪同位需要轮椅位。切换场次会先确认清空试选。
-6. 票务配置使用本机 localStorage 的 ep.shows.v1.<图 ID>。座位图和票务分两次写入，若第二次失败会单独提示。已保存场次模拟同浏览器跨标签页锁座与限量，未接入真实售出数据、支付或出票。设计参照 [Hi.Events 指定座销售](https://hi.events/docs/help-center/seating-and-box-office/selling-reserved-seats)。
+6. 票务配置使用本机 localStorage 的 ep.shows.v1.<图 ID>。座位图和票务分两次写入，若第二次失败会尝试回滚图库并提示。已保存场次模拟同浏览器跨标签页锁座与限量，未接入真实售出数据、支付或出票。设计参照 [Hi.Events 指定座销售](https://hi.events/docs/help-center/seating-and-box-office/selling-reserved-seats)。
 
 ## 本场副本、售票与打印
 
@@ -98,7 +98,7 @@ F 聚焦选中的物体或单座，M 点击两点或按住拖动测距，Shift �
 
 ## 实现与边界
 
-- [内核](packages/venue-core/src/editor.ts) 管理区域、选区、价位区和历史记录。[PC 适配层](apps/pc/src/editor.ts) 注入 Vue 3 的 ref 与 computed，负责图库和弹窗。保存通过 [模拟接口](apps/pc/src/mock.ts) 写入当前浏览器同源 localStorage 的 ep.plans.v1，未保存的操作刷新后会丢失。没有共享服务、多人协作或并发修改保护。
+- [内核](packages/venue-core/src/editor.ts) 管理区域、选区、价位区和历史记录。[PC 适配层](apps/pc/src/editor.ts) 注入 Vue 3 的 ref 与 computed，负责图库和弹窗。保存通过 [统一 Mock 适配器](apps/pc/src/data/mock/index.ts) 写入当前浏览器同源 localStorage 的 ep.plans.v1，未保存的操作刷新后会丢失。支持同源多标签页并发保护，尚无跨设备同步。
 - [画布](packages/venue-renderer/src/index.ts) 使用 PixiJS 和 pixi-viewport 负责视口、滚轮、取景和坐标转换。[手势模块](packages/venue-core/src/interaction.ts) 通过 InteractionPort 获取世界坐标、相机和重绘回调。渲染对象按块缓存，座位细节随缩放显示。
 - [数据模型](packages/venue-model/src/index.ts) 采用图、区域、排块和单座覆盖属性。座位 ID 由块 ID 和行列索引派生，改显示编号不会改 ID。调整行列结构时属性跟随索引，未提供已售座位迁移。标高、排间抬升、厚度、俯仰、模型地址和单位换算预留给后续 3D。
 - [适屏](packages/venue-model/src/fit.ts) 摘自会务仓库 apps/admin-web/src/venue-viewport.ts 的 fitViewport。[旋转](packages/venue-model/src/rotation.ts) 来自同目录的 venue-rotation.ts。交互层将屏幕平面 y 映射到源算法的 z，转换业务角度方向。运行和构建均不引用原仓库。
@@ -106,7 +106,7 @@ F 聚焦选中的物体或单座，M 点击两点或按住拖动测距，Shift �
 
 ## 验证
 
-- npm test 依次运行无浏览器内核测试、接口契约测试、PC 端回归、Vue 2.7 示例集成测试。后两者需要本机 Chrome。
+- npm test 依次运行无浏览器内核测试、数据层测试、接口契约测试、PC 端回归、Vue 2.7 示例集成测试。后两者需要本机 Chrome。
 - npm run typecheck 检查共享包、SDK、PC TypeScript 与 Vue 模板。
 - npm run build 构建 PC 端。
 - npm run test:pc 构建后使用本机 Chrome 和 Playwright 在隔离的浏览器上下文中测试。包含 470 座示例、弧形控制柄、扇形自动增座、实时参数与取消、刷区继承和撤销、吸附与间距、框选改区、预览、镜像、旋转、绘排、跨区域统计、重号校验与保存回读。另有 [票务回归](apps/pc/tests/tickets.mjs) 覆盖批量编排、排序、价格覆盖、换场、连座与限购。截图保存在 apps/pc/test-results 目录。

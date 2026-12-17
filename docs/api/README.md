@@ -30,7 +30,7 @@ type ApiError = components["schemas"]["Error"]
 |---|---|---|---|
 |GET /plans|listPlans|cursor、limit → 图库摘要页|editor 初始化与图库，点击后按需加载详情|
 |GET P|getWorkspace|planId → Workspace|打开图、初始化 records|
-|PUT P|saveWorkspace|Workspace → 新 Workspace|独立保存和 TicketStudio.saveNow 共用|
+|PUT P|saveWorkspace|Workspace → 新 Workspace|DataApi.savePlan 与 saveWorkspace 共用|
 |GET P/shows|listShows|cursor、limit → 可见场次摘要页|观众排期，只返回场次名、时间、时区、ID 和版本|
 |GET S/catalog|getCatalog|showId → Catalog|观众切场，返回快照、价位和票种规则，排除员工配置|
 |GET S/inventory|getInventory|showId → Inventory|观众库存、余量、锁座前后刷新|
@@ -111,9 +111,9 @@ Idempotency-Key: 053b7453-befb-43a9-b81b-df09a8604bb8
 
 ## 接入顺序
 
-1. **图库和场次**　把 editor.ts 同步初始化改为异步加载、失败重试与空列表状态。将 TicketStudio 的读写集中到同一个工作区适配器，成功才更新初始快照。列表加载和详情分开，避免上传整个图库。
+1. **图库和场次**　按 [PC 数据访问层](../data-access.md) 实现远程适配器，替换 main.ts 中的 Mock 注入。列表加载和详情分开，避免上传整个图库。
 2. **观众只读**　对接 listShows、getCatalog、getInventory。用 showId 隔离缓存，切场取消旧请求。先用轮询和窗口回前台刷新，丢弃旧 stockVersion。配置版本变化重新加载图。服务端需与 seats 展开算法使用相同版本和回归样例。
-3. **交易写入**　替换 useStock.write 中的本地回调为显式命令。现有 reserve、sell、relocate 仅供本地模拟和回归对照。远端成功后按返回结果更新 UI，不能把整个 Stock 发给后端，也不能在请求失败时静默回退到本机售出。
+3. **交易写入**　在 StockApi 的显式命令中调用远程接口。现有 reserve、sell、relocate 仅供本地模拟和回归对照。远端成功后按返回结果更新 UI，不能把整个 Stock 发给后端，也不能在请求失败时静默回退到本机售出。
 4. **运营和订单**　接入 getControl、changeHolds、订单列表和换座。分页拉取打印附录，校验权限。现场渠道走同一个库存事务，避免独立扣减。
 5. **联调验收**　不同账号并发抢最后一座、同站区最后两张并发购买、同票种跨区触限、超时重发、锁过期、换座竞争、配置版本冲突、跨组织访问和打印隐私均需服务端集成测试。现有浏览器回归不能替代这些测试。
 

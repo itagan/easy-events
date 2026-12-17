@@ -34,6 +34,11 @@ const names = (p) =>
   );
 try {
   await first.goto(url);
+  await first.evaluate(() => localStorage.setItem("ep.plans.v1", "{broken"));
+  await first.reload();
+  await first.getByText(/本机数据无法解析/).waitFor();
+  await first.evaluate(() => localStorage.removeItem("ep.plans.v1"));
+  await click(first, "重新加载");
   await rename(first, "初始布局");
   await click(first, "保存");
   await saved(first);
@@ -77,6 +82,24 @@ try {
     ),
   );
   assert.deepEqual((await names(first)).sort(), ["新主场", "新副场"].sort());
+  await click(first, "关联票务");
+  await click(first, "保存图与票务");
+  await first.getByText("座位图与场次配置已保存到本机").waitFor();
+  const stockKey = await first.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) =>
+      k.startsWith("ep.shows.v1."),
+    );
+    const id = JSON.parse(localStorage.getItem(key))[0].show.id;
+    const name = "ep.stock.v1." + id;
+    localStorage.setItem(name, "{broken");
+    return name;
+  });
+  await click(first, "观众试选");
+  await first.locator(".stockNotice").filter({ hasText: "无法解析" }).waitFor();
+  await first.evaluate((key) => localStorage.removeItem(key), stockKey);
+  await click(first, "重试");
+  await click(first, "查找连座");
+  assert.equal(await first.locator(".chosenSeat").count(), 2);
   assert.deepEqual(errors, []);
   console.log(
     "Concurrent gallery edits, stale ticket save and draft recovery verified",

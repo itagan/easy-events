@@ -2,57 +2,104 @@ import { computed, onBeforeUnmount, shallowRef, ref } from "vue";
 import type { Editor } from "@ep/venue-core";
 import type { Plan } from "@ep/venue-model";
 import {
-  exclusive,
-  readStock,
-  stockKey,
-  showKey,
-  type Binding,
-  type Stock,
-} from "./stock";
-export function useStock(binding: Binding) {
-  const { map, show } = binding;
-  const key = stockKey(show.id);
-  const stock = shallowRef(readStock(show.id)),
+  useData,
+  type HoldChange,
+  type LockInput,
+  type OrderInput,
+  type SeatMove,
+  type StockScope,
+} from "../data";
+import { emptyStock, type Binding, type Stock } from "./stock";
+
+export function useStock(binding: Binding, scope: StockScope) {
+  const api = useData().forShow(binding, scope);
+  const stock = shallowRef(emptyStock()),
     now = ref(Date.now());
+  const error = ref(""),
+    ready = ref(false);
   const expired = computed(() =>
     Object.values(stock.value.locks).some((l) => l.expires <= now.value),
   );
-  const refresh = () => {
-    stock.value = readStock(show.id);
-  };
-  function sync(e: StorageEvent) {
-    if (e.key === key || !e.key) refresh();
+  let generation = 0,
+    disposed = false,
+    reading = false,
+    writing = false,
+    invalidated = false;
+  function apply(data: Stock) {
+    if (disposed) return;
+    stock.value = data;
+    now.value = Date.now();
+    error.value = "";
+    ready.value = true;
   }
+  async function refresh() {
+    if (disposed) return;
+    if (writing) {
+      invalidated = true;
+      return;
+    }
+    const request = ++generation;
+    reading = true;
+    try {
+      const result = await api.getStock();
+      if (generation === request) apply(result);
+    } catch (e) {
+      if (!disposed && generation === request)
+        error.value = (e as Error).message;
+    } finally {
+      if (request === generation) reading = false;
+    }
+  }
+  // A late read must never undo a successful mutation. Replay notifications received in flight.
+  async function commit<T extends Stock | { stock: Stock }>(
+    run: () => Promise<T>,
+  ) {
+    if (writing) throw Error("库存正在更新，请稍后重试");
+    writing = true;
+    reading = false;
+    generation++;
+    try {
+      const result = await run();
+      apply("stock" in result ? result.stock : result);
+      return result;
+    } catch (e) {
+      invalidated = true;
+      throw e;
+    } finally {
+      writing = false;
+      if (invalidated) {
+        invalidated = false;
+        await refresh();
+      }
+    }
+  }
+  const unsubscribe = api.subscribe(refresh);
   const timer = window.setInterval(() => {
     now.value = Date.now();
-    if (expired.value) refresh();
+    if (!reading && expired.value && !error.value) void refresh();
   }, 1000);
-  window.addEventListener("storage", sync);
+  void refresh();
   onBeforeUnmount(() => {
+    disposed = true;
+    generation++;
     clearInterval(timer);
-    window.removeEventListener("storage", sync);
+    unsubscribe();
   });
-  async function write(change: (data: Stock) => void, release = false) {
-    await exclusive(map.id, () => {
-      const records: Binding[] = JSON.parse(
-        localStorage.getItem(showKey(map.id)) || "[]",
-      );
-      const saved = records.find((r) => r.show.id === show.id);
-      if (
-        !release &&
-        (!saved ||
-          JSON.stringify(saved.show) !== JSON.stringify(show) ||
-          JSON.stringify(saved.map) !== JSON.stringify(map))
-      )
-        throw Error("配置尚未保存或其他页面已更新，请保存或重新打开场次");
-      const data = readStock(show.id);
-      change(data);
-      localStorage.setItem(key, JSON.stringify(data));
-      now.value = Date.now();
-      stock.value = data;
-    });
-  }
-  return { stock, now, write, refresh };
+  return {
+    stock,
+    now,
+    error,
+    ready,
+    refresh,
+    changeHolds: (input: HoldChange) => commit(() => api.changeHolds(input)),
+    createLock: async (input: LockInput) =>
+      (await commit(() => api.createLock(input))).lockId,
+    releaseLock: (id: string) => commit(() => api.releaseLock(id)),
+    createOrder: (input: OrderInput) => commit(() => api.createOrder(input)),
+    moveSeat: async (input: SeatMove) => {
+      await commit(() => api.moveSeat(input));
+    },
+  };
 }
 // Paint only the scene's private copy. The saved band IDs and overrides never change.
 export function paintStock(

@@ -7,16 +7,21 @@ import {
   type StateFactory,
   type Cell,
 } from "@ep/venue-core";
-import { openLibrary, PlanConflict, withLibraryLock } from "./mock";
+import { useData, DataError, type Workspace } from "./data";
 export { tools, names } from "@ep/venue-core";
 // The domain model contains only plain data. Vue refs never enter saved plans.
 const state: StateFactory = { ref: <T>(v: T) => ref(v) as Ref<T>, computed };
 export type VueBindings<T> = {
   [K in keyof T]: T[K] extends Cell<infer V> ? Ref<V> : T[K];
 };
-export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
-  const api = openLibrary();
-  const library = ref(api.list());
+export function editor(
+  initial: Plan[],
+  snapshot?: Plan,
+  apply?: (p: Plan) => void,
+) {
+  const api = useData();
+  const library = ref(initial);
+  const saving = ref(false);
   const conflict = ref(false);
   const menu = ref(false),
     gallery = ref(false),
@@ -51,43 +56,56 @@ export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
       p.areas = [{ id: uid(), name: "正厅", elevation: 0, blocks: [] }];
     open(p, true);
   }
-  function persist(asCopy = false) {
+  async function persist(asCopy: boolean, workspace?: Workspace) {
+    if (saving.value) throw Error("正在保存，请稍后重试");
     const error = validate(plan.value);
     if (error) throw Error(error);
-    const next = clone(plan.value);
+    const editing = plan.value;
+    const next = clone(editing);
     if (snapshot) {
       apply?.(next);
       core.markSaved();
       return;
     }
     if (asCopy) next.id = uid();
+    saving.value = true;
     try {
-      library.value = api.save(next);
-    } catch (e) {
-      if (e instanceof PlanConflict) {
-        conflict.value = true;
-        throw e;
+      const result = workspace
+        ? await api.saveWorkspace(next, workspace)
+        : { plans: await api.savePlan(next) };
+      library.value = result.plans;
+      if (plan.value === editing) {
+        if (asCopy) open(next);
+        conflict.value = false;
+        if (JSON.stringify(plan.value) === JSON.stringify(next))
+          core.markSaved();
+        if (!workspace) notify("已保存到本机浏览器");
       }
-      throw Error("保存失败，请检查浏览器存储空间");
+      return "workspace" in result ? result.workspace : undefined;
+    } catch (e) {
+      if (
+        e instanceof DataError &&
+        e.code === "PLAN_CONFLICT" &&
+        plan.value === editing
+      )
+        conflict.value = true;
+      throw e;
+    } finally {
+      saving.value = false;
     }
-    if (asCopy) open(next);
-    conflict.value = false;
-    core.markSaved();
-    notify("已保存到本机浏览器");
   }
-
   async function saveEditor(asCopy: boolean) {
-    const editing = plan.value;
     try {
-      if (snapshot) return persist();
-      await withLibraryLock(() => {
-        if (plan.value === editing) persist(asCopy);
-      });
+      await persist(asCopy);
     } catch (e) {
       notify((e as Error).message);
     }
   }
-
+  async function saveWorkspace(workspace: Workspace): Promise<Workspace> {
+    const saved = await persist(false, workspace);
+    if (!saved) throw Error("未能保存场次");
+    return saved;
+  }
   return {
     ...(core as VueBindings<typeof core>),
     open,
@@ -95,7 +113,8 @@ export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
     conflict,
     save: () => saveEditor(false),
     saveCopy: () => saveEditor(true),
-    persistMap: () => persist(),
+    saving,
+    saveWorkspace,
     create,
     library,
     menu,

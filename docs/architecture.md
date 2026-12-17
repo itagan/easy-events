@@ -17,10 +17,12 @@ flowchart TB
   Sales --> Renderer
   Sales --> Core
   Sales --> Rules["sales.ts / stock.ts / useStock.ts"]
-  Adapter --> Mock["mock.ts"]
-  Rules --> Storage[(localStorage)]
-  Studio --> Storage
-  Mock --> Storage
+  Adapter --> API["DataApi"]
+  Studio --> API
+  Rules --> StockApi["StockApi"]
+  API --> Mock["data/mock"]
+  StockApi --> Mock
+  Mock --> Storage[(localStorage)]
   SDK["Vue 2.7 → VenueEditor"] --> Renderer
   SDK --> Core
   Renderer --> Core
@@ -41,9 +43,9 @@ flowchart TB
 |排数、座号、世界坐标|[venue-model](../packages/venue-model/src/index.ts) 的 rowCount、seats、world、geometry|[ellipse.ts](../packages/venue-model/src/ellipse.ts) 算弧长与法线，[numbering.ts](../packages/venue-core/src/numbering.ts) 处理批量排号|
 |看台生成与拼接|[RingBuilder.vue](../apps/pc/src/RingBuilder.vue) → [stadium.ts](../packages/venue-core/src/stadium.ts)|[stands.ts](../packages/venue-core/src/stands.ts) 环形与扇区，[join.ts](../packages/venue-core/src/join.ts) 接缝|
 |绘制、镜头、重绘时机|[scene.ts](../apps/pc/src/scene.ts) 的 useScene → createScene|[render.ts](../packages/venue-renderer/src/render.ts) 绘制图元，[PrintMap.vue](../apps/pc/src/tickets/PrintMap.vue) 另用模型生成打印 SVG|
-|场次副本与配置落盘|[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio.vue) 的 records、applyMap、save、saveNow|[mock.ts](../apps/pc/src/mock.ts) 仅管理图库。票务配置直接读写存储，单独替换 mock.ts 无法完成联调|
+|场次副本与配置落盘|[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio.vue) 的 records、applyMap、save|[数据访问层](data-access.md) 的 getWorkspace、saveWorkspace 统一管理图与场次|
 |点击选座、推荐、核价|[Buyer.vue](../apps/pc/src/tickets/Buyer.vue) 的 pick、suggest、changeTicket、checkout、submit|[sales.ts](../apps/pc/src/tickets/sales.ts) 的 inventory、priceOptions、recommend、totalCents、payable|
-|预留、冲突、订单与换座|[Control.vue](../apps/pc/src/tickets/Control.vue) 的 update、[Orders.vue](../apps/pc/src/tickets/Orders.vue) 的 move|[useStock.ts](../apps/pc/src/tickets/useStock.ts) 做存储协调，[stock.ts](../apps/pc/src/tickets/stock.ts) 做校验与写入|
+|预留、冲突、订单与换座|[Control.vue](../apps/pc/src/tickets/Control.vue) 的 update、[Orders.vue](../apps/pc/src/tickets/Orders.vue) 的 move|[useStock.ts](../apps/pc/src/tickets/useStock.ts) 做存储协调，[stock.ts](../apps/pc/src/tickets/stock.ts) 提供校验与业务规则，[交易适配器](../apps/pc/src/data/mock/stock.ts) 负责读写|
 
 ## 三种宿主
 
@@ -56,4 +58,4 @@ flowchart TB
 1. 改变座位局部几何时，检查 shapeFor 的 WeakMap 缓存键。新增仅影响外观的字段还应检查 scene.ts 的监听列表。只更改平移和旋转无需重新推导所有局部座位。
 2. 参数拖动希望只撤销一步时，开始前取 snapshot，结束后 commit。取消要恢复起点。不要在每个 pointermove 发起保存或写入历史。
 3. 新增持久字段时补齐工厂默认值和旧图缺省逻辑。旧的 JSON 从存储直接解析，TypeScript 声明不会自动迁移它。新增算法要同时跑内核、PC 和 SDK 测试。
-4. 联调时先隔离图库、场次、交易三个存储入口。状态由页面持有，异步请求及 DTO 转换放在适配层，不能把请求逻辑加进渲染回调。详见[接入顺序](api/README.md#接入顺序)。
+4. 联调时在 main.ts 注入实现 DataApi 的适配器。状态由页面持有，异步请求及 DTO 转换放在适配层，不能把请求逻辑加进渲染回调。详见[接入顺序](api/README.md#接入顺序)。

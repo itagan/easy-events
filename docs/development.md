@@ -30,7 +30,7 @@ git diff --check main...HEAD
 git status --short --branch
 ```
 
-verify 在仓库根目录依次运行类型检查、文档链接检查、内核、接口契约、PC 浏览器和 Vue 2.7 SDK 回归。首次安装用 npm ci，浏览器测试需本机 Chrome。若验证后再改代码或解决冲突，重新验证最终版本。
+verify 在仓库根目录依次运行类型检查、文档链接检查、内核、数据访问层、接口契约、PC 浏览器和 Vue 2.7 SDK 回归。首次安装用 npm ci，浏览器测试需本机 Chrome。若验证后再改代码或解决冲突，重新验证最终版本。
 
 |变更|还需检查|
 |---|---|
