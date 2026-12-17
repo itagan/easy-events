@@ -7,3 +7,4 @@ export * from "./numbering";
 export * from "./stands";
 export * from "./stadium";
 export * from "./join";
+export * from "./templates";

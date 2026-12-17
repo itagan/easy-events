@@ -79,6 +79,9 @@ const labels = [
 import { editor, tools, names } from "./editor";
 import RingBuilder from "./RingBuilder.vue";
 import { sameRing, fitFanArc, overlapsFan } from "@ep/venue-core";
+import TemplatePicker from "./TemplatePicker.vue";
+import { createVenueTemplate } from "@ep/venue-core";
+const expansions = ["本排", "本块", "同分区", "同价位"] as const;
 import BatchNumbering from "./BatchNumbering.vue";
 const TicketStudio = defineAsyncComponent(
   () => import("./tickets/TicketStudio.vue"),
@@ -177,6 +180,35 @@ const {
   finishPolygon,
   clearPolygon,
 } = useScene(host, ed);
+const drawRows = ref(3),
+  drawCols = ref(8);
+const preciseBlock = computed(() => {
+  const n = drawRows.value,
+    m = drawCols.value;
+  if (
+    !Number.isInteger(n) ||
+    !Number.isInteger(m) ||
+    n < 1 ||
+    n > 100 ||
+    m < 1 ||
+    m > 150
+  )
+    return;
+  const { x, y, width, height, scale } = camera.value;
+  const b = ed.make("rows", {
+    x: (width / 2 - x) / scale,
+    y: (height / 2 - y) / scale,
+  });
+  b.rows = n;
+  b.cols = m;
+  const count = capacity(b);
+  if (count <= 15000) return { b, count };
+});
+function insertRows() {
+  if (!preciseBlock.value) return;
+  ed.add(preciseBlock.value.b);
+  focusSelection();
+}
 const ringOpen = ref(false);
 const seam = ref(0);
 const ringCenter = computed(() => {
@@ -449,6 +481,15 @@ function key(e: KeyboardEvent) {
     return;
   }
   if (preview.value) return;
+  if (cmd && k === "a" && (tool.value === "select" || tool.value === "seat")) {
+    e.preventDefault();
+    ed.select(
+      tool.value === "seat"
+        ? ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id))
+        : area.value.blocks.map((b) => b.id),
+    );
+    return;
+  }
   if (cmd && ["z", "y", "d"].includes(k)) {
     e.preventDefault();
     if (k === "d") ed.duplicate();
@@ -1017,11 +1058,45 @@ function restoreSeats() {
                 <button @click="selectRing(rowBlock)">选中同圈看台</button>
               </div>
             </template>
-            <p v-else>
-              点击放置默认看台，或拖动设置首排座数和排数。{{
-                mode === "扇形" ? "外排按座距自动增座。" : ""
-              }}
-            </p>
+            <template v-else>
+              <p>
+                点击放置默认看台，或拖动设置首排座数和排数。{{
+                  mode === "扇形" ? "外排按座距自动增座。" : ""
+                }}
+              </p>
+              <div class="pair">
+                <label
+                  >排数<input
+                    class="field"
+                    type="number"
+                    min="1"
+                    max="100"
+                    aria-label="精确绘制排数"
+                    v-model.number="drawRows"
+                /></label>
+                <label
+                  >首排座数<input
+                    class="field"
+                    type="number"
+                    min="1"
+                    max="150"
+                    aria-label="精确绘制首排座数"
+                    v-model.number="drawCols"
+                /></label>
+              </div>
+              <button
+                class="outline wide"
+                :disabled="!preciseBlock"
+                @click="insertRows"
+              >
+                居中绘制{{
+                  preciseBlock ? " · " + preciseBlock.count + " 座" : ""
+                }}
+              </button>
+              <p v-if="!preciseBlock">
+                1–100 排，首排 1–150 座，合计不超过 15,000 座。
+              </p>
+            </template>
           </template>
           <div class="join-stand" v-if="rowBlock?.stadiumId">
             <button
@@ -1118,6 +1193,16 @@ function restoreSeats() {
             {{ picks[0].s.row ? picks[0].s.row + " 排" : "" }}
             {{ picks[0].s.num }} 座
           </p>
+          <div v-if="picks.length" class="pair">
+            <button
+              v-for="scope in expansions"
+              :key="scope"
+              class="outline"
+              @click="ed.expandSeats(scope)"
+            >
+              选中{{ scope }}
+            </button>
+          </div>
         </section>
         <section v-else-if="current">
           <h3>
@@ -1562,6 +1647,9 @@ function restoreSeats() {
           <button class="primary wide" @click="ed.create()">
             <Plus />新建空白座位图
           </button>
+          <TemplatePicker
+            @choose="ed.open(createVenueTemplate($event), true)"
+          />
         </template>
         <template v-if="manage">
           <p>拖动或用箭头调整价位区在编辑器与购票页的顺序。</p>
@@ -1621,6 +1709,7 @@ function restoreSeats() {
             15°。方向键微调，Shift 加速。
           </p>
           <p>Ctrl / ⌘ + Z 撤销，Shift + Ctrl / ⌘ + Z 重做。</p>
+          <p>Ctrl / ⌘ + A 全选本区域物体，选座工具下全选本区域座位。</p>
           <p>Ctrl / ⌘ + D 复制，Delete 删除，Ctrl / ⌘ + S 保存。</p>
           <p>Esc 取消当前操作。</p></template
         >

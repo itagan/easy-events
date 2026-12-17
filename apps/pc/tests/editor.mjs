@@ -59,6 +59,52 @@ try {
     parseInt(await page.locator(".zoom span").innerText());
   await total(470);
   await page.screenshot({ path: output + "pc.png" });
+  await button("返回座位图库");
+  await page.screenshot({ path: output + "templates.png" });
+  await page.getByRole("button", { name: "新建会议厅" }).click();
+  await total(160);
+  await page.keyboard.press("Control+a");
+  await page.getByLabel("编排方式").selectOption("座号接续");
+  await page.getByLabel("统一分区名称").fill("池座");
+  await page.getByLabel("批量起始座号").fill("11");
+  await has("19 → 26 座");
+  await page.screenshot({ path: output + "across-aisle.png" });
+  await click("应用连续编号");
+  await click("保存");
+  await page.getByText("已保存到本机浏览器", { exact: true }).waitFor();
+  const conferenceBlocks = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas[0].blocks,
+  );
+  assert.deepEqual(
+    conferenceBlocks.slice(1).map((b) => [b.section, b.first]),
+    [
+      ["池座", 11],
+      ["池座", 19],
+    ],
+  );
+  await button("绘制座位排");
+  await page.getByLabel("精确绘制排数").fill("4");
+  await page.getByLabel("精确绘制首排座数").fill("11");
+  await page.screenshot({ path: output + "precise-rows.png" });
+  await click("居中绘制 · 44 座");
+  await total(204);
+  await button("撤销");
+  await total(160);
+  await button("返回座位图库");
+  await click("星河剧院 · 演出厅");
+  await page.waitForTimeout(200);
+  await button("编辑单个座位");
+  await page.mouse.click(585, 501);
+  await click("选中本排");
+  await has("已选 12 个座位");
+  await click("选中本块");
+  await has("已选 84 个座位");
+  await click("选中同分区");
+  await has("已选 124 个座位");
+  await page.screenshot({ path: output + "section-selection.png" });
+  await page.keyboard.press("Meta+a");
+  await has("已选 380 个座位");
+  await button("选择并移动");
   await button("编辑单个座位");
   await drag(535, 490, 652, 552);
 

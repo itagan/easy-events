@@ -138,3 +138,6 @@ console.log(
     validators.size +
     " schemas, example flow and domain mappings verified",
 );
+
+const { createVenueTemplate, venueTemplates } = await import("@ep/venue-core");
+for (const name of venueTemplates) check("Plan", createVenueTemplate(name));

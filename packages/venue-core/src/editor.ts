@@ -193,6 +193,28 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       list.filter((s) => chosen.value.has(s.id)).map((s) => ({ b, s })),
     ),
   );
+  function expandSeats(scope: "本排" | "本块" | "同分区" | "同价位") {
+    if (tool.value !== "seat" || !picks.value.length) return;
+    type Picked = (typeof picks.value)[number];
+    function key(b: Block, s: Picked["s"]) {
+      switch (scope) {
+        case "本排":
+          return b.id + "/" + s.rowIndex;
+        case "本块":
+          return b.id;
+        case "同分区":
+          return (b.section || b.name).trim();
+        case "同价位":
+          return s.band;
+      }
+    }
+    const keys = new Set(picks.value.map(({ b, s }) => key(b, s)));
+    select(
+      shapes.value.flatMap(({ b, list }) =>
+        list.filter((s) => keys.has(key(b, s))).map((s) => s.id),
+      ),
+    );
+  }
   const activeBand = computed(() => {
     const set = new Set(
       tool.value === "seat"
@@ -665,6 +687,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
     ringSelection,
     current,
     picks,
+    expandSeats,
     activeBand,
     stats,
     dirty,

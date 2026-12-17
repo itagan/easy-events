@@ -358,3 +358,50 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   assert.equal(usage(data).seats.has(row[0].id), false);
   console.log("Sold inventory, office scope, expiry and relocation verified");
 }
+
+{
+  const { createVenueTemplate, venueTemplates } =
+    await import("@ep/venue-core");
+  const { seats } = await import("@ep/venue-model");
+  for (const name of venueTemplates) {
+    const p = createVenueTemplate(name);
+    assert.equal(validate(p), undefined, name);
+    assert.notEqual(p.areas[0].id, createVenueTemplate(name).areas[0].id);
+  }
+  const room = createEditor(createVenueTemplate("会议厅"));
+  const pair = room.area.value.blocks.slice(1);
+  const opts = {
+    start: 1,
+    first: 11,
+    mode: "字母",
+    acrossAisle: true,
+    order: "从右到左",
+    section: "前区",
+    reverse: true,
+  };
+  const changes = numberingPreview(pair, opts);
+  assert.equal(changes[0].id, pair[1].id);
+  assert.equal(changes[1].patch.first, 19);
+  assert.equal(changes[0].patch.start, changes[1].patch.start);
+  assert.equal(changes[1].patch.section, "前区");
+  assert.equal(numberingPreview(pair, { ...opts, first: 9990 }).length, 0);
+  assert.equal(
+    numberingPreview([pair[0], { ...pair[1], extra: 1 }], opts).length,
+    0,
+  );
+  room.choose("seat");
+  room.select([seats(pair[0])[0].id]);
+  room.expandSeats("本排");
+  assert.equal(room.picks.value.length, 8);
+  room.expandSeats("同价位");
+  assert.equal(room.picks.value.length, 32);
+  room.expandSeats("同分区");
+  assert.equal(room.picks.value.length, 160);
+  room.applyBand(room.plan.value.bands[2].id);
+  assert.equal(room.stats.value.counts[room.plan.value.bands[2].id], 160);
+  room.undo();
+  assert.equal(room.stats.value.counts[room.plan.value.bands[0].id], 32);
+  console.log(
+    "Venue templates, across-aisle numbering, seat expansion and undo verified",
+  );
+}

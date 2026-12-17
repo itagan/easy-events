@@ -40,6 +40,28 @@ function apply() {
 <template>
   <div class="numbering">
     <h3>跨排块连续编号</h3>
+    <label>编排方式</label>
+    <select
+      class="field"
+      aria-label="编排方式"
+      :value="options.acrossAisle ? '座号接续' : '排号接续'"
+      @change="
+        options.acrossAisle =
+          ($event.target as HTMLSelectElement).value === '座号接续';
+        options.order = options.acrossAisle ? '从左到右' : '从上到下';
+      "
+    >
+      <option value="排号接续">前后排块 · 排号接续</option>
+      <option value="座号接续">并排排块 · 同排座号接续</option>
+    </select>
+    <label>统一分区名称</label>
+    <input
+      class="field"
+      aria-label="统一分区名称"
+      placeholder="留空保留原分区"
+      maxlength="28"
+      v-model="options.section"
+    />
     <label>排块顺序</label>
     <select class="field" aria-label="排块顺序" v-model="options.order">
       <option
@@ -104,8 +126,12 @@ function apply() {
     <p>
       {{
         preview.length
-          ? "按排块中心排序，保留单座自定义排号和各排块的编号规则。"
-          : "请检查起始号，数字范围为 1 至 9999。"
+          ? options.acrossAisle
+            ? "每排跨过道连续编号，保留删座缺口和自定义排号。"
+            : "按排块中心排序，保留单座自定义排号和各排块的编号规则。"
+          : options.acrossAisle
+            ? "需要排数相同、各自每排等宽的排块。请检查排座号范围 1 至 9999。"
+            : "请检查起始号，数字范围为 1 至 9999。"
       }}
     </p>
     <button class="outline wide" :disabled="!preview.length" @click="apply">
