@@ -715,3 +715,76 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
     "Multi-point paths, paired merges, linked fill rollback and cloning verified",
   );
 }
+{
+  const { block } = await import("@ep/venue-model");
+  const { bounds, numberConflict } = await import("@ep/venue-core");
+  const engine = createEditor(source);
+  const gesture = createInteraction(engine, {
+    worldAt: (e) => ({ x: e.clientX, y: e.clientY }),
+    screenAt: (x, y) => ({ x, y }),
+    scale: () => 1,
+    origin: () => ({ x: 0, y: 0 }),
+    pan: noOp,
+    capture: noOp,
+    release: noOp,
+    hint: noOp,
+    redraw: noOp,
+  });
+  for (const sign of [1, -1]) {
+    engine.choose("rows");
+    gesture.down({ ...at, clientX: 211, clientY: 98 });
+    gesture.end({ ...at, clientX: 211 + sign * 104, clientY: 98 + sign * 58 });
+    const o = engine.shapes.value[0];
+    assert.equal(o.list.length, 18);
+    assert.deepEqual(world(o.b, sign === 1 ? o.list[0] : o.list.at(-1)), {
+      x: 211,
+      y: 98,
+    });
+    engine.undo();
+  }
+  engine.add(
+    block("stage", "主台", 15, 34, "0", { rotation: 32, w: 40, h: 30 }),
+  );
+  engine.add(
+    block("rows", "侧台", 215, 165, "1", {
+      rotation: -13,
+      layout: "弧形",
+      curve: 29,
+      rows: 3,
+    }),
+  );
+  for (const axis of ["x", "y"])
+    for (const edge of ["min", "center", "max"]) {
+      engine.select(engine.area.value.blocks.map((b) => b.id));
+      const anchor = (items) => {
+        const [a, b] = bounds(items)[axis];
+        return edge === "min" ? a : edge === "max" ? b : (a + b) / 2;
+      };
+      const target = anchor(engine.shapes.value);
+      const original = engine.exportPlan();
+      engine.align(axis, edge);
+      for (const o of engine.shapes.value)
+        assert.ok(Math.abs(anchor([o]) - target) < 1e-6);
+      engine.undo();
+      assert.deepEqual(engine.exportPlan(), original);
+    }
+  const row = engine.shapes.value[1];
+  const ids = [row.list[0].id, row.list[8].id];
+  engine.choose("seat");
+  engine.select(ids);
+  engine.edit(() => engine.patchSeats({ rowLabel: "特" }));
+  assert.deepEqual(
+    numberConflict("正厅", engine.shapes.value, new Set(ids)).ids,
+    ids,
+  );
+  assert.equal(
+    numberConflict("正厅", engine.shapes.value, new Set([row.list[2].id])),
+    undefined,
+  );
+  assert.match(validate(engine.exportPlan()), /座号重复/);
+  engine.undo();
+  assert.equal(validate(engine.exportPlan()), undefined);
+  console.log(
+    "Anchored drag, six bounds alignments and scoped numbering checks passed",
+  );
+}

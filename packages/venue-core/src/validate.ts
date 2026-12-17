@@ -1,4 +1,4 @@
-import { type Plan, seats } from "@ep/venue-model";
+import { type Plan, type Block, type Seat, seats } from "@ep/venue-model";
 export function validate(p: Plan) {
   if (!p.name.trim() || [...p.areas, ...p.bands].some((i) => !i.name.trim()))
     return "请填写图名、区域和价位区名称";
@@ -6,18 +6,33 @@ export function validate(p: Plan) {
     if (new Set(group.map((i) => i.name.trim())).size !== group.length)
       return "区域或价位区名称重复";
   for (const a of p.areas) {
-    const labels = new Set<string>();
-    for (const b of a.blocks)
-      for (const s of seats(b)) {
-        const label = [
-          a.name,
-          (b.section || b.name).trim(),
-          s.row ? s.row + "排" : "",
-          s.num + "座",
-        ].join(" ");
-        if (labels.has(label))
-          return "座号重复，请调整分区或起始编号 · " + label;
-        labels.add(label);
-      }
+    const conflict = numberConflict(a.name, areaSeats(a.blocks));
+    if (conflict) return "座号重复，请调整分区或起始编号 · " + conflict.label;
   }
+}
+
+function* areaSeats(blocks: Block[]) {
+  for (const b of blocks) yield { b, list: seats(b) };
+}
+
+// Reuse the live geometry in the editor and the same label rule on save.
+export function numberConflict(
+  area: string,
+  items: Iterable<{ b: Block; list: Seat[] }>,
+  scope?: ReadonlySet<string>,
+) {
+  const seen = new Map<string, string>();
+  for (const { b, list } of items)
+    for (const s of list) {
+      const label = [
+        area,
+        (b.section || b.name).trim(),
+        s.row ? s.row + "排" : "",
+        s.num + "座",
+      ].join(" ");
+      const previous = seen.get(label);
+      if (previous && (!scope || scope.has(previous) || scope.has(s.id)))
+        return { label, ids: [previous, s.id] };
+      if (!previous) seen.set(label, s.id);
+    }
 }

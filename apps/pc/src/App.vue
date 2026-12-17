@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElInputNumber, ElSwitch } from "element-plus";
+import {
+  ElAlert,
+  ElButton,
+  ElDialog,
+  ElInputNumber,
+  ElSwitch,
+} from "element-plus";
 import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/alert/style/css";
 import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/switch/style/css";
@@ -93,6 +100,8 @@ import {
   joinWithAisle,
   mergeGrids,
   mergeCurved,
+  numberConflict,
+  aisleCuts,
   splitRows,
   validate,
 } from "@ep/venue-core";
@@ -770,18 +779,65 @@ onUnmounted(() => {
 const shapesCount = computed(
   () => ed.shapes.value.find((o) => o.b === current.value)?.list.length,
 );
+const alignment = [
+  ["x", "min", "左对齐"],
+  ["x", "center", "居中对齐"],
+  ["x", "max", "右对齐"],
+  ["y", "min", "顶部对齐"],
+  ["y", "center", "垂直居中"],
+  ["y", "max", "底部对齐"],
+] as const;
+const quickBands = computed(() => !ids.value.length && tool.value === "select");
 const sampleNumbers = computed(() => {
-  const list =
-    ed.shapes.value
-      .find((o) => o.b === current.value)
-      ?.list.filter((s) => s.key.startsWith("0-"))
-      .sort((a, b) => a.x - b.x) || [];
-  return (
-    list
-      .slice(0, 8)
-      .map((s) => s.num)
-      .join("  ") + (list.length > 8 ? " …" : "")
-  );
+  const b = rowBlock.value;
+  if (!b) return [];
+  const list = ed.shapes.value.find((o) => o.b === b)?.list ?? [];
+  const rows = new Map<number, typeof list>();
+  for (const s of list) {
+    if (!rows.has(s.rowIndex)) rows.set(s.rowIndex, []);
+    rows.get(s.rowIndex)!.push(s);
+  }
+  return [...rows].map(([index, seats]) => {
+    if (b.mirrored) seats.reverse();
+    const names = [...new Set(seats.map((s) => s.row))];
+    const labels =
+      names.length > 1
+        ? "混合排号"
+        : names[0]
+          ? names[0] + " 排"
+          : "第 " + (index + 1) + " 行";
+    const numbers = seats.map((s) => s.num);
+    return {
+      index,
+      labels,
+      full: numbers.join("  "),
+      numbers:
+        numbers.length > 10
+          ? numbers.slice(0, 7).join("  ") +
+            " … " +
+            numbers.slice(-2).join("  ")
+          : numbers.join("  "),
+    };
+  });
+});
+const conflictAtSelection = computed(() => {
+  const b = rowBlock.value;
+  if (!b && (tool.value !== "seat" || !ids.value.length)) return;
+  const scope = b
+    ? new Set(ed.shapes.value.find((o) => o.b === b)?.list.map((s) => s.id))
+    : ed.chosen.value;
+  return numberConflict(area.value.name, ed.shapes.value, scope);
+});
+function locateDuplicates() {
+  const pair = conflictAtSelection.value;
+  if (!pair) return;
+  choose("seat");
+  ed.select(pair.ids);
+  focusSelection();
+}
+const commonRow = computed(() => {
+  const labels = new Set(picks.value.map((p) => p.s.rowLabel));
+  return labels.size === 1 ? picks.value[0].s.rowLabel : "";
 });
 const hasRemoved = computed(() =>
   Object.values(current.value?.overrides || {}).some((o) => o.removed),
@@ -860,20 +916,49 @@ function numbering(e: Event) {
     delete current.value!.rowOffsets;
   });
 }
+const aisleByNumber = ref(false);
+// The persisted cuts are physical columns. Numbered input follows the
+// displayed order of the unrotated first row, including reserved gaps.
+const aisleLabels = computed(() => {
+  const b = rowBlock.value;
+  if (!b || !aisleByNumber.value) return [];
+  const first = seats({ ...b, rows: 1, overrides: {} });
+  return first
+    .slice(0, -1)
+    .map((s, i) => (b.mirrored ? first[i + 1].num : s.num));
+});
+const aisleInput = computed(() => {
+  const b = rowBlock.value;
+  if (!b) return "";
+  if (!aisleByNumber.value) return b.aisles;
+  return aisleCuts(b)
+    .map((c) => aisleLabels.value[c - 1])
+    .join(",");
+});
 function aisles(e: Event) {
-  const parts = value(e)
+  const input = e.target as HTMLInputElement;
+  const numbers = input.value
     .split(/[,，]/)
-    .map((i) => i.trim())
+    .map((s) => s.trim())
     .filter(Boolean);
   const b = current.value!;
-  if (
-    parts.some((s) => !/^\d+$/.test(s) || Number(s) < 1 || Number(s) >= b.cols)
-  ) {
-    (e.target as HTMLInputElement).value = b.aisles;
-    return notify("请填写第一排内的过道位置，多个位置用逗号分隔");
+  const parts = numbers.map((s) =>
+    !/^\d+$/.test(s)
+      ? 0
+      : aisleByNumber.value
+        ? aisleLabels.value.indexOf(Number(s)) + 1
+        : Number(s),
+  );
+  if (parts.some((n) => n < 1 || n >= b.cols)) {
+    input.value = aisleInput.value;
+    return notify(
+      aisleByNumber.value
+        ? "请填写首排有效座号，最右座后不能加过道"
+        : "请填写第一排内的过道位置，多个位置用逗号分隔",
+    );
   }
-  setCuts(parts.map(Number));
-  (e.target as HTMLInputElement).value = b.aisles;
+  setCuts(parts);
+  input.value = aisleInput.value;
 }
 const tierSelection = computed(() => {
   const id = selected.value[0]?.stadiumId;
@@ -1264,6 +1349,18 @@ function restoreSeats() {
         v-if="!preview"
         :key="area.id + tool + (current ? current.id : '')"
       >
+        <ElAlert
+          v-if="conflictAtSelection"
+          type="warning"
+          :closable="false"
+          title="座号重复"
+          show-icon
+        >
+          {{ conflictAtSelection.label
+          }}<ElButton size="small" @click="locateDuplicates"
+            >定位重复座位</ElButton
+          >
+        </ElAlert>
         <section v-if="pathDraft">
           <h3>
             多点曲线<span class="space" />{{ pathDraft.points.length }} 点 ·
@@ -1877,7 +1974,7 @@ function restoreSeats() {
                 <option>仅奇数</option>
                 <option>仅偶数</option>
                 <option value="跨排">跨排连续</option>
-                <option value="中分">中分</option>
+                <option value="中分">中心奇偶分列</option>
               </select>
               <select
                 class="field"
@@ -1890,19 +1987,42 @@ function restoreSeats() {
               </select>
             </div>
             <p v-if="current.numbering === '中分'">从中间向两侧奇偶分列。</p>
-            <p class="row-preview" v-if="sampleNumbers">
-              首排预览 · {{ sampleNumbers }}
-            </p>
+            <details class="number-list" v-if="sampleNumbers.length">
+              <summary class="row-preview" title="展开逐排编号预览">
+                {{ sampleNumbers[0].labels }} · {{ sampleNumbers[0].numbers }}
+              </summary>
+              <div aria-label="逐排编号预览">
+                <p
+                  class="row-preview"
+                  v-for="line in sampleNumbers"
+                  :key="line.index"
+                >
+                  {{ line.labels }} · {{ line.full }}
+                </p>
+              </div>
+            </details>
             <template
               v-if="!current.ellipse && !current.path && !current.boundaryId"
-              ><label>过道位置</label
-              ><input
+              ><div class="fill-link">
+                过道位置<ElSwitch
+                  v-model="aisleByNumber"
+                  aria-label="按首排座号"
+                  active-text="按首排座号"
+                />
+              </div>
+              <input
                 class="field"
                 aria-label="过道位置"
-                placeholder="在第几座后加过道，逗号分隔"
-                :value="current.aisles"
+                :placeholder="
+                  aisleByNumber ? '座号，逗号分隔' : '列序号，逗号分隔'
+                "
+                :value="aisleInput"
                 @change="aisles($event)"
-            /></template>
+              />
+              <p v-if="aisleByNumber">
+                按旋转前首排座号，在该座右侧留过道。删座保留原号。
+              </p></template
+            >
             <button
               class="outline wide restore"
               v-if="hasRemoved"
@@ -1964,9 +2084,13 @@ function restoreSeats() {
           <p v-if="ed.ringSelection.value">
             拖动绿色控制点同步调整内径和排数，空心点旋转整组。点击空白处退出多选。
           </p>
-          <div v-else-if="!tierSelection" class="actions">
-            <button class="outline" @click="ed.align('y')">水平对齐</button
-            ><button class="outline" @click="ed.align('x')">垂直对齐</button>
+          <div v-else-if="!tierSelection" class="align-grid">
+            <ElButton
+              v-for="[axis, edge, name] in alignment"
+              :key="name"
+              @click="ed.align(axis, edge)"
+              >{{ name }}</ElButton
+            >
           </div>
           <button
             v-if="selected.length === 2 && selected.every((b) => b.rowWidths)"
@@ -2054,7 +2178,7 @@ function restoreSeats() {
               :style="{ flex: stats.counts[b.id] || 0, background: b.color }"
             />
           </div>
-          <div class="bands" v-if="tool !== 'brush'">
+          <div class="bands" v-if="tool !== 'brush' && !quickBands">
             <button
               v-for="b in plan.bands"
               :key="b.id"
@@ -2088,14 +2212,31 @@ function restoreSeats() {
                 maxlength="16"
                 @change="editBand(b, $event)"
               />
-              <button :aria-label="'刷区 ' + b.name" :title="'使用' + b.name">
+              <button
+                :aria-label="(quickBands ? '默认价位 ' : '刷区 ') + b.name"
+                :title="'使用' + b.name"
+              >
                 {{ stats.counts[b.id] || 0 }}<Check v-if="b.id === band" /><span
                   class="blank"
                   v-else
                 />
               </button>
+              <button
+                v-if="quickBands"
+                class="remove-band"
+                :disabled="!ed.canDropBand(b.id)"
+                :aria-label="'删除价位区 ' + b.name"
+                :title="
+                  ed.canDropBand(b.id)
+                    ? '删除价位区'
+                    : '保留最后一个或仍有关联的价位区'
+                "
+                @click.stop="ed.dropBand(b.id)"
+              >
+                <Trash2 />
+              </button>
             </div>
-            <button class="outline wide" @click="ed.addBand">
+            <button class="outline wide" v-if="!manage" @click="ed.addBand">
               <Plus />添加价位区
             </button>
           </div>
@@ -2108,17 +2249,26 @@ function restoreSeats() {
         </section>
         <section v-if="tool === 'seat' && picks.length">
           <h3><Accessibility />座位属性</h3>
-          <template v-if="picks.length === 1"
-            ><label>单座行标签</label
-            ><input
-              class="field"
-              aria-label="单座行标签"
-              maxlength="10"
-              :value="picks[0].s.rowLabel"
-              :placeholder="'自动 · ' + (picks[0].s.autoRow || '无')"
-              @change="seatChange('rowLabel', $event)"
-          /></template>
-
+          <label>{{ picks.length === 1 ? "单座行标签" : "批量行标签" }}</label>
+          <input
+            class="field"
+            :aria-label="picks.length === 1 ? '单座行标签' : '批量行标签'"
+            maxlength="10"
+            :value="commonRow"
+            :placeholder="
+              picks.length === 1
+                ? '自动 · ' + (picks[0].s.autoRow || '无')
+                : '输入统一标签，留空使用自动排号'
+            "
+            @change="seatChange('rowLabel', $event)"
+          />
+          <button
+            v-if="picks.some((p) => p.s.rowLabel)"
+            class="outline wide restore"
+            @click="edit(() => ed.patchSeats({ rowLabel: '' }))"
+          >
+            恢复自动排号
+          </button>
           <label>座位类型</label
           ><select
             class="field"
@@ -2236,7 +2386,11 @@ function restoreSeats() {
             maxlength="16"
             @change="editBand(b, $event)"
           /><small>{{ stats.counts[b.id] || 0 }} 座</small
-          ><button title="删除价位区" @click="ed.dropBand(b.id)">
+          ><button
+            title="删除价位区"
+            :disabled="!ed.canDropBand(b.id)"
+            @click="ed.dropBand(b.id)"
+          >
             <Trash2 />
           </button>
         </div>

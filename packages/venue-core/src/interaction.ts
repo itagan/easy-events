@@ -868,6 +868,11 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
           b.cols = Math.min(150, 1 + Math.floor(rect.w / b.gap));
           b.rows = Math.min(100, 1 + Math.floor(rect.h / b.step));
           if (b.layout === "扇形") while (capacity(b) > 15000) b.rows--;
+          // Snap the opposite edge to the pitch, keeping the pressed seat fixed.
+          else if (!b.curve) {
+            b.x = d.from.x + (Math.sign(dx) * (b.cols - 1) * b.gap) / 2;
+            b.y = d.from.y + (Math.sign(dy) * (b.rows - 1) * b.step) / 2;
+          }
           tooltip.value =
             b.layout === "扇形"
               ? b.rows + " 排 · " + b.cols + " 起 · " + capacity(b) + " 座"

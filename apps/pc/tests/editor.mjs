@@ -270,7 +270,10 @@ try {
   await page.waitForSelector("canvas");
   await total(166);
   await has("二楼");
-  await has("看台");
+  assert.equal(
+    await page.getByLabel("看台名称", { exact: true }).inputValue(),
+    "看台",
+  );
   const model = await page.evaluate(
     () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0],
   );
@@ -278,7 +281,8 @@ try {
   const rows = model.areas[0].blocks[0];
   assert.equal(rows.band, "2");
   assert.equal(rows.numbering, "中分");
-  assert.equal(rows.x, 59);
+  // The start seat is anchored at x=400. Subtract half the unused drag distance at 1.5x zoom.
+  assert.ok(Math.abs(rows.x - (59 - (268 - 9 * 19 * 1.5) / 3)) < 1e-6);
   assert.equal(model.areas[0].blocks[2].capacity, 175);
   assert.equal(model.areas[0].blocks[4].name, "出口");
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -407,7 +411,7 @@ try {
   await click("新建空白座位图");
   await page.waitForTimeout(200);
   await button("绘制座位排");
-  await drag(400, 300, 668, 442);
+  await drag(406, 305, 668, 442);
   await total(50);
   await drag(705, 305, 705, 269);
   assert.equal(

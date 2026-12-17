@@ -21,7 +21,9 @@ try {
   await picker.click();
   const confirm = page.getByRole("button", { name: "确定", exact: true });
   await confirm.waitFor();
-  const swatch = page.locator(".el-color-predefine__color-selector").nth(3);
+  const swatch = page
+    .locator(".editor-color-panel:visible .el-color-predefine__color-selector")
+    .nth(3);
   assert.ok(await swatch.locator("div").evaluate((el) => el.offsetWidth >= 16));
   await page.screenshot({
     path: "test-results/color-panel.png",
@@ -43,9 +45,84 @@ try {
   await shortcuts.waitFor();
   await page.keyboard.press("Escape");
   await shortcuts.waitFor({ state: "hidden" });
+  const title = (name) => page.getByTitle(name, { exact: true }).click();
+  const drag = async (x, y, u, v) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(u, v, { steps: 6 });
+    await page.mouse.up();
+  };
+  assert.ok(
+    await page.getByRole("button", { name: "删除价位区 标准席" }).isDisabled(),
+  );
+  await title("返回座位图库");
+  await click("新建空白座位图");
+  await click("添加价位区");
+  const band = page.locator(".ink-name").last();
+  await band.fill("池座");
+  await band.blur();
+  await click("默认价位 池座");
+  await click("绘制座位排");
+  await drag(300, 300, 451, 350);
+  await page.locator(".number-list summary").click();
+  assert.equal(await page.locator(".number-list p").count(), 2);
+  await page.getByLabel("编号规则", { exact: true }).selectOption("跨排");
+  assert.match(await page.locator(".number-list p").last().innerText(), /7  8/);
+  const rule = page.getByLabel("编号规则", { exact: true });
+  const direction = page.getByLabel("编号起始方向");
+  await rule.selectOption("仅奇数");
+  await direction.selectOption("右侧");
+  const changeAisle = page.locator(".fill-link .el-switch");
+  await changeAisle.click();
+  const cuts = page.getByLabel("过道位置", { exact: true });
+  await cuts.fill("9，5");
+  await cuts.blur();
+  assert.equal(await cuts.inputValue(), "9,5");
+  await cuts.fill("1,4");
+  await cuts.blur();
+  assert.equal(await cuts.inputValue(), "9,5");
+  await changeAisle.click();
+  assert.equal(await cuts.inputValue(), "2,4");
+  await cuts.fill("");
+  await cuts.blur();
+  await direction.selectOption("左侧");
+  await rule.selectOption("连续");
+  await click("编辑单个座位");
+  await drag(282, 272, 310, 360);
+  const label = page.getByLabel("批量行标签");
+  await label.fill("前区");
+  await label.blur();
+  await click("定位重复座位");
+  assert.equal(await label.inputValue(), "前区");
+  await click("恢复自动排号");
+  assert.equal(await page.getByText("座号重复", { exact: true }).count(), 0);
+  await title("撤销");
+  await title("重做");
+  await title("适应屏幕");
+  await click("舞台或其他物体");
+  await drag(530, 410, 650, 460);
+  await page.keyboard.press("Control+a");
+  await click("左对齐");
+  await page.screenshot({ path: "test-results/six-align.png" });
+  await click("保存");
+  await page.waitForFunction(
+    () =>
+      JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas[0].blocks
+        .length === 2,
+  );
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0],
+  );
+  const [grid, stage] = saved.areas[0].blocks;
+  assert.equal(grid.band, saved.bands.find((b) => b.name === "池座").id);
+  assert.ok(
+    Math.abs(
+      grid.x - ((grid.cols - 1) * grid.gap + 23) / 2 - stage.x + stage.w / 2,
+    ) < 1e-6,
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Element Plus dialogs, localized color picker, persisted swatch and Escape verified",
+    "Element Plus dialogs, quick pricing zones, numbered aisles, row labels, duplicate focus and alignment verified",
   );
 } finally {
   await browser.close();

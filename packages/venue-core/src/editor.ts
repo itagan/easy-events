@@ -1,3 +1,4 @@
+import { bounds } from "./guides";
 import { synchronizeFills, clearPosition, obstacles } from "./placement";
 import { stadiumLayers, type StadiumOptions } from "./stadium";
 import {
@@ -410,14 +411,17 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       });
     });
   }
-  function dropBand(id: string) {
-    if (
-      plan.value.bands.length === 1 ||
-      stats.value.counts[id] ||
-      plan.value.areas.some((a) =>
+  function canDropBand(id: string) {
+    return (
+      plan.value.bands.length > 1 &&
+      !stats.value.counts[id] &&
+      !plan.value.areas.some((a) =>
         a.blocks.some((b) => b.kind === "standing" && b.band === id),
       )
-    )
+    );
+  }
+  function dropBand(id: string) {
+    if (!canDropBand(id))
       return notify("请保留至少一个价位区，并先移走关联座位或站区");
     edit(() => {
       plan.value.bands = plan.value.bands.filter((b) => b.id !== id);
@@ -723,10 +727,29 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       }),
     );
   }
-  function align(axis: "x" | "y") {
-    edit(() =>
-      selected.value.forEach((b) => (b[axis] = selected.value[0][axis])),
+  function align(axis: "x" | "y", edge: "min" | "center" | "max" = "center") {
+    // Treat linked fills and their boundaries as a single footprint.
+    const groups = new Map<string, typeof shapes.value>();
+    for (const shape of shapes.value) {
+      const key = shape.b.boundaryId || shape.b.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(shape);
+    }
+    const units = [...groups.values()].filter((group) =>
+      group.some((o) => chosen.value.has(o.b.id)),
     );
+    if (units.length < 2) return;
+    const anchor = (items: typeof shapes.value) => {
+      const [min, max] = bounds(items)[axis];
+      return edge === "min" ? min : edge === "max" ? max : (min + max) / 2;
+    };
+    const target = anchor(units.flat());
+    edit(() => {
+      for (const group of units) {
+        const shift = target - anchor(group);
+        if (Math.abs(shift) > 1e-8) for (const { b } of group) b[axis] += shift;
+      }
+    });
   }
   return {
     plan,
@@ -781,6 +804,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
     dropArea,
     reorder,
     addBand,
+    canDropBand,
     dropBand,
     patchSeats,
     applyBand,

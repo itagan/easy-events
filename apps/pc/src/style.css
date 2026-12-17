@@ -982,3 +982,45 @@ body {
   justify-content: space-between;
   margin-top: 10px;
 }
+.align-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.align-grid .el-button {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+}
+.number-list {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.number-list summary {
+  cursor: pointer;
+  line-height: 1.6;
+}
+.number-list > div {
+  max-height: 155px;
+  overflow: auto;
+  padding: 6px 10px;
+  background: #f3f8f7;
+  border-radius: 6px;
+}
+.number-list p {
+  margin: 4px 0;
+}
+.ink-list div button.remove-band {
+  min-width: 26px;
+  padding: 0 3px;
+}
+.editor aside .el-alert {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.editor aside .el-alert .el-button {
+  display: flex;
+  margin-top: 6px;
+}
