@@ -28,9 +28,11 @@ try {
     window.easyEventsAccessToken = () => "fixture";
   });
   await page.getByRole("button", { name: "重新加载" }).click();
+  await page.waitForFunction(() => document.querySelector("canvas")?.width > 500);
   const field = page.getByLabel("座位图名称");
   await field.fill("HTTP 联调");
   await field.blur();
+  await page.getByText("未保存", { exact: true }).waitFor();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByText("已保存到服务器", { exact: true }).waitFor();
   assert.deepEqual(
