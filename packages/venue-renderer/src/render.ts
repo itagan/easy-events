@@ -1,0 +1,287 @@
+import { Container, Graphics, Text } from "pixi.js";
+import {
+  polygonPoints,
+  fanMetrics,
+  fanCenter,
+  fanControls,
+  world,
+  type Shape,
+  type Plan,
+  type Point,
+} from "@ep/venue-model";
+// Pick a wide interior span so the caption stays inside sloped or concave edges.
+function caption(points: Point[], height: number) {
+  let best = { x: 0, y: 0, w: 0 },
+    score = 0;
+  for (let i = -8; i <= 8; i++) {
+    const y = (height * i) / 20;
+    const intersections: number[] = [];
+    points.forEach((a, j) => {
+      const b = points[(j + 1) % points.length];
+      if (a.y > y !== b.y > y)
+        intersections.push(a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y));
+    });
+    intersections.sort((a, b) => a - b);
+    for (let j = 1; j < intersections.length; j += 2) {
+      const w = intersections[j] - intersections[j - 1];
+      const rating = w * (1 - Math.abs(i) * 0.08);
+      if (rating > score) {
+        score = rating;
+        best = { x: intersections[j] - w / 2, y, w };
+      }
+    }
+  }
+  return best;
+}
+export function seatPath(
+  g: Graphics,
+  x: number,
+  y: number,
+  degrees: number,
+  size = 14.8,
+) {
+  if (!degrees) return g.roundRect(x - size / 2, y - size / 2, size, size, 3.6);
+  const angle = (degrees * Math.PI) / 180;
+  // Build the path in world coordinates to avoid changing Pixi's transform.
+  const c = Math.cos(angle),
+    s = Math.sin(angle),
+    r = size / 2,
+    k = r - 3;
+  const points: number[] = [];
+  for (const [a, b] of [
+    [-k, -r],
+    [k, -r],
+    [r, -k],
+    [r, k],
+    [k, r],
+    [-k, r],
+    [-r, k],
+    [-r, -k],
+  ])
+    points.push(x + a * c - b * s, y + a * s + b * c);
+  return g.poly(points);
+}
+export function paintShape(
+  o: Shape,
+  bands: Plan["bands"],
+  selection: Set<string>,
+  showNumbers: boolean,
+  joined = false,
+) {
+  const { b, w, h, cy, list } = o;
+  const group = new Container();
+  group.position.set(b.x, b.y);
+  group.angle = b.rotation;
+  const g = group.addChild(new Graphics());
+  function label(
+    value: string,
+    x: number,
+    y: number,
+    color: string,
+    size = 13,
+    limit = Infinity,
+  ) {
+    if (!value) return;
+    const t = new Text({
+      text: value,
+      style: {
+        fontFamily: "PingFang SC, sans-serif",
+        fontSize: size,
+        fill: color,
+        fontWeight: "500",
+      },
+      resolution: 2,
+    });
+    if (
+      (b.stadiumId || b.layout === "扇形") &&
+      Math.cos((b.rotation * Math.PI) / 180) < 0
+    )
+      t.angle = 180;
+    t.anchor.set(0.5);
+    t.position.set(x, y);
+    if (t.width > limit) t.scale.set(Math.max(1, limit) / t.width);
+    group.addChild(t);
+  }
+  const colors = new Map(bands.map((v) => [v.id, v.color]));
+  const color = colors.get(b.band) || "#70817c";
+  const x = -b.w / 2,
+    y = -b.h / 2;
+  if (b.kind === "stage") {
+    if (b.objectType && b.objectType !== "舞台") {
+      const soft = ["入口", "舞池"].includes(b.objectType);
+      g.roundRect(x, y, b.w, b.h, b.objectType === "墙" ? 0 : 4).fill({
+        color: b.color,
+        alpha: soft ? 0.12 : 1,
+      });
+      if (soft) g.stroke({ color: b.color, width: 1.4 });
+      label(
+        b.name,
+        0,
+        0,
+        soft ? b.color : "#ffffff",
+        Math.min(14, b.h - 4),
+        b.w - 6,
+      );
+    } else if (b.name) {
+      const arc = Math.min(20, b.h / 4);
+      g.moveTo(x, y)
+        .lineTo(-x, y)
+        .lineTo(-x, -y - arc)
+        .quadraticCurveTo(0, -y + arc, x, -y - arc)
+        .closePath()
+        .fill(b.color);
+      g.moveTo(x + 10, -y - arc - 8)
+        .quadraticCurveTo(0, -y + arc - 8, -x - 10, -y - arc - 8)
+        .stroke({ width: 2, color: "#75d9c8" });
+      label(b.name, 0, -4, "#ffffff", 17, b.w - 12);
+    } else g.roundRect(x, y, b.w, b.h, 3).fill(b.color);
+  } else if (b.kind === "standing") {
+    const pts = polygonPoints(b);
+    if (pts) g.poly(pts.flatMap((p) => [p.x, p.y]));
+    else g.roundRect(x, y, b.w, b.h, 6);
+    g.fill({ color, alpha: 0.17 }).stroke({ color, width: 2 });
+    const pos = pts ? caption(pts, b.h) : { x: 0, y: 0, w: b.w };
+    label(
+      b.name + " · " + b.capacity + " 人",
+      pos.x,
+      pos.y,
+      "#203636",
+      14,
+      pos.w * 0.76,
+    );
+  } else if (b.kind === "text") {
+    g.roundRect(x, y, b.w, b.h, 4)
+      .fill({ color: b.color, alpha: 0.07 })
+      .stroke({ color: b.color, width: 1, alpha: 0.45 });
+    label(b.name, 0, 0, b.color, b.fontSize || 14, b.w - 6);
+  } else if (b.kind === "table") {
+    if (b.tableShape === "矩形") g.roundRect(x, y, b.w, b.h, 4);
+    else g.circle(0, 0, b.w / 2);
+    g.fill("#e6eeed").stroke({ color: "#9eb8b3", width: 1 });
+    label(b.name, 0, 0, "#284944", 12, b.w - 6);
+  }
+  if (!list.length && b.kind === "rows") {
+    g.rect(-11, -11, 22, 22).stroke({ width: 1, color: "#95aca8" });
+    label("空", 0, 0, "#51645c", 10);
+  }
+  const rows = new Set<string>();
+  for (const s of list) {
+    const marked = selection.has(s.id);
+    seatPath(g, s.x, s.y, s.angle).fill(colors.get(s.band) || color);
+    if (marked) {
+      seatPath(g, s.x, s.y, s.angle, 16).stroke({
+        color: "#132c37",
+        width: 2,
+      });
+      g.moveTo(s.x - 4, s.y)
+        .lineTo(s.x - 1, s.y + 3)
+        .lineTo(s.x + 4, s.y - 3)
+        .stroke({ color: "white", width: 2 });
+    } else if (s.companion) label("伴", s.x, s.y, "white", 10, 12);
+    else if (s.accessible)
+      g.circle(s.x, s.y, 3.6).stroke({ color: "white", width: 1.5 });
+    else if (showNumbers) label(String(s.num), s.x, s.y, "white", 8, 13);
+    if (s.note)
+      g.circle(s.x + 5, s.y - 5, 2.4)
+        .fill("#ffeb99")
+        .stroke({ color: "#5b4f29", width: 0.7 });
+    if (s.rowLabel) label(s.rowLabel, s.x, s.y - 10, "#173b3b", 7, 17);
+    if (b.kind === "rows" && !b.stadiumId && !joined && !rows.has(s.autoRow)) {
+      rows.add(s.autoRow);
+      const offset = b.mirrored ? 24 : -24,
+        a = b.layout === "扇形" ? (s.angle * Math.PI) / 180 : 0;
+      const labelY = s.y + offset * Math.sin(a);
+      const top = cy - h / 2;
+      label(
+        s.autoRow,
+        s.x + offset * Math.cos(a),
+        selection.has(b.id) && Math.abs(labelY - top) < 7 ? top - 8 : labelY,
+        "#536c70",
+        10,
+        17,
+      );
+    }
+  }
+  if (
+    b.kind === "rows" &&
+    !(
+      (b.layout === "扇形" || b.ellipse) &&
+      selection.has(b.id) &&
+      selection.size === 1
+    ) &&
+    (b.section || (b.rows > 1 && (b.start !== 1 || !b.letters)))
+  )
+    label(b.section || b.name, 0, cy + h / 2 + 16, "#496166", 13, w);
+  if (selection.has(b.id) && b.layout !== "扇形" && !b.ellipse) {
+    if (o.handle) {
+      const { x, y } = o.handle;
+      g.moveTo(x - 16, y)
+        .lineTo(x, y)
+        .stroke({ color: "#c4610b", width: 1.6 });
+      g.circle(x, y, 7).fill("#da6813").stroke({ color: "white", width: 1.5 });
+      g.moveTo(x - 3, y + 1.2)
+        .quadraticCurveTo(x, y - 3, x + 3, y + 1.2)
+        .stroke({ color: "white", width: 1.5 });
+    }
+    const y0 = cy - h / 2;
+    g.rect(-w / 2, y0, w, h).stroke({ width: 1.7, color: "#065e58" });
+    g.moveTo(0, y0)
+      .lineTo(0, y0 - 17)
+      .stroke({ width: 1.6, color: "#065e58" });
+    g.circle(0, y0 - 19, 5)
+      .fill("#fff")
+      .stroke({ width: 1.7, color: "#065e58" });
+    for (const v of polygonPoints(b) || [])
+      g.circle(v.x, v.y, 4.4)
+        .fill("#08776d")
+        .stroke({ width: 1.5, color: "white" });
+    for (const dx of [-w / 2, w / 2])
+      for (const dy of [y0, y0 + h])
+        g.rect(dx - 3, dy - 3, 6, 6)
+          .fill("white")
+          .stroke({ width: 1.5, color: "#065e58" });
+  }
+  return group;
+}
+
+export function drawFan(
+  g: Graphics,
+  b: Shape["b"],
+  unit: number,
+  active: boolean,
+  group = false,
+) {
+  const { angle, radius, outer } = fanMetrics(b);
+  const mid = (outer + radius) / 2;
+  const path: number[] = [];
+  for (const r of [outer + 9, Math.max(0, radius - 9)]) {
+    for (let i = 0; i <= 64; i++) {
+      const a = (r > mid ? 1 : -1) * angle * (i / 64 - 0.5);
+      const p = world(b, { x: r * Math.sin(a), y: r * Math.cos(a) - mid });
+      path.push(p.x, p.y);
+    }
+  }
+  const green = "#08776d";
+  g.poly(path)
+    .fill({ color: green, alpha: 0.065 })
+    .stroke({ width: 1.6 * unit, color: green });
+  if (!active) return;
+  const controls = fanControls(b, unit);
+  const center = fanCenter(b);
+  g.circle(center.x, center.y, 3 * unit).fill(green);
+  const turn = world(b, controls.turn),
+    inner = world(b, controls.inner);
+  g.moveTo(turn.x, turn.y)
+    .lineTo(inner.x, inner.y)
+    .stroke({ color: green, width: 1.5 * unit });
+  for (const [key, v] of Object.entries(controls)) {
+    const { x, y } = world(b, v);
+    const edge = key === "left" || key === "right",
+      rotate = key === "turn";
+    if (group && edge) continue;
+    g.circle(x, y, 6 * unit)
+      .fill(rotate ? "white" : edge ? "#dc6817" : green)
+      .stroke({ color: rotate ? green : "white", width: 1.8 * unit });
+    if (!rotate) g.circle(x, y, 1.7 * unit).fill("white");
+  }
+}

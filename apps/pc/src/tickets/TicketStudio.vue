@@ -1,0 +1,860 @@
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref } from "vue";
+import { Plus, Trash2, ArrowLeft, Ticket, Armchair, Save } from "@lucide/vue";
+import { type Plan, uid } from "@ep/venue-model";
+import { clone, validate } from "@ep/venue-core";
+import App from "../App.vue";
+const editing = ref(false);
+import Buyer from "./Buyer.vue";
+import {
+  newShow,
+  officeShow,
+  type Show,
+  inventory,
+  priceOptions,
+  validateShow,
+  money,
+} from "./sales";
+const props = defineProps<{ plan: Plan; saveMap: () => boolean }>();
+const emit = defineEmits<{ (e: "close"): void }>();
+import Control from "./Control.vue";
+import {
+  type Binding,
+  exclusive,
+  checkUpdate,
+  readStock,
+  showKey,
+} from "./stock";
+const counter = ref(false);
+const control = ref(false),
+  preferred = ref("");
+
+const key = showKey(props.plan.id);
+const original = ref(localStorage.getItem(key));
+const stored: Binding[] = JSON.parse(original.value || "null") ?? [];
+function fresh(i: number): Binding {
+  return { show: newShow(props.plan, i), map: clone(props.plan) };
+}
+const records = ref<Binding[]>(stored.length ? stored : [fresh(0), fresh(1)]);
+const index = ref(0),
+  preview = ref(false),
+  message = ref("");
+const buyer = ref<InstanceType<typeof Buyer>>();
+function switchShow(e: Event) {
+  const el = e.target as HTMLSelectElement;
+  changeShow(Number(el.value));
+  el.value = String(index.value);
+}
+function changeShow(next: number) {
+  if (next === index.value) return;
+  if (
+    preview.value &&
+    buyer.value?.total &&
+    !confirm("切换场次会清空试选票座，确定切换？")
+  ) {
+    return;
+  }
+  index.value = next;
+  message.value = "";
+}
+// Operate on the last saved snapshot, even when edits are pending in the configuration tab.
+const savedRecords = computed<Binding[]>(() =>
+  JSON.parse(original.value || "[]"),
+);
+const source = computed(() =>
+  control.value || counter.value ? savedRecords.value : records.value,
+);
+const schedule = computed(() => {
+  const dates = new Map<string, { index: number; time: string }[]>();
+  source.value
+    .map(({ show }, index) => ({ show, index }))
+    .filter(({ show }) => show.startsAt && (!counter.value || show.office))
+    .sort((a, b) => a.show.startsAt!.localeCompare(b.show.startsAt!))
+    .forEach(({ show, index }) => {
+      const [day, time] = show.startsAt!.split("T");
+      if (!dates.has(day)) dates.set(day, []);
+      dates.get(day)!.push({ index, time });
+    });
+  return dates;
+});
+const more = ref(false);
+const day = computed(() => show.value.startsAt?.split("T")[0] ?? "");
+const days = computed(() =>
+  [...schedule.value.keys()].filter(
+    (d, n) => more.value || n < 7 || d === day.value,
+  ),
+);
+const binding = computed(() => source.value[index.value]);
+const shared = computed(
+  () =>
+    JSON.stringify(savedRecords.value[index.value]) ===
+    JSON.stringify(binding.value),
+);
+const show = computed(() => binding.value.show);
+const map = computed(() => binding.value.map);
+const saved = ref(JSON.stringify(records.value));
+const dirty = computed(() => saved.value !== JSON.stringify(records.value));
+const stale = computed(
+  () => JSON.stringify(props.plan) !== JSON.stringify(map.value),
+);
+const stats = computed(() => {
+  const counts: Record<string, number> = {},
+    standing: Record<string, number> = {};
+  for (const p of inventory(map.value)) {
+    const group = p.standing ? standing : counts;
+    group[p.band] = (group[p.band] || 0) + p.capacity;
+  }
+  return { counts, standing };
+});
+const unlinked = computed(() =>
+  map.value.bands.reduce(
+    (sum, b) =>
+      sum +
+      (priceOptions(show.value, b.id).length
+        ? 0
+        : (stats.value.counts[b.id] || 0) + (stats.value.standing[b.id] || 0)),
+    0,
+  ),
+);
+const mapError = computed(() => validate(map.value));
+const issue = computed(() => validateShow(show.value) || mapError.value);
+function sync() {
+  if (
+    binding.value.custom &&
+    !confirm("用当前座位图覆盖本场副本？本场独立编辑的布局将被替换。")
+  )
+    return;
+  applyMap(props.plan);
+}
+function applyMap(next: Plan) {
+  binding.value.custom = editing.value;
+  editing.value = false;
+  binding.value.map = clone(next);
+  const links = show.value.links;
+  show.value.links = Object.fromEntries(
+    next.bands.map((b) => [b.id, links[b.id] || {}]),
+  );
+  message.value = "已更新当前场次，请检查新增价位区后保存";
+}
+function addShow() {
+  const data = clone(binding.value);
+  data.show.id = uid();
+  data.show.name = "场次 " + (records.value.length + 1);
+  records.value.push(data);
+  index.value = records.value.length - 1;
+  message.value = "已复制本场配置，请填写新场次名称";
+}
+function addTicket() {
+  show.value.tickets.push({
+    name: "票种 " + (show.value.tickets.length + 1),
+    id: uid(),
+    price: 100,
+    quota: null,
+  });
+}
+function drop(id: string) {
+  if (
+    Object.values(show.value.links).some((g) => Object.hasOwn(g, id)) &&
+    !confirm("删除该票种并解除本场所有相关价位区的关联？")
+  )
+    return;
+  for (const group of Object.values(show.value.links)) delete group[id];
+  show.value.tickets = show.value.tickets.filter((t) => t.id !== id);
+}
+function link(b: string, t: string) {
+  const options = show.value.links[b];
+  if (Object.hasOwn(options, t)) delete options[t];
+  else options[t] = null;
+}
+function numeric(e: Event) {
+  const text = (e.target as HTMLInputElement).value;
+  return text === "" ? null : Number(text);
+}
+async function save() {
+  try {
+    await exclusive(props.plan.id, () => {
+      if (localStorage.getItem(key) !== original.value)
+        throw Error("其他页面已保存配置，请重新打开票务页面");
+      const previous: Binding[] = savedRecords.value;
+      for (const next of records.value) {
+        const before = previous.find((r) => r.show.id === next.show.id);
+        if (!before) continue;
+        const error = checkUpdate(before, next, readStock(next.show.id));
+        if (error) throw Error(next.show.name + " · " + error);
+      }
+      saveNow();
+    });
+  } catch (e) {
+    message.value = (e as Error).message;
+  }
+}
+function enterControl() {
+  if (!savedRecords.value[index.value]) {
+    message.value = "请先保存图与票务，再进入场次售控";
+    return;
+  }
+  control.value = true;
+}
+function saveNow() {
+  const names = new Set<string>();
+  for (const record of records.value) {
+    const error = validateShow(record.show) || validate(record.map);
+    if (error || names.has(record.show.name.trim())) {
+      index.value = records.value.indexOf(record);
+      message.value = error || "场次名称重复";
+      return;
+    }
+    names.add(record.show.name.trim());
+  }
+  if (!props.saveMap()) {
+    message.value = validate(props.plan) || "座位图保存失败";
+    return;
+  }
+  try {
+    localStorage.setItem(key, JSON.stringify(records.value));
+    saved.value = JSON.stringify(records.value);
+    original.value = saved.value;
+    message.value = "座位图与场次配置已保存到本机";
+  } catch {
+    message.value = "座位图已保存，票务配置保存失败，请检查本机存储空间";
+  }
+}
+function back() {
+  if (control.value) {
+    control.value = false;
+    return;
+  }
+  if (preview.value) {
+    counter.value = false;
+    preview.value = false;
+    return;
+  }
+  if (!dirty.value || confirm("票务配置尚未保存，确定放弃修改？"))
+    emit("close");
+}
+function keydown(e: KeyboardEvent) {
+  if (editing.value) return;
+  if (e.key === "Escape" && !buyer.value?.collapse()) back();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    if (!preview.value && !control.value) save();
+  }
+}
+function unload(e: BeforeUnloadEvent) {
+  if (dirty.value) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+}
+onMounted(() => {
+  window.addEventListener("keydown", keydown);
+  window.addEventListener("beforeunload", unload);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", keydown);
+  window.removeEventListener("beforeunload", unload);
+});
+</script>
+<template>
+  <Teleport to="body" v-if="editing"
+    ><div class="snapshotEditor">
+      <App :snapshot="map" @apply="applyMap" @cancel="editing = false" /></div
+  ></Teleport>
+  <dialog v-else open class="tickets" aria-label="场次票务" @cancel.prevent>
+    <div class="bar">
+      <button
+        @click="back"
+        :title="preview || control ? '返回票务配置' : '关闭票务配置'"
+      >
+        <ArrowLeft />{{
+          preview || control ? "返回配置" : "返回编辑器"
+        }}</button
+      ><i />
+      <strong>{{
+        control
+          ? "场次售控 · 已保存版本"
+          : counter
+            ? "现场售票 · 本机模拟"
+            : preview
+              ? "观众试选"
+              : "场次票务"
+      }}</strong><small>{{ plan.name }}</small>
+      <span class="space" />
+      <select aria-label="切换场次" :value="index" @change="switchShow">
+        <option
+          v-for="(r, i) in source"
+          :disabled="counter && !r.show.office"
+          :key="r.show.id"
+          :value="i"
+        >
+          {{ r.show.name }}
+        </option>
+      </select>
+      <template v-if="!preview && !control">
+        <button class="outline" @click="enterControl">场次售控</button>
+        <button title="复制为新场次" @click="addShow"><Plus />复制场次</button>
+        <button class="outline" :disabled="!!issue" @click="preview = true">
+          <Armchair />观众试选
+        </button>
+        <button class="primary" @click="save"><Save />保存图与票务</button>
+      </template>
+    </div>
+    <div v-if="preview && schedule.size" class="row schedule">
+      <button
+        v-for="date in days"
+        :key="date"
+        :class="{ active: date === day }"
+        @click="changeShow(schedule.get(date)![0].index)"
+      >
+        {{ date }}
+      </button>
+      <button v-if="schedule.size > 7" @click="more = !more">
+        {{ more ? "收起" : "更多日期" }}
+      </button>
+      <span class="space" />
+      <button
+        v-for="slot in schedule.get(day)"
+        :key="slot.index"
+        :class="{ active: index === slot.index }"
+        :title="source[slot.index].show.name"
+        @click="changeShow(slot.index)"
+      >
+        {{ slot.time }}
+      </button>
+    </div>
+    <Control v-if="control" :key="show.id" :plan="map" :show="show" />
+    <Buyer
+      ref="buyer"
+      v-model:preferred="preferred"
+      v-else-if="preview"
+      :shared="shared"
+      :key="show.id"
+      :plan="map"
+      :show="counter ? officeShow(show) : show"
+      :original="counter ? show : undefined"
+    />
+    <div v-else class="setup" @input="message = ''">
+      <div class="mapping">
+        <div class="row">
+          <h2>价位区关联票种</h2>
+          <button class="outline" @click="editing = true">
+            编辑本场座位图
+          </button>
+          <div class="space" />
+          <button
+            v-if="show.office"
+            class="outline"
+            :disabled="!shared"
+            @click="
+              counter = true;
+              preview = true;
+            "
+          >
+            现场售票
+          </button>
+          <small>{{ map.bands.length }} 个价位区</small>
+        </div>
+        <p>
+          指定座按座位库存售卖，多票种共享座位。分区价格留空时使用票种原价。
+        </p>
+        <div
+          v-if="message === '请先保存图与票务，再进入场次售控'"
+          class="notice"
+        >
+          请先点击右上角「保存图与票务」，再进入场次售控。
+        </div>
+        <div v-if="stale" class="notice row">
+          本场副本与图库不同，同步会替换本场布局。<span class="space" /><button
+            class="outline"
+            @click="sync"
+          >
+            同步当前座位图
+          </button>
+        </div>
+        <p class="warn" v-if="unlinked">
+          {{ unlinked }} 个位置未关联票种，试选时将不可用。{{
+            map.bands
+              .filter((b) => !priceOptions(show, b.id).length)
+              .map((b) => b.name)
+              .join("、")
+          }}
+        </p>
+        <div class="zone" v-for="b in map.bands" :key="b.id">
+          <div class="row title">
+            <b :style="{ background: b.color }" /><strong>{{ b.name }}</strong
+            ><small
+              >{{ stats.counts[b.id] || 0 }} 座<span
+                v-if="stats.standing[b.id]"
+              >
+                · 站区 {{ stats.standing[b.id] }} 人</span
+              ></small
+            >
+            <span class="space" /><span
+              class="pill"
+              v-if="priceOptions(show, b.id).length"
+              >已关联 {{ priceOptions(show, b.id).length }} 种</span
+            ><span class="warn" v-else>未关联</span>
+          </div>
+          <div class="row link" v-for="t in show.tickets" :key="t.id">
+            <label
+              ><input
+                type="checkbox"
+                :aria-label="b.name + '关联' + t.name"
+                :checked="Object.hasOwn(show.links[b.id], t.id)"
+                @change="link(b.id, t.id)"
+              />{{ t.name }}</label
+            >
+            <small>原价 {{ money(t.price) }}</small
+            ><span class="space" />
+            <template v-if="Object.hasOwn(show.links[b.id], t.id)">
+              <span>分区价 ¥</span
+              ><input
+                class="price"
+                type="number"
+                min="0"
+                step=".01"
+                :aria-label="b.name + t.name + '分区价'"
+                :placeholder="String(t.price)"
+                :value="show.links[b.id][t.id] ?? ''"
+                @input="show.links[b.id][t.id] = numeric($event)"
+              /><button
+                v-if="show.links[b.id][t.id] !== null"
+                title="使用票种价格"
+                @click="show.links[b.id][t.id] = null"
+              >
+                还原
+              </button> </template
+            ><small v-else>不参与销售</small>
+          </div>
+        </div>
+      </div>
+      <div class="options">
+        <h3>场次与限购</h3>
+        <label
+          >场次名称<input
+            v-model="show.name"
+            maxlength="32"
+            aria-label="场次名称"
+        /></label>
+        <label
+          >每单限购（含站区）<input
+            type="number"
+            :value="show.limit ?? ''"
+            placeholder="不限"
+            @input="show.limit = numeric($event)"
+            min="1"
+            max="100"
+            aria-label="每单限购"
+        /></label>
+        <label
+          style="display: flex; align-items: center; gap: 8px; margin-top: 16px"
+          ><input
+            type="checkbox"
+            v-model="show.preventSingles"
+          />避免留下单个空座</label
+        >
+        <p>同区同价位仍有不留孤座的连座方案时，核单前提示调整。</p>
+        <label
+          >开场时间（本地时间）<input
+            type="datetime-local"
+            v-model="show.startsAt"
+        /></label>
+        <label style="display: flex"
+          ><input
+            type="checkbox"
+            v-model="show.allowMove"
+          />开场前允许免费同区换座</label
+        >
+        <p>未设置时间时不限制换座截止时间。</p>
+        <details class="office">
+          <summary>现场售票设置</summary>
+          <label style="display: flex"
+            ><input
+              type="checkbox"
+              :checked="!!show.office"
+              @change="
+                show.office = show.office
+                  ? undefined
+                  : {
+                      discount: true,
+                      override: false,
+                      instructions: '',
+                      start: '',
+                      end: '',
+                    }
+              "
+            />启用模拟售票处</label
+          >
+          <template v-if="show.office">
+            <p>保存后从左侧进入，库存与观众共享。</p>
+            <label style="display: flex"
+              ><input
+                type="checkbox"
+                :checked="!show.office.only"
+                @change="
+                  show.office.only = show.office.only
+                    ? undefined
+                    : show.tickets.map((t) => t.id)
+                "
+              />销售全部票种</label
+            >
+            <template v-if="show.office.only"
+              ><label
+                style="display: flex"
+                v-for="t in show.tickets"
+                :key="t.id"
+                ><input
+                  type="checkbox"
+                  v-model="show.office.only"
+                  :value="t.id"
+                />{{ t.name }}</label
+              ></template
+            >
+            <label style="display: flex"
+              ><input
+                type="checkbox"
+                v-model="show.office.discount"
+              />允许折扣</label
+            >
+            <label style="display: flex"
+              ><input
+                type="checkbox"
+                v-model="show.office.override"
+              />允许修改总价</label
+            >
+            <label
+              >工作人员说明<input
+                v-model="show.office.instructions"
+                maxlength="120"
+            /></label>
+            <label
+              >现场销售开始<input
+                type="datetime-local"
+                v-model="show.office.start"
+            /></label>
+            <label
+              >现场销售结束<input
+                type="datetime-local"
+                v-model="show.office.end"
+            /></label>
+          </template>
+        </details>
+        <label style="display: flex"
+          ><input
+            type="checkbox"
+            :checked="!!show.extra"
+            @change="
+              show.extra = show.extra
+                ? undefined
+                : { name: '演出节目单', price: 0 }
+            "
+          />核单时提供附加项</label
+        >
+        <div v-if="show.extra" class="row">
+          <label
+            >附加项名称<input v-model="show.extra.name" maxlength="32" /></label
+          ><label
+            >单价 ¥<input
+              type="number"
+              v-model.number="show.extra.price"
+              min="0"
+          /></label>
+        </div>
+        <h3>
+          <Ticket />本场票种<span class="space" /><button @click="addTicket">
+            <Plus />添加票种
+          </button>
+        </h3>
+        <div class="ticketRow" v-for="t in show.tickets" :key="t.id">
+          <div class="row">
+            <input
+              aria-label="票种名称"
+              maxlength="20"
+              v-model="t.name"
+            /><button
+              :title="'删除' + t.name"
+              :disabled="show.tickets.length === 1"
+              @click="drop(t.id)"
+            >
+              <Trash2 />
+            </button>
+          </div>
+          <div class="row">
+            <label
+              >原价 ¥<input
+                type="number"
+                min="0"
+                step=".01"
+                aria-label="票种原价"
+                v-model.number="t.price"
+            /></label>
+            <label
+              >额外限量<input
+                type="number"
+                min="1"
+                placeholder="不限"
+                aria-label="票种限量"
+                :value="t.quota ?? ''"
+                @input="t.quota = numeric($event)"
+            /></label>
+          </div>
+          <label
+            >每单票种上限<input
+              type="number"
+              min="1"
+              placeholder="不限"
+              :value="t.perOrder ?? ''"
+              @input="t.perOrder = numeric($event)"
+          /></label>
+          <label
+            >票种说明<input
+              v-model="t.description"
+              maxlength="140"
+              placeholder="如学生票须出示证件"
+          /></label>
+        </div>
+        <p>原价为 0 即免费。额外限量为本地扩展，留空仅按座位库存售卖。</p>
+        <p>
+          复制场次后可独立调整价格和座位图。所有价格、限量及场次均为模拟数据，保存后共享本机试选锁座与限量。
+        </p>
+      </div>
+    </div>
+    <div v-if="!preview && !control" class="status" :class="{ warn: issue }">
+      {{
+        issue ||
+        message ||
+        (dirty
+          ? "有未保存的票务修改"
+          : "本机模拟场次 · 保存时同时保存座位图及全部场次")
+      }}
+    </div>
+  </dialog>
+</template>
+<style scoped>
+.snapshotEditor {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: white;
+}
+</style>
+<style>
+.tickets {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: white;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  z-index: 15;
+  color: #203b39;
+  min-width: 850px;
+}
+.tickets .row,
+.tickets .bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tickets .schedule {
+  overflow: auto;
+  padding: 8px 18px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.tickets .bar {
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 2px 8px #26474305;
+  z-index: 1;
+  gap: 8px;
+}
+.tickets .bar strong {
+  white-space: nowrap;
+  font-size: 16px;
+}
+.tickets .bar small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tickets input:not([type="checkbox"]),
+.tickets select {
+  height: 35px;
+  border-radius: 6px;
+  padding: 0 9px;
+  border: 1px solid #cfdddb;
+  color: #193c40;
+  background: white;
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.tickets .bar select {
+  width: 170px;
+}
+.office {
+  background: #f3f8f7;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 14px 0;
+}
+.office summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.tickets .setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 27vw, 380px);
+  min-height: 0;
+  flex: 1;
+}
+.tickets .mapping,
+.tickets .options {
+  overflow: auto;
+  padding: 24px;
+}
+.tickets .mapping {
+  padding: 24px max(24px, calc((100% - 820px) / 2));
+  background: #f5f8f8;
+}
+.tickets .options {
+  border-left: 1px solid var(--line);
+}
+.tickets h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.tickets h3 {
+  font-size: 15px;
+  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tickets .options h3:not(:first-child) {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 16px;
+}
+.tickets .options label {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  flex: 1;
+  color: #536966;
+}
+.tickets .ticketRow {
+  margin: 12px 0 16px;
+  padding: 12px;
+  background: #f5f8f8;
+  border: 1px solid #e4edeb;
+  border-radius: 10px;
+}
+.tickets .ticketRow button {
+  background: transparent;
+}
+.tickets .zone {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #d9e5e3;
+  margin: 16px 0;
+  overflow: hidden;
+}
+.tickets .title,
+.tickets .link {
+  padding: 12px 18px;
+  border-bottom: 1px solid #edf2f1;
+  min-height: 58px;
+}
+.tickets .title b,
+.tickets .filters b {
+  border-radius: 50%;
+  height: 12px;
+  width: 12px;
+  flex-shrink: 0;
+}
+.tickets .link:last-child {
+  border: 0;
+}
+.tickets .link label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  width: 32%;
+  margin: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tickets .link input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.tickets .link .price {
+  width: 100px !important;
+}
+.tickets .link span,
+.tickets .link small {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tickets .pill {
+  font-size: 12px;
+  color: #08665d;
+  background: #e4f5ef;
+  padding: 4px 9px;
+  border-radius: 5px;
+}
+.tickets .warn,
+.tickets .notice {
+  color: #a45111;
+  font-size: 13px;
+}
+.tickets .notice {
+  padding: 10px 15px;
+  background: #fff4df;
+  border-radius: 8px;
+  margin-top: 12px;
+}
+.tickets .status {
+  padding: 12px 24px;
+  text-align: center;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+@media (max-width: 1050px) {
+  .tickets .bar small {
+    display: none;
+  }
+  .tickets .bar {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .tickets .mapping {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 1120px) {
+  .tickets .bar small {
+    display: none;
+  }
+  .tickets .bar button {
+    padding-inline: 6px;
+  }
+  .tickets .bar select {
+    width: 135px;
+  }
+  .tickets .bar {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+}
+</style>

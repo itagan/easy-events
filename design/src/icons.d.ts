@@ -1,0 +1,29 @@
+declare module "lucide-vue" {
+  import type { Component } from "vue";
+  export const ArrowLeft: Component;
+  export const Undo2: Component;
+  export const Redo2: Component;
+  export const Save: Component;
+  export const MousePointer2: Component;
+  export const Armchair: Component;
+  export const Hand: Component;
+  export const Grip: Component;
+  export const CircleDotDashed: Component;
+  export const Pentagon: Component;
+  export const Square: Component;
+  export const Type: Component;
+  export const Minus: Component;
+  export const Plus: Component;
+  export const Maximize: Component;
+  export const ChevronDown: Component;
+  export const Trash2: Component;
+  export const Layers: Component;
+  export const Palette: Component;
+  export const Check: Component;
+  export const Copy: Component;
+  export const X: Component;
+  export const Accessibility: Component;
+  export const Info: Component;
+  export const Eye: Component;
+  export const Keyboard: Component;
+}

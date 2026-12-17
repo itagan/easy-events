@@ -1,0 +1,1611 @@
+<script setup lang="ts">
+import {
+  ref,
+  computed,
+  onMounted,
+  onUnmounted,
+  defineAsyncComponent,
+} from "vue";
+import {
+  Ticket,
+  Orbit,
+  ArrowUp,
+  ArrowDown,
+  ArrowRight,
+  Ruler,
+  Scan,
+  MoveHorizontal,
+  ArrowLeft,
+  Undo2,
+  Redo2,
+  Save,
+  MousePointer2,
+  Armchair,
+  Paintbrush,
+  Hand,
+  Grip,
+  CircleDotDashed,
+  Pentagon,
+  Square,
+  Type,
+  Minus,
+  Plus,
+  Maximize,
+  ChevronDown,
+  Trash2,
+  Layers,
+  Palette,
+  Check,
+  Copy,
+  X,
+  Accessibility,
+  Eye,
+  Keyboard,
+} from "@lucide/vue";
+
+const icons = [
+  MousePointer2,
+  Armchair,
+  Paintbrush,
+  Hand,
+  Grip,
+  CircleDotDashed,
+  Pentagon,
+  Square,
+  Type,
+];
+const tips = [
+  "选择并移动",
+  "编辑单个座位",
+  "连续刷区",
+  "平移",
+  "绘制座位排",
+  "放置桌子",
+  "绘制站立区",
+  "舞台或其他物体",
+  "文本标签",
+];
+const labels = [
+  "选择",
+  "选座",
+  "刷区",
+  "平移",
+  "绘排",
+  "桌位",
+  "站区",
+  "物体",
+  "文本",
+];
+import { editor, tools, names } from "./editor";
+import RingBuilder from "./RingBuilder.vue";
+import { sameRing, fitFanArc, overlapsFan } from "@ep/venue-core";
+import BatchNumbering from "./BatchNumbering.vue";
+const TicketStudio = defineAsyncComponent(
+  () => import("./tickets/TicketStudio.vue"),
+);
+import CanvasRulers from "./CanvasRulers.vue";
+import { useScene } from "./scene";
+import {
+  type Block,
+  type Layout,
+  layoutOf,
+  capacity,
+  fanMetrics,
+  fanCenter,
+  placeFan,
+  rowCount,
+  rowMode,
+  rowIndex,
+  rowText,
+} from "@ep/venue-model";
+import type { Plan } from "@ep/venue-model";
+const props = defineProps<{ snapshot?: Plan }>();
+const emit = defineEmits<{ apply: [p: Plan]; cancel: [] }>();
+const ed = editor(props.snapshot, (p) => emit("apply", p));
+const {
+  plan,
+  area,
+  tool,
+  preview,
+  menu,
+  library,
+  gallery,
+  stats,
+  ids,
+  selected,
+  picks,
+  current,
+  activeBand,
+  repeat,
+  brush,
+  brushCount,
+  layout,
+  snap,
+  past,
+  future,
+  message,
+  dirty,
+  band,
+  notify,
+  edit,
+  choose,
+  history,
+  save,
+} = ed;
+const tickets = ref(false);
+const sorting = ref<{ kind: "areas" | "bands"; i: number } | null>(null);
+function dropAt(kind: "areas" | "bands", to: number) {
+  if (sorting.value?.kind === kind) ed.reorder(kind, sorting.value.i, to);
+  sorting.value = null;
+}
+const rulers = ref(false);
+const host = ref<HTMLElement>();
+const {
+  camera,
+  measurement,
+  focusSelection,
+  zoom,
+  fit,
+  scale,
+  space,
+  cancel,
+  tooltip,
+  ready,
+  busy,
+  setAlt,
+  distances,
+  brushing,
+  corners,
+  polygonKey,
+  finishPolygon,
+  clearPolygon,
+} = useScene(host, ed);
+const ringOpen = ref(false);
+const seam = ref(0);
+const ringCenter = computed(() => {
+  const b = current.value;
+  if (b?.layout === "扇形") return fanCenter(b);
+  if (b) return { x: b.x, y: b.y };
+  const { x, y, width, height, scale } = camera.value;
+  return { x: (width / 2 - x) / scale, y: (height / 2 - y) / scale };
+});
+function ringDone(spacing: number) {
+  seam.value = spacing;
+  ringOpen.value = false;
+  fit();
+  notify("已生成看台，可选中任一扇区单独编辑");
+}
+function join(direction: 1 | -1) {
+  try {
+    ed.appendFan(direction, seam.value);
+    fit();
+  } catch (e) {
+    notify((e as Error).message);
+  }
+}
+function selectRing(b: Block) {
+  ed.select(area.value.blocks.filter((o) => sameRing(o, b)).map((o) => o.id));
+}
+const help = ref(false),
+  manage = ref(false);
+const context = computed(
+  () =>
+    ({
+      select:
+        current.value?.layout === "扇形"
+          ? "橙点调边界 · 绿点调内径和排数 · 空心点绕圆心旋转"
+          : current.value?.kind === "rows"
+            ? "靠近看台端点自动拼接 · Alt 临时关闭"
+            : current.value?.polygon
+              ? "拖动绿色角点修形 · 拖动站区内部移动"
+              : ids.value.length
+                ? "拖动移动 · Alt 暂停吸附 · 拖顶部圆点旋转"
+                : "点击座位排查看属性 · 拖动框选物体",
+      measure: "点击两点或拖动测距 · Shift 限制水平或垂直 · Esc 退出",
+      brush: "按住拖动连续刷区 · Alt 单击吸取价位 · Esc 取消",
+      seat: "拖动框选座位，按住 Shift 追加选择",
+      pan: "拖动画布 · 滚轮缩放",
+      rows: "从首座拖动，横向定座数，纵向定排数",
+      table: "点击放置圆桌，或拖动指定直径",
+      standing: "单击添加角点，或拖动绘制矩形站区",
+      stage: "拖动绘制舞台或物体",
+      text: "点击放置文本，右侧修改内容",
+    })[tool.value],
+);
+const anySeats = computed(() =>
+  selected.value.some((b) => ["rows", "standing", "table"].includes(b.kind)),
+);
+const fields = computed(() => {
+  const b = current.value;
+  if (!b) return [];
+  type Numeric = {
+    [K in keyof Block]-?: Block[K] extends number ? K : never;
+  }[keyof Block];
+  type Field = [NonNullable<Numeric>, string, number, number];
+  const f: Field[] = [];
+  if (b.kind === "rows")
+    f.push(
+      ["rows", "排数", 1, 100],
+      ["cols", b.layout === "扇形" ? "首排座位数" : "每排座位数", 1, 150],
+      ["step", "排距", 16, 200],
+      ["gap", "座距", 16, 200],
+      ["curve", "弧度（深度）", -200, 200],
+      ["extra", "逐排增座", 0, 8],
+
+      ["first", "起始座号", 1, 9999],
+    );
+  else if (b.kind === "table") {
+    f.push(
+      ["cols", "座位数", 1, 60],
+      ["w", b.tableShape === "矩形" ? "宽度" : "直径", 32, 500],
+    );
+    if (b.tableShape === "矩形") f.push(["h", "高度", 32, 500]);
+  } else f.push(["w", "宽度", 36, 5000], ["h", "高度", 24, 5000]);
+  if (b.kind === "standing") f.push(["capacity", "容量（人）", 1, 100000]);
+  if (b.kind === "rows") f.push(["rise", "逐排升高 (m)", 0, 10]);
+  f.push(
+    ["rotation", "旋转角度", -360, 360],
+    ["z", "相对标高 (m)", -10000, 10000],
+  );
+  if (b.ellipse)
+    return f.filter((v) => !["cols", "curve", "extra", "gap"].includes(v[0]));
+  return b.layout === "扇形"
+    ? f.filter((v) => !["curve", "extra"].includes(v[0]))
+    : f;
+});
+function value(e: Event) {
+  return (e.target as HTMLInputElement).value;
+}
+function textChange(obj: { name: string }, e: Event) {
+  const v = value(e).trim();
+  if (!v && obj !== current.value) {
+    (e.target as HTMLInputElement).value = obj.name;
+    return;
+  }
+  edit(() => (obj.name = v));
+}
+const layouts: Layout[] = ["直排", "弧形", "扇形"];
+const ranges = ["单座", "整排", "整块"];
+const rowBlock = computed(() =>
+  current.value?.kind === "rows" ? current.value : null,
+);
+const mode = computed(() =>
+  rowBlock.value ? layoutOf(rowBlock.value) : layout.value,
+);
+const fanField: ["fanAngle", string, number, number] = [
+  "fanAngle",
+  "展开角度",
+  10,
+  180,
+];
+const curveField: ["curve", string, number, number] = [
+  "curve",
+  "弧深",
+  -200,
+  200,
+];
+const switchLayout = ed.switchLayout;
+let session: { before: string; block: Block; original: Block } | undefined;
+function live(
+  b: Block,
+  field: (typeof fields.value)[number] | typeof fanField,
+  e: Event,
+) {
+  const [key, , min, max] = field;
+  const v = value(e),
+    n = ["fanAngle", "rise", "z", "rotation"].includes(key)
+      ? Number(Number(v).toFixed(2))
+      : Math.round(+v);
+  if (!v || !Number.isFinite(n) || n < min || n > max) return;
+  const original = session?.original ?? { ...b };
+  const next = { ...original, [key]: n };
+  function reject(message: string) {
+    if (e.target instanceof HTMLInputElement && e.target.type === "range")
+      e.target.value = String(b[key] ?? 90);
+    notify(message);
+  }
+  if (
+    b.layout === "扇形" &&
+    ["rotation", "rows", "step", "cols", "gap", "fanAngle"].includes(key)
+  ) {
+    const neighbors = area.value.blocks.filter(
+      (o) => o.id !== b.id && o.layout === "扇形",
+    );
+    if (
+      key === "fanAngle" &&
+      n !== original.fanAngle &&
+      neighbors.some((o) => sameRing(o, original))
+    ) {
+      try {
+        fitFanArc(original, next);
+      } catch (error) {
+        return reject((error as Error).message);
+      }
+    }
+    placeFan(next, fanCenter(original), next.rotation);
+    if (key === "rotation") next.rotation = n;
+    if (neighbors.some((o) => overlapsFan(o, next)))
+      return reject("与相邻看台重叠，请缩小角度或调整位置");
+  }
+  if (capacity(next) > 15000) return reject("单组座位超过 15,000，请分区绘制");
+  if (!session) session = { before: ed.snapshot(), block: b, original };
+  if (key === "curve" && b.layout !== "扇形") next.layout = n ? "弧形" : "直排";
+  Object.assign(b, next);
+}
+function finishLive(e?: Event) {
+  if (session) {
+    ed.commit(session.before);
+    session = undefined;
+  }
+  if (e && e.target instanceof HTMLInputElement && e.target.type === "number") {
+    const el = e.target;
+    if (el.classList.contains("angle-value"))
+      el.value = String(Number((rowBlock.value?.fanAngle ?? 90).toFixed(2)));
+    const field = fields.value.find(
+      (f) => f[1] === el.getAttribute("aria-label"),
+    );
+    if (field && current.value)
+      el.value = String(Number(current.value[field[0]].toFixed(2)));
+  }
+}
+function editBand(b: { name: string }, e: Event) {
+  const name = value(e).trim();
+  if (!name || plan.value.bands.some((v) => v !== b && v.name === name)) {
+    (e.target as HTMLInputElement).value = b.name;
+    notify("价位区名称不能为空或重复");
+    return;
+  }
+  textChange(b, e);
+}
+function togglePreview() {
+  preview.value = !preview.value;
+  choose();
+}
+function back() {
+  if (props.snapshot) {
+    if (!dirty.value || confirm("放弃本场座位图修改？")) emit("cancel");
+    return;
+  }
+  if (preview.value) {
+    togglePreview();
+    return;
+  }
+  if (dirty.value && !confirm("当前修改尚未保存。放弃修改并返回座位图库？"))
+    return;
+  if (dirty.value)
+    ed.open(
+      library.value.find((p) => p.id === plan.value.id) || library.value[0],
+    );
+  gallery.value = true;
+  menu.value = false;
+}
+function key(e: KeyboardEvent) {
+  if (tickets.value || ringOpen.value) return;
+  if (e.key === "Alt") setAlt(true);
+  if (
+    !manage.value &&
+    !help.value &&
+    !gallery.value &&
+    !(e.target instanceof HTMLInputElement) &&
+    polygonKey(e)
+  )
+    return;
+  if (e.key === "Escape") {
+    if (session && e.target instanceof HTMLInputElement) {
+      const { block, original } = session;
+      Object.assign(block, original, { layout: original.layout });
+      session = undefined;
+      e.target.blur();
+      return;
+    }
+    gallery.value = false;
+    cancel();
+    help.value = false;
+    manage.value = false;
+    menu.value = false;
+    preview.value = false;
+    choose();
+    return;
+  }
+  if (help.value || gallery.value || manage.value || busy()) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s")
+      e.preventDefault();
+    return;
+  }
+  const cmd = e.ctrlKey || e.metaKey,
+    k = e.key.toLowerCase();
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLSelectElement
+  ) {
+    if (e.key === "Enter" || (cmd && k === "s")) e.target.blur();
+    else return;
+  }
+  if (cmd && k === "s") {
+    e.preventDefault();
+    save();
+    return;
+  }
+  if (e.code === "Space") {
+    e.preventDefault();
+    space.value = true;
+    return;
+  }
+  if (preview.value) return;
+  if (cmd && ["z", "y", "d"].includes(k)) {
+    e.preventDefault();
+    if (k === "d") ed.duplicate();
+    else history(k === "y" || e.shiftKey);
+    return;
+  }
+  if (cmd) return;
+  if (k === "delete" || k === "backspace") {
+    e.preventDefault();
+    ed.remove();
+  }
+  if (k.startsWith("arrow") && selected.value.length) {
+    const n = e.shiftKey ? 10 : 1;
+    e.preventDefault();
+    ed.nudge(
+      k === "arrowleft" ? -n : k === "arrowright" ? n : 0,
+      k === "arrowup" ? -n : k === "arrowdown" ? n : 0,
+    );
+  }
+  if (k === "m") choose("measure");
+  if (k === "f") focusSelection();
+  if (k === "b") choose("brush");
+  if (k === "v") choose();
+  if (k === "h") choose("pan");
+  if (k === "r") choose("rows");
+  if (k === "s") choose("seat");
+}
+function up(e: KeyboardEvent) {
+  if (e.key === "Alt") setAlt(false);
+  if (e.code === "Space") space.value = false;
+}
+function blur() {
+  space.value = false;
+  cancel();
+}
+function unload(e: BeforeUnloadEvent) {
+  if (dirty.value) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+}
+onMounted(() => {
+  window.addEventListener("keydown", key);
+  window.addEventListener("keyup", up);
+  window.addEventListener("blur", blur);
+  window.addEventListener("beforeunload", unload);
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", key);
+  window.removeEventListener("keyup", up);
+  window.removeEventListener("blur", blur);
+  window.removeEventListener("beforeunload", unload);
+});
+const shapesCount = computed(
+  () => ed.shapes.value.find((o) => o.b === current.value)?.list.length,
+);
+const sampleNumbers = computed(() => {
+  const list =
+    ed.shapes.value
+      .find((o) => o.b === current.value)
+      ?.list.filter((s) => s.key.startsWith("0-"))
+      .sort((a, b) => a.x - b.x) || [];
+  return (
+    list
+      .slice(0, 8)
+      .map((s) => s.num)
+      .join("  ") + (list.length > 8 ? " …" : "")
+  );
+});
+const hasRemoved = computed(() =>
+  Object.values(current.value?.overrides || {}).some((o) => o.removed),
+);
+const activeColor = computed(
+  () => plan.value.bands.find((v) => v.id === band.value)?.color,
+);
+const defaultName = computed(
+  () => plan.value.bands.find((b) => b.id === band.value)?.name,
+);
+const selectedName = computed(
+  () =>
+    plan.value.bands.find((b) => b.id === activeBand.value)?.name ||
+    "多个价位区",
+);
+const index = ed.index;
+function setColor(b: { color: string }, e: Event) {
+  edit(() => (b.color = value(e)));
+}
+function reverse() {
+  edit(() => (current.value!.reverse = !current.value!.reverse));
+}
+function fieldChange(key: string, e: Event) {
+  const b = current.value!;
+  const v = value(e).trim();
+  edit(() => {
+    if (key === "objectType") {
+      if (b.name === (b.objectType || "舞台")) b.name = v;
+      if (b.color === "#193c40" || b.color === "#08776d")
+        b.color = v === "入口" ? "#08776d" : "#193c40";
+    }
+    Object.assign(b, {
+      [key]: key === "fontSize" ? Math.max(8, Math.min(96, Number(v))) : v,
+    });
+    if (key === "rowMode") {
+      b.letters = v === "字母" || v === "跳过 I 和 O";
+      if (v === "无") b.numbering = "跨排";
+    }
+  });
+}
+function startRow(e: Event) {
+  const b = current.value!,
+    mode = rowMode(b);
+  const n = rowIndex(mode, value(e).trim());
+  if (!Number.isInteger(n) || n < 1 || n > 9999)
+    notify("起始排号无效，请按当前排号类型填写");
+  else edit(() => (b.start = n));
+  (e.target as HTMLInputElement).value = rowText(mode, b.start);
+}
+const commonAccess = computed(() => {
+  const values = new Set(
+    picks.value.map(({ s }) =>
+      s.companion ? "陪同座位" : s.accessible ? "轮椅位" : "无",
+    ),
+  );
+  return values.size === 1 ? [...values][0] : "";
+});
+const commonNote = computed(() =>
+  new Set(picks.value.map((p) => p.s.note)).size === 1
+    ? picks.value[0].s.note
+    : null,
+);
+function seatChange(key: string, e: Event) {
+  const v = value(e).trim();
+  edit(() =>
+    ed.patchSeats(
+      key === "access"
+        ? { accessible: v === "轮椅位", companion: v === "陪同座位" }
+        : { [key]: v },
+    ),
+  );
+}
+function numbering(e: Event) {
+  edit(() => (current.value!.numbering = value(e)));
+}
+function aisles(e: Event) {
+  const parts = value(e)
+    .split(/[,，]/)
+    .map((i) => i.trim())
+    .filter(Boolean);
+  const b = current.value!;
+  if (
+    parts.some((s) => !/^\d+$/.test(s) || Number(s) < 1 || Number(s) >= b.cols)
+  ) {
+    (e.target as HTMLInputElement).value = b.aisles;
+    return notify("请填写第一排内的过道位置，多个位置用逗号分隔");
+  }
+  edit(() => {
+    const center = b.layout === "扇形" ? fanCenter(b) : null;
+    b.aisles = [...new Set(parts.map(Number))].sort((a, b) => a - b).join(",");
+    if (center) placeFan(b, center, b.rotation);
+  });
+  (e.target as HTMLInputElement).value = b.aisles;
+}
+const tierSelection = computed(() => {
+  const id = selected.value[0]?.stadiumId;
+  return id &&
+    selected.value.every((b) => b.stadiumId === id) &&
+    selected.value.length ===
+      area.value.blocks.filter((b) => b.stadiumId === id).length
+    ? id
+    : null;
+});
+const tierLevels = computed(() =>
+  plan.value.areas
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) =>
+      a.blocks.some((b) => b.stadiumId === tierSelection.value),
+    ),
+);
+function jumpTier(i: number) {
+  const id = tierSelection.value;
+  ed.switchArea(i);
+  ed.select(
+    area.value.blocks.filter((b) => b.stadiumId === id).map((b) => b.id),
+  );
+}
+function tierNumber(key: "rows" | "rise") {
+  const n = selected.value[0]?.[key];
+  return selected.value.every((b) => b[key] === n) ? n : "";
+}
+function changeTier(key: "rows" | "rise", e: Event) {
+  const el = e.target as HTMLInputElement;
+  ed.changeTier(key, el.valueAsNumber);
+  el.value = String(tierNumber(key));
+  if (key === "rows") fit();
+}
+function setElevation(e: Event) {
+  const el = e.target as HTMLInputElement;
+  if (Number.isFinite(el.valueAsNumber))
+    edit(() => (area.value.elevation = el.valueAsNumber));
+  else el.value = String(area.value.elevation);
+}
+function restoreSeats() {
+  edit(() => {
+    for (const o of Object.values(current.value!.overrides)) o.removed = false;
+  });
+}
+</script>
+<template>
+  <div class="editor" :inert="tickets" @click="menu = false">
+    <header>
+      <svg class="brand" viewBox="0 0 36 36" aria-label="场绘">
+        <rect width="36" height="36" rx="10" fill="#096860" />
+        <path
+          d="M7 10Q18 17 29 10M7 17Q18 24 29 17M10 25Q18 30 26 25"
+          fill="none"
+          stroke="#fff"
+          stroke-width="2.8"
+          stroke-linecap="round"
+        /></svg
+      ><strong class="wordmark">场绘</strong><i />
+      <button :title="snapshot ? '返回场次' : '返回座位图库'" @click="back">
+        <ArrowLeft />
+      </button>
+      <input
+        class="name"
+        aria-label="座位图名称"
+        :value="plan.name"
+        :readonly="preview"
+        @change="textChange(plan, $event)"
+        maxlength="48"
+      />
+      <span class="total">{{ dirty ? "未保存" : "座位图编辑器" }}</span>
+      <div class="space" />
+      <button
+        title="撤销"
+        :disabled="!past.length || preview"
+        @click="history()"
+      >
+        <Undo2 />
+      </button>
+      <button
+        title="重做"
+        :disabled="!future.length || preview"
+        @click="history(true)"
+      >
+        <Redo2 /></button
+      ><i />
+      <button
+        v-if="!preview && !snapshot"
+        class="outline"
+        @click="tickets = true"
+      >
+        <Ticket />关联票务
+      </button>
+      <button class="outline" @click="togglePreview">
+        <Eye />{{ preview ? "退出预览" : "预览" }}
+      </button>
+      <button class="primary" :disabled="preview" @click="save">
+        <Save />{{ snapshot ? "应用到本场" : "保存" }}
+      </button>
+    </header>
+    <nav>
+      <Layers />
+      <div class="tabs">
+        <button
+          v-for="(a, i) in plan.areas"
+          :key="a.id"
+          :draggable="!preview"
+          title="拖动调整区域顺序"
+          @dragstart="sorting = { kind: 'areas', i }"
+          @dragover.prevent
+          @drop.prevent="dropAt('areas', i)"
+          @dragend="sorting = null"
+          :class="{ active: a === area }"
+          @click="ed.switchArea(i)"
+        >
+          {{ a.name }} <small>{{ stats.areas[i] }}</small>
+        </button>
+      </div>
+      <button v-if="!preview" title="区域选项" @click.stop="menu = !menu">
+        <ChevronDown />
+      </button>
+      <div class="space" />
+      <template v-if="!preview">
+        <button
+          class="snap"
+          :class="{ active: rulers }"
+          :aria-pressed="rulers"
+          title="显示或隐藏标尺"
+          @click="rulers = !rulers"
+        >
+          <Ruler />标尺
+        </button>
+        <button
+          class="snap"
+          :class="{ active: tool === 'measure' }"
+          :aria-pressed="tool === 'measure'"
+          title="两点测距 (M)"
+          @click="choose(tool === 'measure' ? 'select' : 'measure')"
+        >
+          <MoveHorizontal />测距
+        </button>
+      </template>
+      <button
+        class="snap"
+        v-if="!preview"
+        :aria-pressed="snap"
+        :class="{ active: snap }"
+        title="移动吸附，按住 Alt 临时关闭"
+        @click="snap = !snap"
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path
+            d="M2 2v7a6 6 0 0 0 12 0V2h-4v7a2 2 0 0 1-4 0V2zM2 5h4m4 0h4"
+          /></svg
+        >吸附</button
+      ><i />
+      <span class="navcount"
+        ><Armchair /> 全场 <strong>{{ stats.total }}</strong> 座
+        <template v-if="stats.standing"
+          >· 站区 {{ stats.standing }} 人</template
+        ></span
+      >
+    </nav>
+    <div v-if="menu" class="menu">
+      <button :disabled="!index" @click="ed.reorder('areas', index, index - 1)">
+        <ArrowLeft />区域左移
+      </button>
+      <button
+        :disabled="index === plan.areas.length - 1"
+        @click="ed.reorder('areas', index, index + 1)"
+      >
+        <ArrowRight />区域右移
+      </button>
+      <button @click="ed.newArea()"><Plus />添加区域</button
+      ><button @click="ed.newArea(true)"><Copy />复制当前区域</button
+      ><button
+        class="danger"
+        :disabled="plan.areas.length < 2"
+        @click="ed.dropArea"
+      >
+        <Trash2 />删除当前区域
+      </button>
+    </div>
+    <RingBuilder
+      v-if="ringOpen"
+      :ed="ed"
+      :center="ringCenter"
+      :anchor="
+        current?.layout === '扇形'
+          ? '所选看台圆心'
+          : current?.name || '当前视野中心'
+      "
+      @close="ringOpen = false"
+      @created="ringDone"
+    />
+    <main>
+      <div key="tools" class="tools" v-if="!preview">
+        <template v-for="(icon, i) in icons" :key="i"
+          ><hr v-if="i === 4" />
+          <button
+            :title="tips[i]"
+            :aria-label="tips[i]"
+            :class="{ primary: tools[i] === (space ? 'pan' : tool) }"
+            @click="choose(tools[i])"
+          >
+            <component :is="icon" />{{ labels[i] }}
+          </button>
+          <button
+            v-if="i === 4"
+            title="创建环形看台"
+            aria-label="体育场看台"
+            @click="ringOpen = true"
+          >
+            <Orbit />体育场
+          </button></template
+        >
+        <div class="space" />
+        <button title="快捷键" @click="help = true"><Keyboard /></button>
+      </div>
+      <div key="board" class="board" :class="{ ruled: rulers && !preview }">
+        <div class="hall" ref="host" aria-label="场馆画布"></div>
+        <span
+          v-for="(d, i) in distances"
+          :key="'gap' + i"
+          class="distance"
+          :style="{ left: d.x + 'px', top: d.y + 'px' }"
+          >{{ d.value }}</span
+        >
+        <CanvasRulers
+          v-if="rulers && !preview"
+          :camera="camera"
+          :meters-per-unit="plan.metersPerUnit"
+        />
+        <div class="ink" v-if="tool === 'brush' && !preview">
+          <b :style="{ background: activeColor }" />{{ defaultName }} ·
+          {{ brush
+          }}<span v-if="brushing || brushCount"
+            >{{ brushing || brushCount }} 座</span
+          >
+        </div>
+        <div
+          v-if="!preview && tool !== 'measure' && tools.indexOf(tool) >= 4"
+          class="repeat"
+        >
+          <label><input type="checkbox" v-model="repeat" /> 连续绘制</label>
+        </div>
+        <div class="context" v-if="!preview">
+          <MousePointer2 />{{ context }}
+        </div>
+        <div class="polygon-tools" v-if="corners.length">
+          <span>{{ corners.length }} 个角点</span>
+          <button
+            class="primary"
+            :disabled="corners.length < 3"
+            @click="finishPolygon"
+          >
+            闭合 · Enter
+          </button>
+          <button @click="clearPolygon">取消</button>
+        </div>
+        <div class="zoom">
+          <button
+            v-if="ids.length && !preview"
+            title="聚焦选区 (F)"
+            @click="focusSelection"
+          >
+            <Scan />
+          </button>
+          <button title="缩小" @click="scale(1 / 1.2)"><Minus /></button
+          ><span>{{ zoom }}%</span
+          ><button title="放大" @click="scale(1.2)"><Plus /></button
+          ><i /><button title="适应屏幕" @click="fit"><Maximize /></button>
+        </div>
+        <div class="hint" role="status" v-if="tooltip || message || !ready">
+          {{ tooltip || message || "正在加载画布…" }}
+        </div>
+      </div>
+      <aside
+        v-if="!preview"
+        :key="area.id + tool + (current ? current.id : '')"
+      >
+        <section class="layout-settings" v-if="tool === 'rows' || rowBlock">
+          <h3>
+            看台排布<span class="space" /><small v-if="rowBlock"
+              >{{ shapesCount }} 座</small
+            >
+          </h3>
+          <template v-if="rowBlock?.ellipse"
+            ><strong>椭圆看台</strong>
+            <p>
+              沿弧长均匀排座。拖动绿点调整排数，空心点旋转。靠近相邻看台端点时自动拼接。
+            </p></template
+          >
+          <template v-else>
+            <div class="segments">
+              <button
+                v-for="(l, i) in layouts"
+                :key="l"
+                :class="{ active: mode === l }"
+                @click="switchLayout(l)"
+              >
+                <svg
+                  width="42"
+                  height="27"
+                  viewBox="0 0 44 28"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3.3"
+                  stroke-linecap="round"
+                  stroke-dasharray=".3 5.2"
+                >
+                  <path v-if="i === 0" d="M5 6H39M5 14H39M5 22H39" />
+                  <path
+                    v-else-if="i === 1"
+                    d="M5 3Q22 10 39 3M5 11Q22 18 39 11M5 19Q22 26 39 19"
+                  />
+                  <path
+                    v-else
+                    d="M12 4Q22 11 32 4M8 10Q22 21 36 10M3 16Q22 32 41 16"
+                  /></svg
+                >{{ l }}
+              </button>
+            </div>
+            <template v-if="rowBlock">
+              <div class="slider-line">
+                <label>{{ mode === "扇形" ? "展开角度" : "弧深" }}</label>
+                <strong v-if="mode === '扇形'"
+                  ><input
+                    type="number"
+                    class="angle-value"
+                    aria-label="扇形角度数值"
+                    min="10"
+                    max="180"
+                    step="0.01"
+                    :value="Number((rowBlock.fanAngle ?? 90).toFixed(2))"
+                    @input="live(rowBlock, fanField, $event)"
+                    @blur="finishLive($event)"
+                  />°</strong
+                >
+                <strong v-else>{{ rowBlock.curve }}</strong>
+              </div>
+              <input
+                class="slider"
+                type="range"
+                :step="mode === '扇形' ? 0.01 : 1"
+                :min="mode === '扇形' ? 10 : -200"
+                :max="mode === '扇形' ? 180 : 200"
+                :aria-label="mode === '扇形' ? '展开角度' : '弧深调节'"
+                :value="
+                  mode === '扇形' ? rowBlock.fanAngle || 90 : rowBlock.curve
+                "
+                @input="
+                  live(
+                    rowBlock,
+                    mode === '扇形' ? fanField : curveField,
+                    $event,
+                  )
+                "
+                @change="finishLive()"
+                @blur="finishLive()"
+              />
+              <p v-if="mode === '扇形'">
+                首排 {{ rowBlock.cols }} 座 → 末排
+                {{ rowCount(rowBlock, rowBlock.rows - 1) }} 座 · 内半径
+                {{
+                  (fanMetrics(rowBlock).radius * plan.metersPerUnit).toFixed(1)
+                }}
+                m
+              </p>
+              <p>
+                {{
+                  mode === "扇形"
+                    ? "橙点调两侧边界，绿点调内径和排数，空心点绕圆心旋转。"
+                    : "上下拖动橙色手柄，调整弧深和方向。"
+                }}
+              </p>
+              <div v-if="mode === '扇形'" class="join-stand">
+                <label
+                  >拼接间隔 (°)<input
+                    type="number"
+                    min="0"
+                    max="180"
+                    step="0.5"
+                    v-model.number="seam"
+                /></label>
+                <div>
+                  <button @click="join(-1)">↶ 逆时针拼接</button
+                  ><button @click="join(1)">↷ 顺时针拼接</button>
+                </div>
+                <button @click="selectRing(rowBlock)">选中同圈看台</button>
+              </div>
+            </template>
+            <p v-else>
+              点击放置默认看台，或拖动设置首排座数和排数。{{
+                mode === "扇形" ? "外排按座距自动增座。" : ""
+              }}
+            </p>
+          </template>
+          <div class="join-stand" v-if="rowBlock?.stadiumId">
+            <button
+              @click="
+                ed.select(
+                  area.blocks
+                    .filter((b) => b.stadiumId === rowBlock?.stadiumId)
+                    .map((b) => b.id),
+                )
+              "
+            >
+              选中本层整圈
+            </button>
+            <small
+              >楼层标高 {{ area.elevation }} m · 末排
+              {{
+                Number(
+                  (
+                    area.elevation +
+                    rowBlock.z +
+                    (rowBlock.rows - 1) * rowBlock.rise
+                  ).toFixed(2),
+                )
+              }}
+              m</small
+            >
+          </div>
+        </section>
+        <section v-if="tool === 'measure'" class="measure-panel">
+          <h3>
+            <MoveHorizontal />两点测距<span class="space" /><button
+              title="退出测距"
+              @click="choose()"
+            >
+              <X />
+            </button>
+          </h3>
+          <strong>{{
+            measurement ? measurement.meters.toFixed(3) + " m" : "请选择起点"
+          }}</strong>
+          <p v-if="measurement">
+            横向
+            {{
+              (
+                Math.abs(measurement.to.x - measurement.from.x) *
+                plan.metersPerUnit
+              ).toFixed(3)
+            }}
+            m　纵向
+            {{
+              (
+                Math.abs(measurement.to.y - measurement.from.y) *
+                plan.metersPerUnit
+              ).toFixed(3)
+            }}
+            m
+          </p>
+          <p>
+            {{
+              measurement?.done
+                ? "点击画布开始下一次测量。"
+                : "点击两点或拖动鼠标，按住 Shift 可水平或垂直测量。"
+            }}
+          </p>
+          <p>按图纸比例换算，仅供布局参考，不计入保存和撤销。</p>
+        </section>
+        <section v-else-if="tool === 'brush'">
+          <h3><Paintbrush />连续刷区</h3>
+          <div class="segments">
+            <button
+              v-for="r in ranges"
+              :key="r"
+              :class="{ active: brush === r }"
+              @click="brush = r"
+            >
+              {{ r }}
+            </button>
+          </div>
+          <p>悬停预览范围，按住拖动上色。Alt 点击取色，每笔可撤销。</p>
+        </section>
+        <section v-else-if="tool === 'seat'">
+          <h3>
+            <Armchair />编辑座位<span class="space" /><button @click="choose()">
+              <X />
+            </button>
+          </h3>
+          <strong>已选 {{ picks.length }} 个座位</strong>
+          <p>
+            {{ area.name }} ·
+            {{ picks.length ? selectedName : "点击或框选座位" }}
+          </p>
+          <p v-if="picks.length === 1">
+            {{ picks[0].b.section || picks[0].b.name }} ·
+            {{ picks[0].s.row ? picks[0].s.row + " 排" : "" }}
+            {{ picks[0].s.num }} 座
+          </p>
+        </section>
+        <section v-else-if="current">
+          <h3>
+            <Grip />{{ names[current.kind] }}<span class="space" /><small
+              v-if="current.kind === 'rows' || current.kind === 'table'"
+              >{{ shapesCount }} 个座位</small
+            ><button @click="choose()"><X /></button>
+          </h3>
+          <label>{{
+            current.kind === "rows" ? "排块名称" : "名称或文字"
+          }}</label><input
+            class="field"
+            aria-label="物体名称"
+            :value="current.name"
+            @change="textChange(current, $event)"
+            maxlength="28"
+          />
+          <template v-if="anySeats"
+            ><label>价位区</label
+            ><select
+              class="field"
+              aria-label="所选物体价位区"
+              :value="activeBand"
+              @change="ed.applyBand(value($event))"
+            >
+              <option disabled value="">混合价位</option>
+              <option v-for="v in plan.bands" :key="v.id" :value="v.id">
+                {{ v.name }}
+              </option>
+            </select></template
+          >
+          <template v-if="current.kind === 'rows'"
+            ><label>分区名称</label
+            ><input
+              class="field"
+              aria-label="分区名称"
+              maxlength="32"
+              :placeholder="current.name"
+              :value="current.section || ''"
+              @change="fieldChange('section', $event)"
+          /></template>
+          <template v-if="current.kind === 'table'"
+            ><label>桌子形状</label
+            ><select
+              aria-label="桌子形状"
+              class="field"
+              :value="current.tableShape || '圆形'"
+              @change="fieldChange('tableShape', $event)"
+            >
+              <option>圆形</option>
+              <option>矩形</option>
+            </select></template
+          >
+          <template v-if="current.kind === 'stage'"
+            ><label>物体类型</label
+            ><select
+              aria-label="物体类型"
+              class="field"
+              :value="current.objectType || '舞台'"
+              @change="fieldChange('objectType', $event)"
+            >
+              <option
+                v-for="k in ['舞台', '舞池', '吧台', '入口', '柱子', '墙']"
+                :key="k"
+              >
+                {{ k }}
+              </option>
+            </select></template
+          >
+          <template v-if="current.kind === 'text'"
+            ><label>字号</label
+            ><input
+              aria-label="字号"
+              class="field"
+              type="number"
+              min="8"
+              max="96"
+              :value="current.fontSize || 14"
+              @change="fieldChange('fontSize', $event)"
+          /></template>
+          <div class="pair">
+            <div v-for="f in fields" :key="f[0]">
+              <label>{{ f[1] }}</label><input
+                class="field"
+                :aria-label="f[1]"
+                type="number"
+                :step="['rise', 'z', 'rotation'].includes(f[0]) ? 0.01 : 1"
+                :min="f[2]"
+                :max="f[3]"
+                :value="Number(current[f[0]].toFixed(2))"
+                @input="live(current, f, $event)"
+                @blur="finishLive($event)"
+              />
+            </div>
+          </div>
+          <template v-if="current.kind === 'rows'">
+            <div class="pair">
+              <div>
+                <label>排号类型</label
+                ><select
+                  aria-label="排号类型"
+                  class="field"
+                  :value="rowMode(current)"
+                  @change="fieldChange('rowMode', $event)"
+                >
+                  <option>数字</option>
+                  <option>字母</option>
+                  <option>跳过 I 和 O</option>
+                  <option>无</option>
+                </select>
+              </div>
+              <div>
+                <label>起始排号</label
+                ><input
+                  class="field"
+                  aria-label="起始排号"
+                  :disabled="rowMode(current) === '无'"
+                  :value="rowText(rowMode(current), current.start)"
+                  @change="startRow"
+                />
+              </div>
+            </div>
+            <label>座位编号与方向</label>
+            <div class="pair">
+              <select
+                class="field"
+                aria-label="编号规则"
+                :value="current.numbering"
+                @change="numbering($event)"
+              >
+                <option>连续</option>
+                <option>隔号</option>
+                <option>仅奇数</option>
+                <option>仅偶数</option>
+                <option value="跨排">跨排连续</option>
+                <option value="中分">中分</option>
+              </select>
+              <select
+                class="field"
+                aria-label="编号起始方向"
+                :value="current.reverse ? '右侧' : '左侧'"
+                @change="reverse"
+              >
+                <option>左侧</option>
+                <option>右侧</option>
+              </select>
+            </div>
+            <p v-if="current.numbering === '中分'">从中间向两侧奇偶分列。</p>
+            <p class="row-preview" v-if="sampleNumbers">
+              首排预览 · {{ sampleNumbers }}
+            </p>
+            <template v-if="!current.ellipse"
+              ><label>过道位置</label
+              ><input
+                class="field"
+                aria-label="过道位置"
+                placeholder="在第几座后加过道，逗号分隔"
+                :value="current.aisles"
+                @change="aisles($event)"
+            /></template>
+            <button
+              class="outline wide restore"
+              v-if="hasRemoved"
+              @click="restoreSeats"
+            >
+              恢复移除的座位
+            </button>
+          </template>
+          <label v-if="current.kind === 'stage' || current.kind === 'text'"
+            >颜色
+            <input
+              type="color"
+              :value="current.color"
+              @change="setColor(current, $event)"
+          /></label>
+        </section>
+        <section v-else-if="selected.length">
+          <h3>已选 {{ selected.length }} 个物体</h3>
+          <div v-if="tierSelection" class="join-stand">
+            <strong>整层设置</strong>
+            <select
+              class="field"
+              aria-label="切换楼座"
+              :value="index"
+              @change="jumpTier(Number(value($event)))"
+            >
+              <option v-for="{ a, i } in tierLevels" :key="a.id" :value="i">
+                {{ a.name }} · {{ a.elevation }} m
+              </option>
+            </select>
+            <label
+              >本层标高 (m)<input
+                type="number"
+                step="0.1"
+                :value="area.elevation"
+                @change="setElevation"
+            /></label>
+            <label
+              >整层排数<input
+                type="number"
+                min="1"
+                max="100"
+                placeholder="混合"
+                :value="tierNumber('rows')"
+                @change="changeTier('rows', $event)"
+            /></label>
+            <label
+              >整层逐排升高 (m)<input
+                type="number"
+                step="0.01"
+                min="0"
+                max="10"
+                placeholder="混合"
+                :value="tierNumber('rise')"
+                @change="changeTier('rise', $event)"
+            /></label>
+            <p>调整排数时固定首排。下方价位区可应用到本层整圈。</p>
+          </div>
+          <p v-if="ed.ringSelection.value">
+            拖动绿色控制点同步调整内径和排数，空心点旋转整组。点击空白处退出多选。
+          </p>
+          <div v-else-if="!tierSelection" class="actions">
+            <button class="outline" @click="ed.align('y')">水平对齐</button
+            ><button class="outline" @click="ed.align('x')">垂直对齐</button>
+          </div>
+          <BatchNumbering
+            v-if="selected.filter((b) => b.kind === 'rows').length > 1"
+            :editor="ed"
+          />
+        </section>
+        <section v-else-if="tool !== 'rows'">
+          <h3><Layers />区域属性</h3>
+          <label>区域名称</label
+          ><input
+            class="field"
+            aria-label="区域名称"
+            :value="area.name"
+            @change="textChange(area, $event)"
+            maxlength="24"
+          />
+          <label>楼层标高 (m)</label>
+          <input
+            class="field"
+            type="number"
+            step="0.1"
+            aria-label="楼层标高 (m)"
+            :value="area.elevation"
+            @change="setElevation"
+          />
+          <div class="metric">
+            <span>区域座位数</span
+            ><strong>{{ stats.areas[index] }} <small>座</small></strong>
+          </div>
+        </section>
+        <section
+          class="move-area"
+          v-if="selected.length && plan.areas.length > 1"
+        >
+          <select
+            class="field"
+            aria-label="移至区域"
+            value=""
+            @change="ed.moveArea(value($event))"
+          >
+            <option value="" disabled>移至区域…</option>
+            <option
+              v-for="a in plan.areas"
+              :key="a.id"
+              :value="a.id"
+              :disabled="a.id === area.id"
+            >
+              {{ a.name }}
+            </option>
+          </select>
+        </section>
+        <section
+          v-if="!selected.length || anySeats"
+          :class="{ compact: !!ids.length }"
+        >
+          <h3>
+            <Palette />{{ ids.length ? "指定价位区" : "价位区"
+            }}<span class="space" /><small v-if="!ids.length">全场分布</small>
+          </h3>
+          <div v-if="!ids.length" class="distribution">
+            <span
+              v-for="b in plan.bands"
+              :key="b.id"
+              :style="{ flex: stats.counts[b.id] || 0, background: b.color }"
+            />
+          </div>
+          <div class="bands" v-if="tool !== 'brush'">
+            <button
+              v-for="b in plan.bands"
+              :key="b.id"
+              :class="{ chosen: b.id === activeBand }"
+              @click="ed.applyBand(b.id)"
+            >
+              <b :style="{ background: b.color }" />{{ b.name
+              }}<span class="space" /><span>{{ stats.counts[b.id] || 0 }}</span
+              ><Check v-if="b.id === activeBand" /><span class="blank" v-else />
+            </button>
+          </div>
+          <div class="ink-list" v-else>
+            <div
+              v-for="b in plan.bands"
+              :key="b.id"
+              :class="{ chosen: band === b.id }"
+              @click="
+                band = b.id;
+                brushCount = 0;
+              "
+            >
+              <input
+                type="color"
+                :aria-label="b.name + '颜色'"
+                :value="b.color"
+                @change="setColor(b, $event)"
+              />
+              <input
+                class="ink-name"
+                :value="b.name"
+                :aria-label="b.name + '名称'"
+                maxlength="16"
+                @change="editBand(b, $event)"
+              />
+              <button :aria-label="'刷区 ' + b.name" :title="'使用' + b.name">
+                {{ stats.counts[b.id] || 0 }}<Check v-if="b.id === band" /><span
+                  class="blank"
+                  v-else
+                />
+              </button>
+            </div>
+            <button class="outline wide" @click="ed.addBand">
+              <Plus />添加价位区
+            </button>
+          </div>
+          <button class="outline wide" @click="manage = true">
+            <Palette />管理价位区
+          </button>
+          <p v-if="!ids.length && tool !== 'seat' && tool !== 'brush'">
+            新建座位默认归入「{{ defaultName }}」。切换到选座工具可批量调整。
+          </p>
+        </section>
+        <section v-if="tool === 'seat' && picks.length">
+          <h3><Accessibility />座位属性</h3>
+          <template v-if="picks.length === 1"
+            ><label>单座行标签</label
+            ><input
+              class="field"
+              aria-label="单座行标签"
+              maxlength="10"
+              :value="picks[0].s.rowLabel"
+              :placeholder="'自动 · ' + (picks[0].s.autoRow || '无')"
+              @change="seatChange('rowLabel', $event)"
+          /></template>
+
+          <label>座位类型</label
+          ><select
+            class="field"
+            aria-label="座位类型"
+            :value="commonAccess"
+            @change="seatChange('access', $event)"
+          >
+            <option value="" disabled>多种类型</option>
+            <option>无</option>
+            <option>轮椅位</option>
+            <option>陪同座位</option>
+          </select>
+          <label>向观众显示的说明</label
+          ><input
+            class="field"
+            aria-label="座位说明"
+            maxlength="120"
+            :value="commonNote || ''"
+            :placeholder="
+              commonNote === null
+                ? '多种说明，输入后统一替换'
+                : '例如：侧面视角，部分遮挡'
+            "
+            @change="seatChange('note', $event)"
+          />
+        </section>
+        <section class="actions" v-if="selected.length || tool === 'seat'">
+          <button
+            v-if="selected.length"
+            class="outline"
+            @click="ed.duplicate()"
+          >
+            <Copy />复制
+          </button>
+          <button
+            v-if="selected.length"
+            class="outline"
+            title="向右镜像复制"
+            @click="ed.duplicate(true)"
+          >
+            镜像
+          </button>
+          <button
+            class="outline danger"
+            :disabled="!ids.length"
+            @click="ed.remove"
+          >
+            <Trash2 />{{ tool === "seat" ? "移除座位" : "删除" }}
+          </button>
+          <button class="primary" v-if="tool === 'seat'" @click="choose()">
+            完成
+          </button>
+        </section>
+      </aside>
+    </main>
+    <div
+      class="shade"
+      v-if="help || manage || gallery"
+      @click.self="
+        help = false;
+        manage = false;
+        gallery = false;
+      "
+    >
+      <div class="dialog">
+        <h3>
+          {{ gallery ? "座位图库" : manage ? "管理价位区" : "编辑器快捷键"
+          }}<span class="space" /><button
+            title="关闭"
+            @click="
+              help = false;
+              manage = false;
+              gallery = false;
+            "
+          >
+            <X />
+          </button>
+        </h3>
+        <template v-if="gallery">
+          <div v-for="p in library" :key="p.id" class="entry">
+            <button @click="ed.open(p)">{{ p.name }}</button><span
+              class="space"
+            /><small>{{ p.areas.length }} 个区域</small
+            ><button title="复制座位图" @click="ed.create(p)"><Copy /></button>
+          </div>
+          <button class="primary wide" @click="ed.create()">
+            <Plus />新建空白座位图
+          </button>
+        </template>
+        <template v-if="manage">
+          <p>拖动或用箭头调整价位区在编辑器与购票页的顺序。</p>
+          <div
+            v-for="(b, i) in plan.bands"
+            :key="b.id"
+            class="entry band-sort"
+            draggable="true"
+            @dragstart="sorting = { kind: 'bands', i }"
+            @dragover.prevent
+            @drop.prevent="dropAt('bands', i)"
+            @dragend="sorting = null"
+          >
+            <button
+              :title="'上移' + b.name"
+              :disabled="i === 0"
+              @click="ed.reorder('bands', i, i - 1)"
+            >
+              <ArrowUp />
+            </button>
+            <button
+              :title="'下移' + b.name"
+              :disabled="i === plan.bands.length - 1"
+              @click="ed.reorder('bands', i, i + 1)"
+            >
+              <ArrowDown />
+            </button>
+            <input
+              type="color"
+              :value="b.color"
+              aria-label="价位区颜色"
+              @change="setColor(b, $event)"
+            /><input
+              class="field"
+              :value="b.name"
+              aria-label="价位区名称"
+              maxlength="16"
+              @change="editBand(b, $event)"
+            /><small>{{ stats.counts[b.id] || 0 }} 座</small
+            ><button title="删除价位区" @click="ed.dropBand(b.id)">
+              <Trash2 />
+            </button>
+          </div>
+          <p v-if="message">{{ message }}</p>
+          <div class="actions">
+            <button class="outline" @click="ed.addBand">
+              <Plus />添加价位区</button
+            ><button class="primary" @click="manage = false">完成</button>
+          </div>
+        </template>
+        <template v-if="help"
+          ><p>V 选择　S 选座　B 刷区　R 绘排　H 平移</p>
+          <p>M 测距，Shift 锁定方向，F 聚焦所选物体或座位。</p>
+          <p>空格拖动或鼠标中键平移，滚轮以指针为中心缩放。</p>
+          <p>
+            Alt 临时关闭移动吸附。Shift 追加选择，旋转时吸附
+            15°。方向键微调，Shift 加速。
+          </p>
+          <p>Ctrl / ⌘ + Z 撤销，Shift + Ctrl / ⌘ + Z 重做。</p>
+          <p>Ctrl / ⌘ + D 复制，Delete 删除，Ctrl / ⌘ + S 保存。</p>
+          <p>Esc 取消当前操作。</p></template
+        >
+      </div>
+    </div>
+  </div>
+  <TicketStudio
+    v-if="tickets"
+    :plan="plan"
+    :save-map="save"
+    @close="tickets = false"
+  />
+</template>

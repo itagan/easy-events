@@ -1,0 +1,13 @@
+{
+  "name": "@ep/venue-renderer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@ep/venue-model": "*",
+    "@ep/venue-core": "*",
+    "pixi.js": "^8.22.0",
+    "pixi-viewport": "^7.1.0"
+  }
+}

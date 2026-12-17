@@ -1,0 +1,33 @@
+{
+  "name": "entertainment-performance",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "design",
+    "examples/vue27"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @ep/pc",
+    "build": "npm run build -w @ep/pc",
+    "typecheck": "tsc -p packages && npm run typecheck -w @ep/pc",
+    "dev:pc": "npm run dev -w @ep/pc",
+    "build:pc": "npm run build -w @ep/pc",
+    "dev:design": "npm run dev -w @ep/design",
+    "build:design": "npm run build -w @ep/design",
+    "export:design": "npm run export -w @ep/design",
+    "render:design": "npm run render -w @ep/design",
+    "test:pc": "npm test -w @ep/pc",
+    "test:core": "tsx tests/core.mjs",
+    "build:sdk": "tsc -p packages && vite build --config packages/venue-renderer/vite.sdk.ts && rollup -c packages/venue-renderer/rollup.types.mjs",
+    "dev:vue27": "npm run build:sdk && npm run dev -w @ep/vue27-example",
+    "test:vue27": "npm run build:sdk && npm run build -w @ep/vue27-example && node examples/vue27/test.mjs",
+    "test": "npm run test:core && npm run test:pc && npm run test:vue27"
+  },
+  "devDependencies": {
+    "rollup-plugin-dts": "^6.2.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.21"
+  }
+}

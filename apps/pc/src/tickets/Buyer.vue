@@ -1,0 +1,1033 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import {
+  Minus,
+  Plus,
+  Maximize,
+  X,
+  Map as MapIcon,
+  List,
+  Armchair,
+} from "@lucide/vue";
+import { createEditor } from "@ep/venue-core";
+import { createScene } from "@ep/venue-renderer";
+import { uid, type Plan } from "@ep/venue-model";
+import {
+  type Place,
+  type Show,
+  type Item,
+  inventory,
+  priceOptions,
+  addItem,
+  quantity,
+  totalCents,
+  recommend,
+  money,
+} from "./sales";
+
+import Sheet from "./Sheet.vue";
+import Orders from "./Orders.vue";
+import { balance, officeClosed, payable, type CounterSale } from "./sales";
+const preferred = defineModel<string>("preferred");
+const orders = ref(false),
+  detail = ref<Place>(),
+  prices = ref(false),
+  expanded = ref(false),
+  extra = ref(0);
+import { sell, conflicts, usage, orphanRule } from "./stock";
+import { useStock, paintStock } from "./useStock";
+const props = defineProps<{
+  plan: Plan;
+  show: Show;
+  shared: boolean;
+  original?: Show;
+}>();
+const owner = uid();
+const savedShow = props.original ?? props.show;
+const counter = ref<CounterSale>({
+  method: "现金",
+  discount: 0,
+  override: null,
+});
+const closed = computed(
+  () => props.original && officeClosed(props.original, now.value),
+);
+
+const {
+  stock,
+  now,
+  write,
+  refresh: reloadStock,
+} = useStock({ map: props.plan, show: savedShow });
+const used = computed(() => usage(stock.value, owner));
+const pending = ref(false);
+const countdown = computed(() => {
+  const seconds = Math.min(
+    900,
+    Math.max(
+      0,
+      Math.ceil(((stock.value.locks[owner]?.expires || 0) - now.value) / 1000),
+    ),
+  );
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+});
+
+const host = ref<HTMLElement>(),
+  area = ref(0),
+  filter = ref(""),
+  list = ref(false),
+  count = ref(props.show.limit === 1 ? 1 : 2);
+const cart = ref<Item[]>([]),
+  warning = ref(""),
+  review = ref(false);
+const places = inventory(props.plan);
+const byId = new Map(places.map((p) => [p.id, p]));
+const ed = createEditor(props.plan);
+ed.choose("pan");
+const scene = createScene(ed);
+const visible = computed(() =>
+  places.filter(
+    (p) => p.index === area.value && (!filter.value || filter.value === p.band),
+  ),
+);
+// Sort a copy for display. Recommendations must iterate the original seat sequence.
+const sort = ref("分区顺序");
+const lowest = computed(
+  () =>
+    new Map(
+      props.plan.bands.map((b) => [
+        b.id,
+        Math.min(...priceOptions(props.show, b.id).map((t) => t.price)),
+      ]),
+    ),
+);
+const listed = computed(() => {
+  const rank = new Map(props.plan.bands.map((b, i) => [b.id, i]));
+  return visible.value.slice().sort((a, b) => {
+    if (sort.value === "票价从低到高")
+      return lowest.value.get(a.band)! - lowest.value.get(b.band)!;
+    if (sort.value === "靠近舞台") return a.distance - b.distance;
+    if (sort.value === "排座号")
+      return (a.section + a.label).localeCompare(b.section + b.label, "zh-CN", {
+        numeric: true,
+      });
+    return rank.get(a.band)! - rank.get(b.band)!;
+  });
+});
+const groups = computed(() => {
+  const blocks = new Map<string, Place[]>();
+  for (const p of listed.value) {
+    const key = sort.value === "分区顺序" ? p.block : "all";
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key)!.push(p);
+  }
+  return [...blocks].map(([key, rows]) => ({ key, rows }));
+});
+function left(rows: Place[]) {
+  return rows.reduce(
+    (n, p) =>
+      n +
+      (available(p.band)
+        ? Math.max(0, p.capacity - (used.value.seats.get(p.id) || 0))
+        : 0),
+    0,
+  );
+}
+const bandLeft = computed(() => {
+  const counts = new Map<string, number>();
+  for (const p of places)
+    counts.set(
+      p.band,
+      (counts.get(p.band) ?? 0) +
+        (available(p.band)
+          ? Math.max(0, p.capacity - (used.value.seats.get(p.id) ?? 0))
+          : 0),
+    );
+  return counts;
+});
+const chosen = computed(() => new Set(cart.value.map((i) => i.place.id)));
+const total = computed(() => cart.value.reduce((n, i) => n + i.qty, 0));
+function collapse() {
+  if (!expanded.value) return false;
+  expanded.value = false;
+  return true;
+}
+defineExpose({ total, collapse });
+const sum = computed(
+  () =>
+    payable(
+      totalCents(props.show, cart.value) +
+        (review.value
+          ? Math.round((props.show.extra?.price ?? 0) * 100) *
+            Number(extra.value)
+          : 0),
+      props.original && review.value ? counter.value : undefined,
+    ) / 100,
+);
+const leavesSingle = computed(() =>
+  orphanRule(props.show, places, used.value.seats),
+);
+const conflict = computed(() => conflicts(props.show, cart.value, used.value));
+function blocked(p: Place) {
+  return (used.value.seats.get(p.id) || 0) >= p.capacity;
+}
+function remaining() {
+  return {
+    ...props.show,
+    tickets: props.show.tickets
+      .filter((t) => !t.quota || t.quota > (used.value.tickets.get(t.id) || 0))
+      .map((t) => ({
+        ...t,
+        quota: t.quota ? t.quota - (used.value.tickets.get(t.id) || 0) : null,
+      })),
+  };
+}
+const invalid = computed(
+  () =>
+    conflict.value ||
+    (leavesSingle.value(cart.value)
+      ? "会留下单个空座，请靠边选择或使用推荐连座"
+      : ""),
+);
+const available = (id: string) => Number.isFinite(lowest.value.get(id));
+const bandName = (id: string) =>
+  props.plan.bands.find((b) => b.id === id)?.name;
+function refresh() {
+  ed.plan.value.bands = props.plan.bands.map((b) => ({
+    ...b,
+    color:
+      available(b.id) && (!filter.value || filter.value === b.id)
+        ? b.color
+        : "#c6d1d0",
+  }));
+  const display = { ...props.plan, bands: ed.plan.value.bands };
+  paintStock(
+    ed,
+    display,
+    (id) => {
+      const p = byId.get(id);
+      return p && blocked(p)
+        ? used.value.sold.has(id)
+          ? "已售"
+          : stock.value.holds[id]
+            ? "预留"
+            : "锁座"
+        : "";
+    },
+    { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" },
+  );
+  syncSelection();
+}
+function syncSelection() {
+  ed.select(
+    cart.value
+      .filter((i) => !i.place.standing && !blocked(i.place))
+      .map((i) => i.place.id),
+  );
+}
+watch(chosen, syncSelection);
+watch([filter, stock], refresh);
+watch(conflict, (_, previous) => {
+  if (previous && warning.value === previous) warning.value = "";
+});
+watch(stock, () => {
+  if (
+    props.shared &&
+    review.value &&
+    !pending.value &&
+    !stock.value.locks[owner]
+  ) {
+    review.value = false;
+    warning.value = "锁座已到期，请重新核对座位";
+  }
+});
+let disposed = false;
+async function release() {
+  if (!props.shared || !stock.value.locks[owner]) return;
+  await write((data) => {
+    delete data.locks[owner];
+  }, true);
+}
+async function checkout() {
+  if (pending.value) return;
+  if (!props.shared) {
+    review.value = !review.value;
+    return;
+  }
+  pending.value = true;
+  warning.value = "";
+  try {
+    if (review.value) {
+      await release();
+      review.value = false;
+      return;
+    }
+    await write((data) => {
+      if (disposed) throw Error("已退出试选");
+      if (props.original && officeClosed(savedShow, Date.now()))
+        throw Error("不在现场销售时间内");
+      const current = usage(data, owner);
+      const problem = conflicts(props.show, cart.value, current);
+      if (problem) throw Error(problem);
+      if (orphanRule(props.show, places, current.seats)(cart.value))
+        throw Error("座位状态已更新，请避免留下孤座");
+      data.locks[owner] = {
+        expires: Date.now() + 15 * 60 * 1000,
+        items: cart.value.map((i) => ({
+          id: i.place.id,
+          ticket: i.ticket,
+          qty: i.qty,
+        })),
+      };
+    });
+    if (disposed) await release();
+    else review.value = true;
+  } catch (e) {
+    warning.value = (e as Error).message;
+    reloadStock();
+  } finally {
+    pending.value = false;
+  }
+}
+async function submit() {
+  if (pending.value) return;
+  pending.value = true;
+  try {
+    await write((data) =>
+      sell(
+        data,
+        owner,
+        { map: props.plan, show: savedShow },
+        extra.value,
+        props.original ? { ...counter.value } : undefined,
+      ),
+    );
+    review.value = false;
+    cart.value = [];
+    extra.value = 0;
+    counter.value = { method: "现金", discount: 0, override: null };
+    warning.value = "";
+    orders.value = true;
+  } catch (e) {
+    warning.value = (e as Error).message;
+    reloadStock();
+    if (!stock.value.locks[owner]) review.value = false;
+  } finally {
+    pending.value = false;
+  }
+}
+function replaceSeats() {
+  const n = total.value;
+  if (!n || n > (props.show.limit ?? Infinity)) return;
+  const sameBand = new Set(cart.value.map((i) => i.place.band));
+  const candidates = visible.value.filter((p) => !blocked(p));
+  const allowed = remaining();
+  const find = (items: Place[]) =>
+    recommend(
+      allowed,
+      items,
+      [],
+      n,
+      (trial) => !leavesSingle.value(trial),
+      preferred.value,
+    );
+  const next =
+    find(candidates.filter((p) => sameBand.has(p.band))) ?? find(candidates);
+  if (!next) {
+    warning.value = "没有同等数量的可用连座，请切换区域或手动调整";
+    return;
+  }
+  cart.value = next;
+  warning.value = "已重新选座，请核对票种和金额";
+}
+
+function moved(e: PointerEvent) {
+  if (
+    start &&
+    Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 4
+  )
+    start = undefined;
+}
+function switchArea(index: number) {
+  area.value = index;
+  ed.switchArea(index);
+  ed.choose("pan");
+  refresh();
+  warning.value = "";
+}
+function pick(p: Place, confirmed = false) {
+  warning.value = "";
+  if (!p.standing && chosen.value.has(p.id)) {
+    cart.value = cart.value.filter((i) => i.place.id !== p.id);
+    return;
+  }
+  if (filter.value && filter.value !== p.band) {
+    warning.value = "当前仅显示" + bandName(filter.value) + "，请先切换筛选";
+    return;
+  }
+  if (blocked(p)) {
+    warning.value = "该位置已售、预留或锁定";
+    return;
+  }
+  if (
+    p.standing &&
+    cart.value
+      .filter((i) => i.place.id === p.id)
+      .reduce((n, i) => n + i.qty, 0) +
+      (used.value.seats.get(p.id) || 0) >=
+      p.capacity
+  ) {
+    warning.value = "站区余量不足";
+    return;
+  }
+  if (!confirmed && (p.companion || p.accessible) && available(p.band)) {
+    detail.value = p;
+    return;
+  }
+  const show = remaining();
+  if (!priceOptions(show, p.band).length && available(p.band)) {
+    warning.value = "该区可用票种已达限量";
+    return;
+  }
+  warning.value = addItem(show, cart.value, p, preferred.value) || "";
+}
+function suggest() {
+  const n = count.value;
+  if (
+    !Number.isInteger(n) ||
+    n < 1 ||
+    n + total.value > (props.show.limit ?? Infinity)
+  ) {
+    warning.value = props.show.limit
+      ? "请选择有效人数，每单最多 " + props.show.limit + " 张"
+      : "请选择有效人数";
+    return;
+  }
+  const next = recommend(
+    remaining(),
+    visible.value.filter((p) => !blocked(p)),
+    cart.value,
+    n,
+    (trial) => !leavesSingle.value(trial),
+    preferred.value,
+  );
+  if (!next) {
+    warning.value = "当前区域没有符合条件的连座，请减少人数或切换价位";
+    return;
+  }
+  cart.value = next;
+  warning.value = "";
+}
+function changeTicket(i: Item, e: Event) {
+  const el = e.target as HTMLSelectElement;
+  const t = props.show.tickets.find((t) => t.id === el.value)!;
+  if (
+    t.quota &&
+    quantity(cart.value, t.id) + i.qty + (used.value.tickets.get(t.id) || 0) >
+      t.quota
+  ) {
+    warning.value = t.name + " 已达限量";
+    el.value = i.ticket;
+    return;
+  }
+  if (t.perOrder && quantity(cart.value, t.id) + i.qty > t.perOrder) {
+    warning.value = t.name + " 超过每单限购";
+    el.value = i.ticket;
+    return;
+  }
+  preferred.value = t.name;
+  i.ticket = t.id;
+  warning.value = "";
+}
+function remove(i: Item) {
+  if (--i.qty <= 0) cart.value.splice(cart.value.indexOf(i), 1);
+  warning.value = "";
+}
+let start: PointerEvent | undefined;
+function down(e: PointerEvent) {
+  start = e.button === 0 ? e : undefined;
+}
+function up(e: PointerEvent) {
+  const origin = start;
+  start = undefined;
+  if (
+    !origin ||
+    origin.pointerId !== e.pointerId ||
+    Math.hypot(e.clientX - origin.clientX, e.clientY - origin.clientY) > 4
+  )
+    return;
+  const id = scene.pick(e);
+  const p = id && byId.get(id);
+  if (p) pick(p);
+}
+onMounted(async () => {
+  refresh();
+  await scene.mount(host.value!);
+  if (!scene.ready.value) warning.value = scene.tooltip.value;
+});
+onBeforeUnmount(() => {
+  disposed = true;
+  void release().catch(() => {});
+  scene.destroy();
+  ed.destroy();
+});
+</script>
+<template>
+  <div class="buyer" :class="{ expanded }">
+    <Orders
+      v-if="orders"
+      :map="plan"
+      :show="savedShow"
+      :operator="!!original"
+      :stock="stock"
+      :write="write"
+      :now="now"
+      @close="orders = false"
+    />
+    <Sheet v-if="prices" title="全部价格" @close="prices = false">
+      <table>
+        <thead>
+          <tr>
+            <th>价位区</th>
+            <th>余量</th>
+            <th v-for="t in show.tickets" :key="t.id">{{ t.name }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="b in plan.bands" :key="b.id">
+            <th>{{ b.name }}</th>
+            <td>{{ bandLeft.get(b.id) ?? 0 }}</td>
+            <td v-for="t in show.tickets" :key="t.id">
+              {{
+                Object.hasOwn(show.links[b.id], t.id)
+                  ? money(show.links[b.id][t.id] ?? t.price)
+                  : "—"
+              }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-for="t in show.tickets" :key="t.id">
+        {{ t.name }} {{ t.description }}
+        {{ t.perOrder ? "每单限 " + t.perOrder + " 张" : "" }}
+      </p>
+    </Sheet>
+    <Sheet
+      v-if="detail"
+      :title="detail.companion ? '陪同座位' : '轮椅位'"
+      @close="detail = undefined"
+    >
+      <strong
+        >{{ detail.area }} · {{ detail.section }} · {{ detail.label }} ·
+        {{ money(lowest.get(detail.band)!) }} 起</strong
+      >
+      <p>{{ detail.note }}</p>
+      <p>
+        {{
+          detail.companion
+            ? "每个陪同座位需配一个轮椅位，已选轮椅位还可配 " +
+              Math.max(0, balance(cart)) +
+              " 个陪同座位。"
+            : "此位置供使用轮椅的观众使用，请确认符合需求。"
+        }}
+      </p>
+      <button
+        class="primary"
+        :disabled="blocked(detail) || (detail.companion && balance(cart) <= 0)"
+        @click="
+          pick(detail, true);
+          detail = undefined;
+        "
+      >
+        选择此座位
+      </button>
+    </Sheet>
+    <div class="view" :inert="review || pending">
+      <div class="switches">
+        <button
+          v-for="(a, i) in plan.areas"
+          :key="a.id"
+          :class="{ active: area === i }"
+          @click="switchArea(i)"
+        >
+          {{ a.name }}
+        </button>
+        <div class="space" />
+        <select
+          v-if="list"
+          aria-label="选座排序"
+          v-model="sort"
+          style="width: 140px"
+        >
+          <option>分区顺序</option>
+          <option>排座号</option>
+          <option>靠近舞台</option>
+          <option>票价从低到高</option>
+        </select>
+        <button @click="prices = true">全部价格</button>
+        <button v-if="shared" @click="orders = true">模拟订单</button>
+        <button @click="expanded = !expanded">
+          {{ expanded ? "退出全屏" : "全屏选座" }}
+        </button>
+        <button @click="list = !list">
+          <MapIcon v-if="list" /><List v-else />{{
+            list ? "地图选座" : "列表选座"
+          }}
+        </button>
+      </div>
+      <div class="filters">
+        <button :class="{ active: !filter }" @click="filter = ''">
+          全部价位
+        </button>
+        <button
+          v-for="b in plan.bands"
+          :key="b.id"
+          :class="{ active: filter === b.id }"
+          @click="filter = filter === b.id ? '' : b.id"
+        >
+          <b :style="{ background: available(b.id) ? b.color : '#c6d1d0' }" />{{
+            b.name
+          }}
+          {{
+            available(b.id)
+              ? money(
+                  Math.min(...priceOptions(show, b.id).map((t) => t.price)),
+                ) + (priceOptions(show, b.id).length > 1 ? " 起" : "")
+              : "未开售"
+          }}<span v-if="available(b.id)">余 {{ bandLeft.get(b.id) ?? 0 }}</span>
+        </button>
+      </div>
+      <div class="mapFrame" v-show="!list">
+        <div
+          class="mapHost"
+          ref="host"
+          @pointerdown="down"
+          @pointermove="moved"
+          @pointerup="up"
+          @pointercancel="start = undefined"
+        />
+        <div class="zoom">
+          <button title="缩小选座图" @click="scene.scale(1 / 1.2)">
+            <Minus /></button
+          ><button title="放大选座图" @click="scene.scale(1.2)"><Plus /></button
+          ><button title="全图" @click="scene.fit"><Maximize /></button>
+        </div>
+        <div class="mapHelp">
+          <b style="background: #9aa5ac" />预留或未开售
+          <b style="background: #8783b4" />锁座中
+          <b style="background: #385071" />已售
+        </div>
+      </div>
+      <div class="listSeats" v-if="list">
+        <details v-for="(group, n) in groups" :key="group.key" :open="n === 0">
+          <summary v-show="group.key !== 'all'">
+            {{ group.rows[0].section }} · 余 {{ left(group.rows) }}
+          </summary>
+          <button
+            v-for="p in group.rows"
+            :aria-pressed="chosen.has(p.id)"
+            :key="p.id"
+            :class="{ active: chosen.has(p.id) }"
+            :disabled="!available(p.band) || blocked(p)"
+            @click="pick(p)"
+          >
+            <Armchair />{{ p.section }} · {{ p.label }}
+            {{ p.accessible ? "轮椅位" : p.companion ? "陪同座位" : "" }}
+            {{ p.note }}<span class="space" />{{ bandName(p.band) }}
+            {{ available(p.band) ? money(lowest.get(p.band)!) + " 起" : "" }} ·
+            {{
+              blocked(p)
+                ? used.sold.has(p.id)
+                  ? "已售"
+                  : stock.holds[p.id]
+                    ? "已预留"
+                    : "锁座中"
+                : !available(p.band)
+                  ? "未开售"
+                  : p.standing
+                    ? "添加一张"
+                    : chosen.has(p.id)
+                      ? "已选"
+                      : "选择"
+            }}
+          </button>
+        </details>
+        <p v-if="!visible.length">当前区域没有该价位的座位。</p>
+      </div>
+    </div>
+    <div class="basket" :inert="pending">
+      <div class="suggest" v-if="!review && !total">
+        <h3>推荐连座</h3>
+        <div class="row">
+          <button title="减少人数" :disabled="count <= 1" @click="count--">
+            <Minus /></button
+          ><input
+            type="number"
+            aria-label="连座人数"
+            v-model.number="count"
+            min="1"
+            :max="show.limit ?? undefined"
+          /><button
+            title="增加人数"
+            :disabled="!!show.limit && count >= show.limit"
+            @click="count++"
+          >
+            <Plus /></button
+          ><button class="outline" @click="suggest">查找连座</button>
+        </div>
+        <p>优先靠近舞台，不跨排、过道和价位区。</p>
+      </div>
+      <div class="summary">
+        <h3>
+          {{ review ? "模拟订单明细" : "已选票座" }}<span class="space" /><small
+            >{{ total }} {{ show.limit ? "/ " + show.limit : "" }} 张</small
+          >
+        </h3>
+        <p v-if="!total">请在左侧选择座位或站区。</p>
+        <div
+          class="chosenSeat"
+          v-for="(i, n) in cart"
+          :key="i.place.id + '-' + n"
+        >
+          <div class="row">
+            <strong
+              >{{ i.place.area }} · {{ i.place.section }} ·
+              {{ i.place.label }}</strong
+            ><span class="space" /><button
+              v-if="!review"
+              title="移除一张"
+              @click="remove(i)"
+            >
+              <X />
+            </button>
+          </div>
+          <small class="warn" v-if="blocked(i.place)">已被占用</small>
+          <small
+            >{{ bandName(i.place.band) }} {{ i.place.note }}
+            {{
+              i.place.accessible
+                ? "轮椅位"
+                : i.place.companion
+                  ? "陪同座位"
+                  : ""
+            }}</small
+          >
+          <div class="row">
+            <select
+              :disabled="review"
+              aria-label="所选票种"
+              :value="i.ticket"
+              @change="changeTicket(i, $event)"
+            >
+              <option
+                v-for="t in priceOptions(show, i.place.band)"
+                :value="t.id"
+                :key="t.id"
+              >
+                {{ t.name }} · {{ money(t.price) }}
+              </option>
+            </select>
+            × {{ i.qty }}
+          </div>
+          <small>{{
+            show.tickets.find((t) => t.id === i.ticket)?.description
+          }}</small>
+        </div>
+      </div>
+      <div class="bottom">
+        <p v-if="closed" class="warn">不在现场销售时间内</p>
+        <p v-else-if="original?.office?.instructions">
+          {{ original.office.instructions }}
+        </p>
+        <template v-if="review && original?.office">
+          <label class="row"
+            >模拟收款<select aria-label="收款方式" v-model="counter.method">
+              <option>现金</option>
+              <option>刷卡机</option>
+              <option>赠票</option>
+            </select></label
+          >
+          <template v-if="counter.method !== '赠票'">
+            <label class="row" v-if="original.office.override"
+              >改价 ¥<input
+                style="width: 120px"
+                type="number"
+                min="0"
+                step=".01"
+                placeholder="沿用总价"
+                :value="counter.override ?? ''"
+                @input="
+                  counter.override =
+                    ($event.target as HTMLInputElement).value === ''
+                      ? null
+                      : Number(($event.target as HTMLInputElement).value)
+                "
+            /></label>
+            <label class="row" v-if="original.office.discount"
+              >优惠比例 %<input
+                style="width: 90px"
+                type="number"
+                min="0"
+                max="100"
+                v-model.number="counter.discount"
+            /></label> </template
+        ></template>
+        <label v-if="review && show.extra" class="row"
+          >{{ show.extra.name }} · {{ money(show.extra.price)
+          }}<input
+            style="width: 75px"
+            aria-label="附加项数量"
+            type="number"
+            min="0"
+            max="99"
+            v-model.number="extra"
+        /></label>
+        <button
+          v-if="shared && review"
+          class="outline wide"
+          :disabled="pending || !!invalid || closed"
+          @click="submit"
+        >
+          提交模拟订单
+        </button>
+        <p v-if="shared && review" class="locktime">
+          本机锁座剩余 {{ countdown }}
+        </p>
+        <p class="warn" role="alert" v-if="warning || invalid">
+          {{ warning || invalid }}
+        </p>
+        <button
+          v-if="!review && total && (conflict || leavesSingle(cart))"
+          class="outline wide"
+          @click="replaceSeats"
+        >
+          重新推荐 {{ total }} 座
+        </button>
+        <div class="row">
+          合计<span class="space" /><strong>{{ money(sum) }}</strong>
+        </div>
+        <button
+          class="primary wide"
+          :disabled="pending || !total || (!review && (!!invalid || closed))"
+          @click="checkout"
+        >
+          {{ review ? "返回选座" : "核对模拟订单" }}
+        </button>
+        <p>
+          {{
+            shared
+              ? "核单锁座 15 分钟。提交将记为本机已售，不收款。"
+              : "未保存的试选仅核价，不共享锁座。"
+          }}
+        </p>
+      </div>
+    </div>
+    <div class="shield" v-if="review">模拟订单 · {{ show.name }}</div>
+  </div>
+</template>
+<style scoped>
+.buyer.expanded {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 3;
+}
+summary {
+  padding: 13px;
+  background: #eef6f5;
+  margin: 5px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+th,
+td {
+  padding: 11px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.filters span {
+  color: #56716e;
+}
+.suggest input[type="number"] {
+  width: 58px;
+}
+.suggest button[title] {
+  flex: none;
+  padding: 5px;
+}
+
+.buyer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 324px;
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+.view,
+.basket {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.basket {
+  border-left: 1px solid var(--line);
+}
+.switches,
+.filters {
+  display: flex;
+  gap: 5px;
+  padding: 10px 15px;
+  overflow: auto;
+  flex: none;
+}
+.filters {
+  padding-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.filters button {
+  font-size: 12px;
+}
+.filters b {
+  width: 11px;
+  height: 11px;
+}
+.mapFrame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #f3f8f7;
+  overflow: hidden;
+}
+.mapHost {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.mapHelp b {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.mapHelp {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  position: absolute;
+  bottom: 20px;
+  left: 18px;
+  color: #496761;
+  font-size: 12px;
+  pointer-events: none;
+}
+.summary,
+.bottom,
+.suggest {
+  padding: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.summary,
+.listSeats {
+  flex: 1;
+  overflow: auto;
+}
+.listSeats {
+  padding: 12px;
+}
+.listSeats button {
+  width: 100%;
+  min-height: 39px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+}
+.suggest input {
+  width: 84px;
+}
+.suggest button,
+.chosenSeat select {
+  flex: 1;
+}
+.chosenSeat {
+  padding: 7px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.chosenSeat small {
+  display: block;
+  margin: 2px 0 8px;
+}
+.chosenSeat button {
+  height: 26px;
+}
+.bottom {
+  max-height: 62vh;
+  overflow: auto;
+}
+.bottom label {
+  margin-bottom: 8px;
+  white-space: nowrap;
+}
+.bottom strong {
+  font-size: 23px;
+  color: #076960;
+}
+.bottom button {
+  margin-top: 12px;
+}
+.bottom p {
+  font-size: 12px;
+  text-align: center;
+}
+.shield {
+  position: absolute;
+  inset: 0 324px 0 0;
+  background: #f3f8f7b0;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 600;
+  backdrop-filter: blur(2px);
+}
+@media (max-width: 1060px) {
+  .mapHelp b {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+  }
+  .mapHelp {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    display: none;
+  }
+  .buyer {
+    grid-template-columns: minmax(0, 1fr) 295px;
+  }
+  .shield {
+    right: 295px;
+  }
+}
+.bottom .locktime {
+  background: #e3f4ee;
+  color: #066756;
+  border-radius: 7px;
+  padding: 10px;
+  font-size: 14px;
+}
+.bottom .row {
+  margin-top: 8px;
+}
+@media (max-height: 740px) {
+  .suggest,
+  .summary,
+  .bottom {
+    padding: 10px 16px;
+  }
+  .suggest p {
+    display: none;
+  }
+}
+</style>

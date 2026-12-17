@@ -1,0 +1,17 @@
+{
+  "name": "@ep/vue27-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "vue": "2.7.16"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue2": "^2.3.3",
+    "vite": "^5.4.11",
+    "playwright": "^1.51.1"
+  }
+}

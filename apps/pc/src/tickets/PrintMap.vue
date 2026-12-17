@@ -1,0 +1,318 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { geometry, world, polygonPoints } from "@ep/venue-model";
+import { type Binding, type Stock, usage } from "./stock";
+import { inventory } from "./sales";
+const props = defineProps<Binding & { stock: Stock }>();
+const emit = defineEmits(["close"]);
+const paper = ref("A4"),
+  vertical = ref(false),
+  eco = ref(false),
+  sales = ref(true),
+  holds = ref(true),
+  names = ref(false);
+const time = new Date().toLocaleString();
+const used = computed(() => usage(props.stock));
+const places = inventory(props.map).filter((p) => !p.standing);
+const pages = props.map.areas.map((area, index) => {
+  const shapes = area.blocks.map(geometry);
+  const corners = shapes.flatMap(({ b, w, h, cy }) =>
+    [-1, 1].flatMap((i) =>
+      [-1, 1].map((j) => world(b, { x: (w * i) / 2, y: cy + (h * j) / 2 })),
+    ),
+  );
+  const xs = corners.map((c) => c.x),
+    ys = corners.map((c) => c.y);
+  const x = Math.min(0, ...xs),
+    y = Math.min(0, ...ys);
+  const rows = places.filter((p) => p.index === index);
+  return {
+    area,
+    shapes,
+    rows,
+    view: [
+      x - 10,
+      y - 10,
+      Math.max(0, ...xs) - x + 20,
+      Math.max(0, ...ys) - y + 20,
+    ].join(" "),
+  };
+});
+const appendix = computed(() =>
+  sales.value
+    ? places.filter(
+        (p) =>
+          (holds.value && props.stock.holds[p.id]) ||
+          (names.value && used.value.sold.has(p.id)),
+      )
+    : [],
+);
+const colors = new Map(props.map.bands.map((b) => [b.id, b.color]));
+function code(id: string) {
+  if (!sales.value) return "";
+  return used.value.sold.has(id)
+    ? "售"
+    : props.stock.holds[id]
+      ? "留"
+      : used.value.seats.has(id)
+        ? "锁"
+        : "";
+}
+function fill(id: string, band: string) {
+  if (eco.value) return "white";
+  return (
+    (code(id) === "售"
+      ? "#385071"
+      : code(id) === "留"
+        ? "#ca721c"
+        : code(id) === "锁"
+          ? "#7363b9"
+          : colors.get(band)) || "#8faaa8"
+  );
+}
+function print() {
+  const css = document.createElement("style");
+  css.textContent =
+    "@page {size:" +
+    paper.value +
+    (vertical.value ? " portrait" : " landscape") +
+    ";margin:10mm}";
+  document.head.append(css);
+  try {
+    window.print();
+  } finally {
+    css.remove();
+  }
+}
+const panel = ref<HTMLElement>();
+onMounted(() => panel.value?.focus());
+onBeforeUnmount(() =>
+  document.querySelector<HTMLButtonElement>(".printTrigger")?.focus(),
+);
+</script>
+<template>
+  <Teleport to="body">
+    <div
+      class="printView"
+      tabindex="-1"
+      ref="panel"
+      @keydown.esc.stop="emit('close')"
+    >
+      <div class="printTools">
+        <button @click="emit('close')">返回售控</button>
+        <select v-model="paper" aria-label="纸型">
+          <option>A4</option>
+          <option>Letter</option>
+        </select>
+        <select v-model="sales" aria-label="打印内容">
+          <option :value="true">销售状态</option>
+          <option :value="false">场馆图</option>
+        </select>
+        <label><input type="checkbox" v-model="vertical" />纵向</label>
+        <label><input type="checkbox" v-model="eco" />省墨</label>
+        <template v-if="sales">
+          <label><input type="checkbox" v-model="holds" />保留附录</label>
+          <label><input type="checkbox" v-model="names" />已售观众附录</label>
+        </template>
+        <button class="primary" @click="print">打印 / 保存 PDF</button>
+      </div>
+      <article
+        v-for="page in pages"
+        :key="page.area.id"
+        :style="{
+          aspectRatio:
+            paper === 'A4'
+              ? vertical
+                ? '210/297'
+                : '297/210'
+              : vertical
+                ? '8.5/11'
+                : '11/8.5',
+          maxWidth: vertical ? '680px' : '980px',
+        }"
+      >
+        <h2>{{ map.name }} · {{ page.area.name }}</h2>
+        <div>
+          {{ show.name }} {{ show.startsAt?.replace("T", " ") }} ·
+          {{ sales ? "销售状态" : "场馆图" }} · {{ time }}
+        </div>
+        <svg
+          :viewBox="page.view"
+          text-anchor="middle"
+          dominant-baseline="central"
+        >
+          <g
+            v-for="{ b, list } in page.shapes"
+            :key="b.id"
+            :transform="
+              'translate(' + b.x + ' ' + b.y + ') rotate(' + b.rotation + ')'
+            "
+          >
+            <template v-if="b.kind !== 'rows'">
+              <g
+                v-if="b.kind !== 'text'"
+                :fill="eco ? 'white' : '#edf3f3'"
+                stroke="#66817e"
+              >
+                <polygon
+                  v-if="b.polygon"
+                  :points="
+                    polygonPoints(b)
+                      ?.map((p) => p.x + ',' + p.y)
+                      .join(' ')
+                  "
+                />
+                <circle
+                  v-else-if="b.kind === 'table' && b.tableShape !== '矩形'"
+                  :r="b.w / 2"
+                />
+                <rect
+                  v-else
+                  :x="-b.w / 2"
+                  :y="-b.h / 2"
+                  :width="b.w"
+                  :height="b.h"
+                  rx="4"
+                />
+              </g>
+              <text font-size="12">
+                {{ b.name }}
+                {{ b.kind === "standing" ? b.capacity + "人" : "" }}
+              </text>
+            </template>
+            <g
+              v-for="s in list"
+              :key="s.id"
+              :transform="
+                'translate(' + s.x + ' ' + s.y + ') rotate(' + -b.rotation + ')'
+              "
+            >
+              <circle
+                r="8"
+                :fill="fill(s.id, s.band)"
+                stroke="#344847"
+                :stroke-width="s.accessible ? 2 : 0.5"
+              />
+              <text :fill="eco ? 'black' : 'white'" font-size="6">
+                {{
+                  code(s.id) ||
+                  (s.accessible ? "轮" : s.companion ? "伴" : s.row + s.num)
+                }}
+              </text>
+            </g>
+          </g>
+        </svg>
+        <div>
+          指定座 {{ page.rows.length }} · 轮椅位
+          {{ page.rows.filter((p) => p.accessible).length }}
+          <template v-if="sales">
+            · 已售 {{ page.rows.filter((p) => code(p.id) === "售").length }} ·
+            预留 {{ page.rows.filter((p) => code(p.id) === "留").length }} ·
+            锁座 {{ page.rows.filter((p) => code(p.id) === "锁").length }} ·
+            空闲 {{ page.rows.filter((p) => !code(p.id)).length }}</template
+          >
+        </div>
+        <div>
+          <span v-for="b in map.bands" :key="b.id"
+            ><b :style="{ color: eco ? 'black' : b.color }">●</b> {{ b.name }}
+            <template v-if="sales"
+              >{{
+                page.rows.filter((p) => p.band === b.id && code(p.id) === "售")
+                  .length
+              }}
+              / </template
+            >{{ page.rows.filter((p) => p.band === b.id).length }}　</span
+          >
+        </div>
+      </article>
+      <article v-if="appendix.length" class="appendix">
+        <h2>{{ show.name }} · 指定座附录</h2>
+        <p v-for="p in appendix" :key="p.id">
+          {{ p.area }} · {{ p.section }} · {{ p.label }}　{{
+            stock.holds[p.id]
+              ? "预留 · " + (stock.holds[p.id].reason || "未填原因")
+              : "已售 · " + stock.orders[used.sold.get(p.id)!].guest
+          }}
+        </p>
+      </article>
+    </div></Teleport
+  >
+</template>
+<style>
+.printView {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: auto;
+  background: #e8efee;
+  color: #223e3d;
+  font-size: 14px;
+}
+.printTools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: center;
+  padding: 15px;
+  background: white;
+  position: sticky;
+  top: 0;
+  flex-wrap: wrap;
+}
+.printTools select {
+  width: auto;
+}
+.printView article {
+  background: white;
+  margin: 20px auto;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.printView h2 {
+  margin: 0;
+}
+.printView svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  height: 0;
+}
+.printView .appendix {
+  max-width: 980px;
+  display: block;
+}
+@media print {
+  body:has(.printView),
+  html:has(.printView) {
+    height: auto;
+    overflow: visible;
+    min-width: 0;
+  }
+  body:has(.printView) > :not(.printView),
+  .printTools {
+    display: none !important;
+  }
+  .printView {
+    position: static;
+    background: white;
+    overflow: visible;
+    print-color-adjust: exact;
+  }
+  .printView article {
+    margin: 0;
+    padding: 0;
+    max-width: none !important;
+    aspect-ratio: auto !important;
+    height: 95vh;
+    break-after: page;
+  }
+  .printView article:last-child {
+    break-after: auto;
+  }
+  .printView article.appendix {
+    height: auto;
+  }
+}
+</style>

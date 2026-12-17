@@ -1,0 +1,811 @@
+import { joinTargets } from "./join";
+import { reshapeFan, overlapsFan } from "./stands";
+import {
+  capacity,
+  pointDistance,
+  fanCenter,
+  placeFan,
+  fanControls,
+  fanTips,
+  type FanGrip,
+  polygonBounds,
+  polygonPoints,
+  inside,
+  world,
+  local,
+  pointerRotation,
+  type Block,
+  type Point,
+  transform,
+} from "@ep/venue-model";
+import { align, bounds, type Guide } from "./guides";
+import type { Editor } from "./editor";
+export function box(a: Point, b: Point) {
+  const x = Math.min(a.x, b.x),
+    y = Math.min(a.y, b.y),
+    w = Math.abs(a.x - b.x),
+    h = Math.abs(a.y - b.y);
+  return {
+    x,
+    y,
+    w,
+    h,
+    contains: (p: Point) =>
+      p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h,
+  };
+}
+
+// The host maps screen coordinates to the venue and implements camera/pointer capture.
+export interface PointerInput {
+  clientX: number;
+  clientY: number;
+  button: number;
+  pointerId: number;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+export interface KeyboardInput {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  preventDefault(): void;
+}
+export interface InteractionPort {
+  worldAt: (event: PointerInput) => Point;
+  screenAt: (x: number, y: number) => Point;
+  scale: () => number;
+  origin: () => Point;
+  pan: (x: number, y: number) => void;
+  capture: (id: number) => void;
+  release: () => void;
+  hint: (title: string, cursor: string) => void;
+  redraw: () => void;
+}
+export function createInteraction(ed: Editor, port: InteractionPort) {
+  const { ref } = ed.state;
+  const { tool, preview, shapes, plan, chosen, ids } = ed;
+  const { redraw, worldAt: position } = port;
+  const space = ref(false),
+    tooltip = ref("");
+  // Screen movement changes the projection, never the sampled world points.
+  const measurement = ref<{
+    from: Point;
+    to: Point;
+    meters: number;
+    done: boolean;
+  } | null>(null);
+  function measure(from: Point, to: Point, done: boolean, axisLock: boolean) {
+    if (axisLock)
+      to =
+        Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
+          ? { x: to.x, y: from.y }
+          : { x: from.x, y: to.y };
+    const m = plan.value.metersPerUnit;
+    const meters = pointDistance(
+      { x: from.x * m, z: from.y * m },
+      { x: to.x * m, z: to.y * m },
+    );
+    measurement.value = { from, to, meters, done };
+    redraw();
+  }
+  function clearMeasure() {
+    if (measurement.value) {
+      measurement.value = null;
+      redraw();
+    }
+  }
+  const guides = ref<Guide[]>([]);
+  const distances = ref<{ x: number; y: number; value: string }[]>([]);
+  const touched = new Map<string, Point & { angle: number }>();
+  const brushing = ref(0);
+  function sweep(from: Point, to: Point) {
+    for (const { b, list, w, h, cy } of shapes.value) {
+      if (!list.length) continue;
+      const a = local(b, from),
+        z = local(b, to);
+      if (
+        Math.min(a.x, z.x) > w / 2 ||
+        Math.max(a.x, z.x) < -w / 2 ||
+        Math.min(a.y, z.y) > cy + h / 2 ||
+        Math.max(a.y, z.y) < cy - h / 2
+      )
+        continue;
+      const rows = new Set<string>(),
+        dx = z.x - a.x,
+        dy = z.y - a.y;
+      for (const s of list) {
+        const ratio = Math.max(
+          0,
+          Math.min(
+            1,
+            ((s.x - a.x) * dx + (s.y - a.y) * dy) / (dx * dx + dy * dy || 1),
+          ),
+        );
+        if (Math.hypot(s.x - a.x - ratio * dx, s.y - a.y - ratio * dy) > 9)
+          continue;
+        if (ed.brush.value === "单座")
+          touched.set(s.id, { ...world(b, s), angle: b.rotation + s.angle });
+        else rows.add(s.key.split("-")[0]);
+      }
+      if (rows.size)
+        for (const s of list)
+          if (ed.brush.value === "整块" || rows.has(s.key.split("-")[0]))
+            touched.set(s.id, { ...world(b, s), angle: b.rotation + s.angle });
+    }
+    brushing.value = touched.size;
+    redraw();
+  }
+  let hovered = "";
+  function clearHover() {
+    if (!hovered) return;
+    hovered = "";
+    touched.clear();
+    brushing.value = 0;
+    redraw();
+  }
+  function resetStroke() {
+    hovered = "";
+    guides.value = [];
+    distances.value = [];
+    touched.clear();
+    brushing.value = 0;
+  }
+  const corners = ref<Point[]>([]);
+  let cursor: Point | undefined;
+  function clearPolygon() {
+    corners.value = [];
+    cursor = undefined;
+    redraw();
+  }
+  function finishPolygon() {
+    const shape = polygonBounds(corners.value);
+    if (!shape) return ed.notify("至少需要三个角点，边线不能交叉或重叠");
+    const b = ed.make("standing", shape);
+    Object.assign(b, shape);
+    clearPolygon();
+    ed.add(b);
+  }
+  function polygonKey(e: KeyboardInput) {
+    if (!corners.value.length) return false;
+    if (e.key === "Enter") finishPolygon();
+    else if (
+      e.key === "Backspace" ||
+      e.key === "Delete" ||
+      ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z")
+    ) {
+      corners.value.pop();
+      redraw();
+    } else if (e.key === "Escape") clearPolygon();
+    else return false;
+    e.preventDefault();
+    return true;
+  }
+  function hit(p: Point) {
+    const stack = [...shapes.value].reverse();
+    // Handles stay reachable even where two groups overlap.
+    for (const o of stack) {
+      if (!chosen.value.has(o.b.id)) continue;
+      const q = local(o.b, p);
+      if (o.b.ellipse) {
+        if (
+          Math.hypot(q.x, q.y - (o.b.rows - 1) * o.b.step - 14 / port.scale()) <
+          10 / port.scale()
+        )
+          return { o, corner: { x: 0, y: 1 } };
+        if (Math.hypot(q.x, q.y + 26 / port.scale()) < 10 / port.scale())
+          return { o, rotate: true };
+        continue;
+      }
+      if (o.b.layout === "扇形") {
+        if (
+          tool.value === "select" &&
+          (chosen.value.size === 1 ||
+            (ed.ringSelection.value && ed.selected.value[0] === o.b))
+        ) {
+          const controls = fanControls(o.b, 1 / port.scale());
+          const grip = (Object.keys(controls) as FanGrip[]).find(
+            (k) =>
+              (chosen.value.size === 1 || (k !== "left" && k !== "right")) &&
+              Math.hypot(q.x - controls[k].x, q.y - controls[k].y) <
+                10 / port.scale(),
+          );
+          if (grip) return { o, grip, bend: true };
+        }
+        continue;
+      }
+      if (
+        o.handle &&
+        Math.hypot(q.x - o.handle.x, q.y - o.handle.y) <
+          Math.max(10, 9 / port.scale())
+      )
+        return { o, bend: true };
+      const vertex = polygonPoints(o.b)?.findIndex(
+        (v) => Math.hypot(v.x - q.x, v.y - q.y) < 8 / port.scale(),
+      );
+      if (vertex !== undefined && vertex >= 0) return { o, vertex };
+      if (Math.hypot(q.x, q.y - o.cy + o.h / 2 + 19) < 10)
+        return { o, rotate: true };
+      if (
+        Math.abs(Math.abs(q.x) - o.w / 2) < 7 &&
+        Math.abs(Math.abs(q.y - o.cy) - o.h / 2) < 7
+      )
+        return { o, corner: { x: Math.sign(q.x), y: Math.sign(q.y - o.cy) } };
+    }
+    for (const o of stack) {
+      const q = local(o.b, p);
+      if (Math.abs(q.x) > o.w / 2 || Math.abs(q.y - o.cy) > o.h / 2) continue;
+      const polygon = polygonPoints(o.b);
+      if (polygon && !inside(polygon, q)) continue;
+      const seat = o.list.find(
+        (s) => Math.abs(s.x - q.x) < 9 && Math.abs(s.y - q.y) < 9,
+      );
+      if (
+        !seat &&
+        (o.b.layout === "扇形" || o.b.ellipse) &&
+        o.list.length &&
+        !o.list.some(
+          (s) =>
+            Math.hypot(s.x - q.x, s.y - q.y) <
+            Math.max(o.b.gap, o.b.step) * 0.8,
+        )
+      )
+        continue;
+      if ((tool.value !== "seat" && tool.value !== "brush") || seat)
+        return { o, seat, rotate: false };
+    }
+  }
+  type Gesture = {
+    mode:
+      | "measure"
+      | "pan"
+      | "move"
+      | "rotate"
+      | "box"
+      | "create"
+      | "resize"
+      | "vertex"
+      | "brush"
+      | "bend";
+    grip?: FanGrip;
+    secondPoint?: boolean;
+    last?: PointerInput;
+    join?: ReturnType<typeof joinTargets>;
+    moving?: ReturnType<typeof bounds>;
+    targets?: ReturnType<typeof bounds>[];
+    vertex?: number;
+    corner?: Point;
+    from: Point;
+    to: Point;
+    before: string;
+    start: Point;
+    screen: Point;
+    poses: {
+      b: Block;
+      x: number;
+      y: number;
+      rotation: number;
+      w: number;
+      h: number;
+      rows: number;
+      cols: number;
+      polygon?: Point[];
+      curve: number;
+      gap: number;
+      fanAngle?: number;
+      layout?: Block["layout"];
+    }[];
+    draft?: Block;
+    base: string[];
+    id: number;
+  };
+  let drag: Gesture | undefined;
+  function down(e: PointerInput) {
+    if (e.button > 1 || drag) return;
+    clearHover();
+    const p = position(e),
+      t = tool.value,
+      found = t === "measure" ? undefined : hit(p);
+    const d: Gesture = {
+      mode: "box",
+      from: p,
+      to: p,
+      before: t === "measure" ? "" : ed.snapshot(),
+      start: port.origin(),
+      screen: { x: e.clientX, y: e.clientY },
+      poses: [],
+      base: e.shiftKey ? ids.value : [],
+      id: e.pointerId,
+    };
+    if (preview.value || space.value || e.button === 1 || t === "pan")
+      d.mode = "pan";
+    else if (t === "measure") {
+      d.mode = "measure";
+      const last = measurement.value;
+      if (last && !last.done) {
+        d.from = last.from;
+        d.secondPoint = true;
+      }
+      measure(d.from, p, false, e.shiftKey);
+    } else if (t === "brush") {
+      if (e.altKey) {
+        if (found?.seat) ed.band.value = found.seat.band;
+        return;
+      }
+      d.mode = "brush";
+      sweep(p, p);
+    } else if (t !== "select" && t !== "seat") {
+      d.mode = "create";
+      d.draft = ed.make(t, p);
+    } else if (t === "select" && found) {
+      const b = found.o.b;
+      if (
+        !found.bend &&
+        found.vertex === undefined &&
+        !found.rotate &&
+        !found.corner &&
+        e.shiftKey &&
+        chosen.value.has(b.id)
+      ) {
+        ed.select(ids.value.filter((i) => i !== b.id));
+        return;
+      }
+      if (!chosen.value.has(b.id)) ed.select([...d.base, b.id]);
+
+      d.grip = found.grip;
+      d.corner = found.corner;
+      d.vertex = found.vertex;
+      d.mode = found.bend
+        ? "bend"
+        : found.vertex !== undefined
+          ? "vertex"
+          : found.rotate
+            ? "rotate"
+            : found.corner
+              ? "resize"
+              : "move";
+      if (d.mode === "move") {
+        if (b.kind === "rows" && chosen.value.size === 1)
+          d.join = joinTargets({ ...b }, ed.area.value.blocks);
+        d.moving = bounds(shapes.value.filter((o) => chosen.value.has(o.b.id)));
+        d.targets = shapes.value
+          .filter((o) => !chosen.value.has(o.b.id))
+          .map((o) => bounds([o]));
+      }
+      d.poses = ed.selected.value
+        .filter((o) => d.mode === "move" || d.grip || o === b)
+        .map((b) => ({
+          b,
+          x: b.x,
+          y: b.y,
+          rotation: b.rotation,
+          w: b.w,
+          h: b.h,
+          rows: b.rows,
+          cols: b.cols,
+          curve: b.curve,
+          gap: b.gap,
+          fanAngle: b.fanAngle,
+          layout: b.layout,
+          ...(b.polygon ? { polygon: b.polygon } : {}),
+        }));
+    } else if (t === "seat" && found?.seat) {
+      const id = found.seat.id;
+      ed.select(
+        (e.shiftKey || ed.toggleSeats) && chosen.value.has(id)
+          ? ids.value.filter((i) => i !== id)
+          : [...(ed.toggleSeats ? ids.value : d.base), id],
+      );
+    } else ed.select(d.base);
+    drag = d;
+    port.capture(e.pointerId);
+    redraw();
+  }
+  function move(e: PointerInput) {
+    const p = position(e),
+      d = drag;
+    if (!d) {
+      if (tool.value === "measure" && !space.value && !preview.value) {
+        port.hint("", "crosshair");
+        const last = measurement.value;
+        if (last && !last.done) measure(last.from, p, false, e.shiftKey);
+        return;
+      }
+      if (corners.value.length) {
+        cursor = p;
+        redraw();
+      }
+      const h = hit(p),
+        s = h?.seat;
+      if (tool.value === "brush" && !preview.value && !space.value) {
+        const id = e.altKey ? "" : s?.id || "";
+        if (id !== hovered) {
+          clearHover();
+          if (id) {
+            hovered = id;
+            sweep(p, p);
+          }
+        }
+      }
+      const tip = h?.grip
+        ? fanTips[h.grip]
+        : s && h
+          ? [
+              h.o.b.section || h.o.b.name,
+              (s.row ? s.row + " 排 " : "") + s.num + " 座",
+              plan.value.bands.find((v) => v.id === s.band)?.name,
+              s.companion ? "陪同座位" : s.accessible ? "轮椅位" : "",
+              s.note,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "";
+      port.hint(
+        tip,
+        preview.value || space.value || tool.value === "pan"
+          ? "grab"
+          : tool.value !== "select"
+            ? "crosshair"
+            : h?.grip
+              ? "grab"
+              : h?.bend
+                ? "ns-resize"
+                : h?.vertex !== undefined
+                  ? "crosshair"
+                  : h?.corner
+                    ? h.corner.x === h.corner.y
+                      ? "nwse-resize"
+                      : "nesw-resize"
+                    : h?.rotate
+                      ? "crosshair"
+                      : h
+                        ? "move"
+                        : "default",
+      );
+      return;
+    }
+    if (d.id !== e.pointerId) return;
+    if (d.mode === "measure") {
+      measure(d.from, p, false, e.shiftKey);
+      return;
+    }
+    if (d.mode === "brush") {
+      sweep(d.to, p);
+      d.to = p;
+      return;
+    }
+    d.to = p;
+    const dx = p.x - d.from.x,
+      dy = p.y - d.from.y;
+    if (d.mode === "pan") {
+      port.pan(
+        d.start.x + e.clientX - d.screen.x,
+        d.start.y + e.clientY - d.screen.y,
+      );
+      return;
+    }
+    if (d.mode === "bend") {
+      const { b, ...start } = d.poses[0];
+      const { curve } = start;
+      const diff = transform({ x: dx, y: dy }, -b.rotation);
+      if (d.grip) {
+        try {
+          const next = reshapeFan(
+            { ...b, ...start },
+            d.grip,
+            d.from,
+            p,
+            e.shiftKey,
+          );
+          const updates = d.poses.map(({ b: target, ...pose }, i) => {
+            if (!i) return next;
+            const projected = {
+              ...target,
+              ...pose,
+              rows: next.rows,
+              cols: next.cols,
+            };
+            placeFan(
+              projected,
+              fanCenter(next),
+              pose.rotation + next.rotation - start.rotation,
+            );
+            return projected;
+          });
+          const others = ed.area.value.blocks.filter(
+            (other) => !chosen.value.has(other.id),
+          );
+          if (
+            updates.some((candidate) =>
+              others.some((other) => overlapsFan(candidate, other)),
+            )
+          ) {
+            tooltip.value = "已到相邻看台边界";
+            return;
+          }
+          updates.forEach((update, i) => Object.assign(d.poses[i].b, update));
+          tooltip.value =
+            (d.grip === "turn"
+              ? "旋转 " + b.rotation.toFixed(1)
+              : "扇形 · " + Number((b.fanAngle ?? 90).toFixed(2))) +
+            "° · " +
+            b.rows +
+            " 排 · 首排 " +
+            b.cols +
+            " 座 · 共 " +
+            capacity(b) * updates.length +
+            " 座";
+        } catch (error) {
+          tooltip.value = (error as Error).message;
+        }
+      } else {
+        b.curve = Math.max(-200, Math.min(200, Math.round(curve - diff.y)));
+        if (diff.y || b.layout !== undefined)
+          b.layout = b.curve ? "弧形" : "直排";
+        tooltip.value = "弧深 " + b.curve;
+      }
+      redraw();
+      return;
+    }
+    if (d.mode === "vertex" && d.vertex !== undefined) {
+      const { b, x, y, w, h, polygon } = d.poses[0];
+      const direction = b.mirrored ? -1 : 1;
+      const vertices = polygon!.map((v) => ({ x: v.x * w, y: v.y * h }));
+      const delta = transform({ x: dx, y: dy }, -b.rotation);
+      vertices[d.vertex].x += delta.x * direction;
+      vertices[d.vertex].y += delta.y;
+      const bounds = polygonBounds(vertices);
+      if (!bounds) {
+        tooltip.value = "边线不能交叉，保留最近的有效位置";
+        return;
+      }
+      tooltip.value = "";
+      const shift = transform(
+        { x: bounds.x * direction, y: bounds.y },
+        b.rotation,
+      );
+      Object.assign(b, bounds, { x: x + shift.x, y: y + shift.y });
+    }
+    if (d.mode === "resize" && d.corner) {
+      const { b, w, h, rows, cols, x, y } = d.poses[0];
+      const delta = transform({ x: dx, y: dy }, -b.rotation);
+      const sx = d.corner.x,
+        sy = d.corner.y;
+      if (b.kind === "rows") {
+        const n = Math.min(
+          150,
+          Math.max(1, cols + Math.round((delta.x * sx) / b.gap)),
+        );
+        const r = Math.min(
+          100,
+          Math.max(1, rows + Math.round((delta.y * sy) / b.step)),
+        );
+        if (capacity({ ...b, cols: n, rows: r }) > 15000) {
+          tooltip.value = "单组座位超过 15,000，请分区绘制";
+          return;
+        }
+        b.cols = n;
+        b.rows = r;
+        if (b.ellipse) {
+          tooltip.value = "椭圆 · " + r + " 排 · " + capacity(b) + " 座";
+          redraw();
+          return;
+        }
+        tooltip.value =
+          b.layout === "扇形"
+            ? r + " 排 · 首排 " + n + " 座 · 共 " + capacity(b) + " 座"
+            : r + " 排 × " + n + " 座";
+        const offset = transform(
+          {
+            x: ((n - cols) * b.gap * sx) / 2,
+            y: ((r - rows) * b.step * sy) / 2,
+          },
+          b.rotation,
+        );
+        b.x = x + offset.x;
+        b.y = y + offset.y;
+      } else if (b.kind === "table" && b.tableShape !== "矩形") {
+        b.w = Math.min(
+          500,
+          Math.max(32, Math.round(w + delta.x * sx + delta.y * sy)),
+        );
+      } else {
+        b.w = Math.min(5000, Math.max(24, Math.round(w + delta.x * sx)));
+        b.h = Math.min(5000, Math.max(24, Math.round(h + delta.y * sy)));
+        const offset = transform(
+          { x: ((b.w - w) * sx) / 2, y: ((b.h - h) * sy) / 2 },
+          b.rotation,
+        );
+        b.x = x + offset.x;
+        b.y = y + offset.y;
+      }
+    }
+    if (d.mode === "move" && d.moving && d.targets) {
+      d.last = e;
+      if (d.join) {
+        const { b, x, y, rotation } = d.poses[0];
+        const joint =
+          ed.snap.value && !e.altKey && Math.hypot(dx, dy) * port.scale() > 3
+            ? d.join({ x: x + dx, y: y + dy }, Math.min(48, 14 / port.scale()))
+            : null;
+        tooltip.value = "";
+        if (joint) {
+          Object.assign(b, {
+            x: joint.x,
+            y: joint.y,
+            rotation: joint.rotation,
+          });
+          guides.value = [{ from: joint.from, to: joint.to, seam: true }];
+          distances.value = [];
+          tooltip.value = "已吸附 · " + joint.name + " · Alt 取消拼接";
+          redraw();
+          return;
+        }
+        b.rotation = rotation;
+      }
+      const result =
+        ed.snap.value && !e.altKey && (dx || dy)
+          ? align(d.moving, d.targets, { x: dx, y: dy }, 6 / port.scale())
+          : { delta: { x: dx, y: dy }, guides: [] };
+      guides.value = result.guides;
+      distances.value = result.guides.flatMap((g) => {
+        if (!g.gap) return [];
+        const p = port.screenAt(
+          (g.from.x + g.to.x) / 2,
+          (g.from.y + g.to.y) / 2,
+        );
+        return [
+          {
+            x: p.x,
+            y: p.y,
+            value: (g.gap * plan.value.metersPerUnit).toFixed(2) + " m",
+          },
+        ];
+      });
+      for (const { b, x, y } of d.poses) {
+        b.x = x + result.delta.x;
+        b.y = y + result.delta.y;
+      }
+    }
+    if (d.mode === "rotate" && (dx || dy))
+      for (const { b, x, y, rotation } of d.poses) {
+        b.rotation =
+          -Math.round(
+            (pointerRotation(
+              { x, z: y, rotationY: (-rotation * Math.PI) / 180 },
+              { x: d.from.x, z: d.from.y },
+              { x: p.x, z: p.y },
+              e.shiftKey,
+            ) *
+              1800) /
+              Math.PI,
+          ) / 10;
+      }
+    const rect = box(d.from, p);
+    if (Math.abs(dx) + Math.abs(dy) > 3) {
+      if (d.mode === "box") {
+        const hits = shapes.value.flatMap(({ b, list }) =>
+          tool.value === "seat"
+            ? list.filter((s) => rect.contains(world(b, s))).map((s) => s.id)
+            : rect.contains(b)
+              ? [b.id]
+              : [],
+        );
+        ed.select([...new Set([...d.base, ...hits])]);
+      }
+      if (d.draft) {
+        const b = d.draft;
+        b.x = rect.x + rect.w / 2;
+        b.y = rect.y + rect.h / 2;
+        if (b.kind === "rows") {
+          b.cols = Math.min(150, 1 + Math.floor(rect.w / b.gap));
+          b.rows = Math.min(100, 1 + Math.floor(rect.h / b.step));
+          if (b.layout === "扇形") while (capacity(b) > 15000) b.rows--;
+          tooltip.value =
+            b.layout === "扇形"
+              ? b.rows + " 排 · " + b.cols + " 起 · " + capacity(b) + " 座"
+              : b.rows + " 排 × " + b.cols + " 座";
+        } else {
+          b.w = Math.min(
+            b.kind === "table" ? 500 : 5000,
+            Math.max(
+              38,
+              Math.round(
+                b.kind === "table" ? Math.max(rect.w, rect.h) : rect.w,
+              ),
+            ),
+          );
+          b.h = Math.min(5000, Math.max(24, Math.round(rect.h)));
+        }
+      }
+    }
+    redraw();
+  }
+  function end(e: PointerInput) {
+    if (!drag || drag.id !== e.pointerId) return;
+    move(e);
+    const d = drag;
+    if (d.mode === "measure" && measurement.value) {
+      const done =
+        d.secondPoint ||
+        Math.hypot(e.clientX - d.screen.x, e.clientY - d.screen.y) >= 4;
+      measure(d.from, done ? position(e) : d.from, !!done, e.shiftKey);
+    }
+    if (d.mode === "brush") ed.paint(new Set(touched.keys()));
+    resetStroke();
+    drag = undefined;
+    port.release();
+    tooltip.value = "";
+    if (
+      d.draft?.kind === "standing" &&
+      (corners.value.length ||
+        Math.hypot(e.clientX - d.screen.x, e.clientY - d.screen.y) < 4)
+    ) {
+      const first = corners.value[0];
+      if (
+        first &&
+        Math.hypot(first.x - d.to.x, first.y - d.to.y) * port.scale() < 10
+      )
+        finishPolygon();
+      else {
+        corners.value.push(d.to);
+        cursor = d.to;
+      }
+    } else if (d.draft) ed.add(d.draft);
+    if (d.poses.length) ed.commit(d.before);
+    redraw();
+  }
+  function cancel() {
+    clearMeasure();
+    resetStroke();
+    if (!drag) return;
+    for (const { b, ...pose } of drag.poses) Object.assign(b, pose);
+    drag = undefined;
+    tooltip.value = "";
+    port.release();
+    redraw();
+  }
+
+  function setAlt(altKey: boolean) {
+    const p = drag?.last;
+    if (!p || p.altKey === altKey) return;
+    move({
+      clientX: p.clientX,
+      clientY: p.clientY,
+      button: p.button,
+      pointerId: p.pointerId,
+      shiftKey: p.shiftKey,
+      altKey,
+    });
+  }
+  return {
+    setAlt,
+    hit,
+    measurement,
+    clearMeasure,
+    down,
+    move,
+    end,
+    cancel,
+    clearHover,
+    clearPolygon,
+    finishPolygon,
+    polygonKey,
+    space,
+    tooltip,
+    distances,
+    brushing,
+    corners,
+    guides,
+    touched,
+    get cursor() {
+      return cursor;
+    },
+    get hovered() {
+      return hovered;
+    },
+    get drag() {
+      return drag;
+    },
+    busy: () => !!drag,
+  };
+}

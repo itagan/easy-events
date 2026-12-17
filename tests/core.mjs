@@ -1,0 +1,360 @@
+import assert from "node:assert/strict";
+import { createEditor, createInteraction, validate } from "@ep/venue-core";
+import { sample, world } from "@ep/venue-model";
+assert.equal(typeof document, "undefined");
+const source = sample();
+source.areas = source.areas.slice(0, 1);
+source.areas[0].blocks = [];
+const ed = createEditor(source);
+let changes = 0;
+const off = ed.on("change", () => changes++);
+const options = { rows: 5, firstRowSeats: 10, angle: 90 };
+assert.throws(
+  () => ed.createFanSection({ ...options, angle: 190 }),
+  RangeError,
+);
+const id = ed.createFanSection(options);
+assert.equal(source.areas[0].blocks.length, 0);
+assert.equal(ed.stats.value.total, 66);
+assert.deepEqual(ed.ids.value, [id]);
+assert.equal(changes, 1);
+const [shape] = ed.shapes.value;
+const pt = world(shape.b, shape.list[0]);
+const noOp = () => {};
+const input = createInteraction(ed, {
+  worldAt: (e) => ({ x: e.clientX, y: e.clientY }),
+  screenAt: (x, y) => ({ x, y }),
+  scale: () => 1,
+  origin: () => ({ x: 0, y: 0 }),
+  pan: noOp,
+  capture: noOp,
+  release: noOp,
+  hint: noOp,
+  redraw: noOp,
+});
+ed.choose("brush");
+ed.brush.value = "整排";
+ed.band.value = source.bands[0].id;
+const at = {
+  button: 0,
+  pointerId: 1,
+  clientX: pt.x,
+  clientY: pt.y,
+  shiftKey: false,
+  altKey: false,
+};
+input.down(at);
+input.cancel();
+assert.equal(changes, 1);
+input.down(at);
+input.end(at);
+assert.equal(ed.stats.value.counts[ed.band.value], 10);
+assert.equal(changes, 2);
+ed.undo();
+assert.equal(ed.stats.value.counts[ed.band.value], undefined);
+ed.redo();
+assert.equal(ed.stats.value.counts[ed.band.value], 10);
+off();
+ed.choose();
+ed.select([id]);
+ed.switchLayout("直排");
+assert.equal(ed.stats.value.total, 50);
+ed.switchLayout("弧形");
+assert.ok(ed.current.value.curve > 0);
+assert.equal(changes, 4);
+assert.equal(validate(ed.exportPlan()), undefined);
+const copy = ed.exportPlan();
+copy.areas[0].blocks.length = 0;
+assert.equal(ed.stats.value.total, 50);
+ed.destroy();
+console.log(
+  "Headless editor: geometry, pointer cancellation, zoning, events, undo/redo and snapshot isolation passed",
+);
+
+const {
+  inventory,
+  newShow,
+  addItem,
+  recommend,
+  totalCents,
+  priceOptions,
+  validateShow,
+} = await import("../apps/pc/src/tickets/sales.ts");
+const { numberingPreview } = await import("@ep/venue-core");
+const seating = createEditor(source);
+const left = seating.make("rows", { x: -100, y: 0 });
+Object.assign(left, { rows: 1, cols: 6, aisles: "3", reverse: true });
+seating.add(left);
+const right = seating.make("rows", { x: 100, y: 0 });
+seating.add(right);
+const order = numberingPreview([left, right], {
+  mode: "跳过 I 和 O",
+  order: "从右到左",
+  first: 2,
+  start: 8,
+  reverse: true,
+});
+assert.equal(order[0].id, right.id);
+assert.equal(order[1].range, "L – L");
+const plan = seating.exportPlan();
+const show = newShow(plan, 0);
+const firstRow = () => inventory(plan).filter((p) => p.block === left.id);
+assert.equal(recommend(show, firstRow(), [], 4), undefined);
+assert.equal(recommend(show, firstRow(), [], 3).length, 3);
+plan.areas[0].blocks[0].overrides = {
+  "0-1": { removed: true },
+  "0-4": { accessible: true },
+};
+assert.equal(recommend(show, firstRow(), [], 2), undefined);
+const cart = [];
+show.tickets[0].quota = 1;
+const [a, b] = firstRow();
+assert.equal(addItem(show, cart, a), undefined);
+assert.equal(addItem(show, cart, b), undefined);
+assert.equal(cart[1].ticket, show.tickets[1].id);
+show.links[b.band][cart[1].ticket] = 0;
+assert.equal(totalCents(show, cart), 58000);
+assert.equal(validateShow(show), undefined);
+show.links[b.band] = {};
+assert.equal(priceOptions(show, b.band).length, 0);
+assert.ok(addItem(show, [], a));
+console.log(
+  "Batch numbering and ticket tests passed: aisles, gaps, accessible seats, quotas and free overrides",
+);
+
+const { emptyStock, usage, reserve, conflicts, checkUpdate, orphanRule } =
+  await import("../apps/pc/src/tickets/stock.ts");
+const show2 = { ...newShow(plan, 0), preventSingles: true };
+const scheduled = { show: show2, map: plan };
+const stock = emptyStock();
+const row = inventory(plan).filter((p) => p.block === right.id && p.row === 0);
+const line = (p) => ({ place: p, ticket: show2.tickets[0].id, qty: 1 });
+const orphan = orphanRule(show2, row, new Map());
+assert.equal(orphan([line(row[1])]), true);
+assert.equal(orphan([line(row[0])]), false);
+assert.equal(orphan(row.slice(1).map(line)), false);
+assert.equal(
+  orphanRule(show2, row.slice(0, 2), new Map())([line(row[0])]),
+  false,
+);
+reserve(stock, [row[0].id], "嘉宾", false);
+assert.throws(() => reserve(stock, [row[1].id, row[0].id], "拍摄", false));
+assert.equal(stock.holds[row[1].id], undefined);
+const shifted = structuredClone(scheduled);
+shifted.map.areas[0].blocks.pop();
+assert.ok(checkUpdate(scheduled, shifted, stock));
+assert.ok(conflicts(show2, [line(row[0])], usage(stock)));
+reserve(stock, [row[0].id], "", true);
+assert.equal(checkUpdate(scheduled, shifted, stock), undefined);
+const general = { ...row[0], capacity: 5, standing: true };
+stock.locks.a = {
+  expires: Date.now() + 60000,
+  items: [{ id: general.id, qty: 3, ticket: show2.tickets[0].id }],
+};
+assert.ok(conflicts(show2, [{ ...line(general), qty: 3 }], usage(stock)));
+assert.equal(
+  conflicts(show2, [{ ...line(general), qty: 2 }], usage(stock)),
+  "",
+);
+show2.tickets[0].quota = 3;
+assert.ok(conflicts(show2, [line(row[2])], usage(stock)));
+assert.equal(conflicts(show2, [line(row[2])], usage(stock, "a")), "");
+console.log(
+  "Stock checks passed: orphan exceptions, atomic holds, capacity, quotas and map changes",
+);
+
+const { fanCenter, fanControls } = await import("@ep/venue-model");
+const { sameRing, reshapeFan } = await import("@ep/venue-core");
+{
+  const arena = createEditor(source);
+  const center = { x: 57, y: -12 };
+  const ring = {
+    count: 12,
+    rows: 8,
+    cols: 12,
+    spacing: 3,
+    sweep: 360,
+    rotation: 19,
+  };
+  arena.createRing(ring, center);
+  const blocks = arena.area.value.blocks;
+  assert.equal(blocks.length, 12);
+  assert.equal(validate(arena.exportPlan()), undefined);
+  const b = blocks[0];
+  assert.ok(blocks.every((o) => sameRing(o, b)));
+  assert.throws(() => arena.appendFan(1), RangeError);
+  assert.equal(arena.past.value.length, 1);
+  const controls = fanControls(b, 1);
+  for (const grip of ["left", "right", "inner", "outer", "turn"]) {
+    const from = world(b, controls[grip]);
+    const angle = grip === "left" ? -4 : 4;
+    const to =
+      grip === "outer" || grip === "inner"
+        ? world(b, { x: 0, y: controls[grip].y + 45 })
+        : world(
+            { ...b, ...center, rotation: angle },
+            { x: from.x - center.x, y: from.y - center.y },
+          );
+    const next = reshapeFan(b, grip, from, to, false);
+    assert.ok(
+      Math.hypot(fanCenter(next).x - center.x, fanCenter(next).y - center.y) <
+        1e-7,
+    );
+    if (grip === "outer") assert.equal(next.rows, 10);
+    else if (grip === "inner") assert.equal(next.cols, 13);
+    else if (grip === "turn")
+      assert.ok(Math.abs(next.rotation - b.rotation - 4) < 1e-6);
+    else {
+      assert.ok(sameRing(b, next));
+      assert.equal(next.fanAngle, 23);
+      assert.equal(next.rotation, b.rotation + angle / 2);
+    }
+  }
+  arena.undo();
+  assert.equal(arena.stats.value.total, 0);
+  arena.createFanSection({ rows: 4, firstRowSeats: 8, angle: 45 });
+  for (let i = 0; i < 7; i++) arena.appendFan(-1);
+  assert.throws(() => arena.appendFan(-1), RangeError);
+  assert.equal(arena.area.value.blocks.length, 8);
+  assert.equal(validate(arena.exportPlan()), undefined);
+  console.log(
+    "Ring center, controls, continuous joins, overlap and undo passed",
+  );
+}
+
+{
+  const { stadiumLayers, standEdge, joinTargets } =
+    await import("@ep/venue-core");
+  const { seats } = await import("@ep/venue-model");
+  const config = {
+    shape: "椭圆形",
+    tiers: 3,
+    height: 6,
+    setback: 3,
+    rise: 0.3,
+    rotation: 32.4,
+    length: 54,
+    width: 32,
+    rows: 8,
+    cols: 12,
+    count: 8,
+    straight: 3,
+    aisle: 0,
+    sweep: 360,
+    spacing: 3,
+  };
+  const center = { x: 152, y: -116 };
+  const stadium = createEditor(source);
+  stadium.createStadium(config, center);
+  assert.equal(validate(stadium.exportPlan()), undefined);
+  assert.deepEqual(
+    stadium.plan.value.areas.map((a) => a.elevation),
+    [0, 6, 12],
+  );
+  assert.ok(stadium.stats.value.areas[2] > stadium.stats.value.areas[0]);
+  for (const shape of ["椭圆形", "跑道式"]) {
+    const [layer] = stadiumLayers({ ...config, shape }, 0.03, "0", center);
+    const seen = new Set();
+    for (const b of layer) {
+      const end = standEdge(b, 1);
+      const next = layer.find((other) => {
+        const p = standEdge(other, -1);
+        return Math.hypot(p.at.x - end.at.x, p.at.y - end.at.y) < 0.01;
+      });
+      assert.ok(next, "zero-width seam must close");
+      seen.add(next.id);
+      const s = seats(b);
+      for (let i = 1; i < s.length; i++) {
+        if (s[i - 1].rowIndex !== s[i].rowIndex) continue;
+        const d = Math.hypot(s[i - 1].x - s[i].x, s[i - 1].y - s[i].y);
+        assert.ok(d > 18 && d < 23, "uniform seat pitch " + d);
+      }
+      const snap = joinTargets(
+        { ...next, x: next.x + 40, rotation: next.rotation + 10 },
+        layer,
+      );
+      const result = snap({ x: next.x + 3, y: next.y - 4 }, 6);
+      assert.ok(result);
+      assert.ok(Math.hypot(result.x - next.x, result.y - next.y) < 0.01);
+      assert.ok(
+        Math.abs(
+          Math.sin(((result.rotation - next.rotation) * Math.PI) / 180),
+        ) < 1e-6,
+      );
+    }
+    assert.equal(seen.size, layer.length);
+  }
+  stadium.undo();
+  assert.equal(stadium.plan.value.areas.length, 1);
+  assert.equal(stadium.stats.value.total, 0);
+  stadium.redo();
+  assert.equal(stadium.plan.value.areas.length, 3);
+  assert.throws(
+    () => stadium.createStadium({ ...config, height: 1 }, center),
+    RangeError,
+  );
+  assert.equal(stadium.plan.value.areas.length, 3);
+  console.log(
+    "Stadium tiers, ellipse pitch, track seams, snap rotation and atomic history passed",
+  );
+}
+
+{
+  const { sell, relocate } = await import("../apps/pc/src/tickets/stock.ts");
+  const { officeShow } = await import("../apps/pc/src/tickets/sales.ts");
+  const config = newShow(plan, 0);
+  const data = emptyStock();
+  const binding = { map: plan, show: config };
+  const [primary, secondary] = config.tickets;
+  primary.perOrder = 1;
+  const basket = [];
+  addItem(config, basket, row[0], secondary.name);
+  assert.equal(basket[0].ticket, secondary.id);
+  assert.ok(
+    conflicts(
+      config,
+      [line(row[0]), line(row[1])].map((i) => ({ ...i, ticket: primary.id })),
+      usage(data),
+    ),
+  );
+  data.locks.user = {
+    expires: Date.now() - 1,
+    items: [{ id: row[0].id, ticket: primary.id, qty: 1 }],
+  };
+  assert.throws(() => sell(data, "user", binding, 0), /到期/);
+  data.locks.user.expires = Date.now() + 60000;
+  config.office = {
+    discount: false,
+    override: false,
+    start: "",
+    end: "",
+    instructions: "",
+    only: [secondary.id],
+  };
+  assert.deepEqual(officeShow(config).tickets, [secondary]);
+  assert.throws(
+    () =>
+      sell(data, "user", binding, 0, {
+        method: "现金",
+        discount: 0,
+        override: null,
+      }),
+    /不可售/,
+  );
+  sell(data, "user", binding, 0);
+  const id = Object.keys(data.orders)[0];
+  assert.ok(checkUpdate(binding, { ...binding, map: shifted.map }, data));
+  assert.throws(() => reserve(data, [row[0].id], "", false));
+  config.allowMove = true;
+  config.startsAt = "2021-01-01T00:00";
+  assert.throws(
+    () => relocate(data, binding, id, row[0].id, row[1].id),
+    /不可自助/,
+  );
+  reserve(data, [row[1].id], "", false);
+  assert.throws(() => relocate(data, binding, id, row[0].id, row[1].id, true));
+  relocate(data, binding, id, row[0].id, row[2].id, true);
+  assert.equal(usage(data).sold.get(row[2].id), id);
+  assert.equal(usage(data).seats.has(row[0].id), false);
+  console.log("Sold inventory, office scope, expiry and relocation verified");
+}
