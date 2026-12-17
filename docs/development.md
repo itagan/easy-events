@@ -1,0 +1,72 @@
+# 分支开发与交付规范
+
+[仓库 Agent 入口](../AGENTS.md) · [开发手册](README.md)
+
+适用于功能、修复、文档和维护工作。每次只合并经过验证的任务。下文命令以修复示例为例，分支名按实际任务替换。
+
+## 1. 建立任务分支
+
+```sh
+git status --short --branch
+git branch -vv
+git remote -v
+git fetch origin main
+git switch main
+git merge --ff-only origin/main
+git switch -c fix/seat-selection
+```
+
+- 新需求可用 `feat/seat-search`，修复可用 `fix/seat-selection`。同一任务后续修改沿用原分支，下一任务另建新分支。
+- 命令逐步执行。工作区含无关改动时先隔离，禁止清空、覆盖或直接混入提交。当前已在 main 且只有本任务遗留的未提交修改时，先切新分支承接。
+- 远端暂时不可达时从本地 main 开始，记录基线，恢复后再核对差异。若存在未推送提交，先检查范围，避免把无关提交一同推送。
+
+## 2. 开发与验证
+
+先写出可复现操作、预期结果和验收边界。Bug 修复尽量用同一个用例验证修复前失败、修复后通过。按本次实际文件路径使用 git add，执行 git diff --cached 与 git diff --cached --check 后提交。
+
+```sh
+npm run verify
+git diff --check main...HEAD
+git status --short --branch
+```
+
+verify 在仓库根目录依次运行类型检查、文档链接检查、内核、接口契约、PC 浏览器和 Vue 2.7 SDK 回归。首次安装用 npm ci，浏览器测试需本机 Chrome。若验证后再改代码或解决冲突，重新验证最终版本。
+
+|变更|还需检查|
+|---|---|
+|画布与交互|实际操作缩放、拖拽、撤销、Esc 取消与小屏布局，检查生成的回归截图|
+|数据模型与接口|旧数据回读、字段转换、OpenAPI、失败响应与并发版本|
+|库存与订单|两个窗口并发、过期、取消、异常重试和已售保护|
+|设计稿|运行 npm run build:design，检查受影响页面和导出结果|
+
+测试失败不要合并，修复后重新运行。环境受阻时在任务分支保留提交，列明未完成的检查。
+
+## 3. 合并和推送
+
+先获取最新远端引用。确认 origin/main 和本地 main 均为已测试分支的祖先。若有新提交，先在任务分支整合，解决冲突并重跑 verify。确认工作区干净后再执行下列步骤，任一步失败即检查原因。
+
+```sh
+git fetch origin main
+git merge-base --is-ancestor origin/main HEAD
+git merge-base --is-ancestor main HEAD
+git switch main
+git merge --ff-only fix/seat-selection
+git log --oneline origin/main..main
+git push origin main
+git rev-parse main
+git ls-remote origin refs/heads/main
+git status --short --branch
+```
+
+快进合并让 main 指向已验证的提交。核对最后两条提交哈希一致后记录已同步。禁止强推或改写共享历史。无需自动删除任务分支。
+
+## 4. 失败与恢复
+
+|情况|处理|
+|---|---|
+|无法快进或远端先进|保留双方提交。在任务分支合入最新 main 和 origin/main，核对差异、重测、再次快进合并。|
+|权限、网络或保护规则拒绝推送|保留合并后的本地 main 与任务分支。说明失败原因、提交 ID 和领先数量，不绕过保护规则。|
+|推送后无法核验|标记远端状态待确认，恢复连接后先用 git ls-remote 核对。|
+|恢复后重试|先 fetch 并检查 git log --left-right --oneline main...origin/main。仅本地领先且范围正确时正常推送，分叉时按前述流程处理。|
+
+交付时说明任务分支、合并到 main 的提交、实际执行的验证、远端状态和剩余风险。推送失败时明确写出“已在本地保留，尚未同步远端”。

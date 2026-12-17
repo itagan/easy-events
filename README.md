@@ -1,5 +1,7 @@
 # EasyEvents
 
+[开发规范](docs/development.md) · [Agent 协作要求](AGENTS.md) · 合并前运行 `npm run verify`。
+
 [开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
 
 新同事可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。当前业务数据保存在浏览器，HTTP 契约用于后续联调。

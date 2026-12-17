@@ -24,7 +24,9 @@
     "test:vue27": "npm run build:sdk && npm run build -w @ep/vue27-example && node examples/vue27/test.mjs",
     "test": "npm run test:core && npm run test:contract && npm run test:pc && npm run test:vue27",
     "api:types": "openapi-typescript docs/api/openapi.yaml -o docs/api/generated.d.ts",
-    "test:contract": "npm run api:types && tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 docs/api/mapping.ts && tsx tests/contract.mjs"
+    "test:contract": "npm run api:types && tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 docs/api/mapping.ts && tsx tests/contract.mjs",
+    "test:docs": "node tests/docs.mjs",
+    "verify": "npm run typecheck && npm run test:docs && npm test"
   },
   "devDependencies": {
     "ajv": "^8.17.1",
