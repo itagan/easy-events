@@ -2,7 +2,7 @@
 
 [开发手册](README.md) · [数据流](flows.md) · [接口评审稿](api/README.md)
 
-PC 启动时只装配一个 DataApi。页面通过 Vue 注入取得它。默认实现只读写同源浏览器，尚未访问 HTTP 服务。现有存储键和数据格式继续可用。
+PC 启动时只装配一个 DataApi。页面通过 Vue 注入取得它。默认 Mock 只读写同源浏览器，HTTP 实现通过 OpenAPI 类型访问服务端。现有存储键和数据格式继续可用。
 
 ## 从哪里读代码
 
@@ -37,7 +37,7 @@ async function openPricing(plan: Plan) {
 }
 ```
 
-实际页面由 App 打开票务并把保存交给 editor.saveWorkspace，以便同步图库列表、冲突标记和已保存基线。revision 为 null 表示尚无已保存场次。Mock 将场次快照字符串作为版本令牌，外层只透传，不能解析、记录或拼入 URL。HTTP 实现可在适配器内将数值版本转换成字符串。
+实际页面由 App 打开票务并把保存交给 editor.saveWorkspace，以便同步图库列表、冲突标记和已保存基线。revision 为 null 表示尚无已保存场次。Mock 将场次快照字符串作为版本令牌，外层只透传，不能解析、记录或拼入 URL。HTTP 实现在适配器内将数值版本转换成字符串。
 
 ## 场次操作
 
@@ -56,15 +56,29 @@ async function openPricing(plan: Plan) {
 - 读取库存失败时锁住选择区并提供重试。写入失败后保留草稿或购物车，刷新库存。组件卸载时清理订阅与定时器，核单完成晚于离开时仍请求释放。
 - DataError.code 用于区分 PLAN_CONFLICT、REVISION_CONFLICT、INVALID_DATA、READ_FAILED、SAVE_FAILED、PARTIAL_SAVE、LOCK_UNAVAILABLE 等。已有的纯业务规则仍可能抛普通 Error。遇到 PARTIAL_SAVE 先核对两份存储，不能假定提交成功。
 
-## 正式接入时如何替换
+## 切换 HTTP 模式
 
-1. 在 data/http 下实现同一份 DataApi 和 StockApi，通过 [OpenAPI](api/openapi.yaml) 生成传输类型，参考 [mapping.ts](api/mapping.ts) 处理金额、时区和键名。编码时不要将 docs 下的样例直接当运行时依赖。
-2. 更换 main.ts 的 provider。不要在业务组件增加 Mock 开关，也不要在远程写失败时回退本地。接入时同步调整界面上的本机模拟提示。
-3. 当前 listPlans 返回完整 Plan 数组。正式列表返回分页摘要，需由适配器加载详情，或将图库改为按需打开。保存单图走 saveWorkspace 时原样保留其他场次，不能拿旧的 bindings 覆盖新配置。
-4. 当前 Stock 含本机全部锁和订单，用于 PC 演练。线上库存为聚合读模型，需按权限组合 getInventory、getControl 和 listOrders。不能给观众下发其他人的订单、预留原因或锁 ID。若改用聚合数量，优先在 useStock 与 usage 之间调整视图模型。
-5. HTTP 命令带服务端版本与幂等键，超时重试沿用原键。返回订单或 204 等响应后，适配器按需重新拉取库存。写入已成功但补读失败时应提示刷新，不能再次创建交易。身份、价格、占用、版本与事务均由后端最终判定。
+复制 [apps/pc/.env.example](../apps/pc/.env.example) 到同目录的 .env.local。使用下列配置后重启 `npm run dev:pc`。生产环境需重新构建。变量缺省或来源留空时使用 mock，拼写错误直接报错。HTTP 失败不会回退 Mock，两种来源不会相互迁移数据。
+
+```dotenv
+VITE_DATA_SOURCE=http
+VITE_API_BASE_URL=/api/v1
+```
+
+地址可填同源路径或受信任的 HTTPS 服务根地址，包含版本前缀。跨域需放行 Authorization、Content-Type、Idempotency-Key 和相应 HTTP 方法。Vite 配置会编进客户端，禁止写入凭据。由登录宿主在 PC 启动前提供返回原始令牌的函数，允许返回 Promise。未登录时可在登录后点击重新加载。切换用户或组织须重新载入页面，清除内存中的上一份工作区。
+
+```ts
+// session 是宿主已有的会话服务
+window.easyEventsAccessToken = () => session.getAccessToken()
+```
+
+- [配置入口](../apps/pc/src/data/config.ts) 选择实现。[HTTP 客户端](../apps/pc/src/data/http/client.ts) 使用 openapi-fetch，对照 [OpenAPI](api/openapi.yaml) 生成的 paths 约束全部 15 个操作。开发、类型检查、构建前自动生成声明。每次请求读取 Bearer 凭据。单次请求超时 15 秒，网络异常、超时、502、503、504 自动重试一次，同一写请求复用 UUID 和正文。HttpError 保留状态码和 detail，包括 requestId、fields 和 placeIds。结果不明时先刷新核对，手动重提会生成新键。
+- [工作区](../apps/pc/src/data/http/index.ts) 每页 100 条，最多并发读取 4 份详情。当前图库需要完整图，图多时首次加载成本较高。空库打开空白草稿，首次保存传 revision=0。单图保存原样带回所有场次，配置编辑使用[金额和时间转换](../apps/pc/src/data/http/mapping.ts)。界面按浏览器当地时间编辑，提交 UTC，已有场次保留 timeZone，新场次采用浏览器时区。并发冲突保留草稿，刷新或另存后再编辑。
+- [场次库存](../apps/pc/src/data/http/stock.ts) 在已授权的 PC 工作区中运行。PREVIEW 离线核价。BUYER 和 COUNTER 读取聚合库存及 MINE 订单，CONTROL 读取售控和 ALL 订单。已保存场次的核单、下单、预留和换座会写入配置的服务器。联调只使用隔离测试账号和场次。listShows、getCatalog 已封装供后续独立观众端接入，PC 编辑器仍从工作区读取场次。
+- 每 15 秒、窗口恢复焦点及写入后刷新库存，拒绝旧 stockVersion 和不一致的配置版本。usage 使用聚合占用量，已知订单只补充归属，避免重复计数。锁座倒计时由 expiresAt 与 serverTime 校正。锁 ID 只在当前页面内存中保留。换座先核对订单版本，再提交 orderVersion。鉴权、核价、幂等和事务由服务端最终裁决。
 
 ## 验证
 
+- `npm run test:http` 使用[本地 HTTP 服务](../tests/http.mjs)测试分页、请求重放、版本冲突、库存和订单读写。PC 测试另有[浏览器模式切换](../apps/pc/tests/http.mjs)，拦截请求验证凭据、保存及存储隔离。
 - `npm run test:data` 运行[数据层测试](../tests/data.mjs)，覆盖旧格式、失败回滚、版本冲突、渠道限制、重复提交、换座、库存隔离和页面存储访问边界。
 - `npm run test:pc` 包含[图库与读取重试](../apps/pc/tests/library.mjs)、[跨窗口抢座](../apps/pc/tests/stock.mjs)与[订单流程](../apps/pc/tests/parity.mjs)。均使用隔离浏览器上下文。

@@ -5,3 +5,4 @@ dist
 test-results/
 
 docs/api/generated.d.ts
+.env*.local

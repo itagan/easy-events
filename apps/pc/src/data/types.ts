@@ -46,6 +46,7 @@ export interface StockApi {
   moveSeat(input: SeatMove): Promise<Stock>;
 }
 export interface DataApi {
+  readonly mode: "mock" | "http";
   listPlans(): Promise<Plan[]>;
   savePlan(plan: Plan): Promise<Plan[]>;
   getWorkspace(plan: Plan): Promise<Workspace>;

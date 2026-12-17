@@ -18,6 +18,7 @@ export type Binding = { custom?: boolean; show: Show; map: Plan };
 export type Hold = { reason: string; at: number };
 export type Lock = {
   channel?: "BUYER" | "COUNTER";
+  subtotalCents?: number;
   expires: number;
   items: { id: string; ticket: string; qty: number }[];
 };
@@ -30,6 +31,12 @@ export type Order = {
   counter?: CounterSale;
 };
 export type Stock = {
+  aggregate?: {
+    seats: Record<string, number>;
+    tickets: Record<string, number>;
+    sold: string[];
+    expires: Record<string, string>;
+  };
   orders: Record<string, Order>;
   holds: Record<string, Hold>;
   locks: Record<string, Lock>;
@@ -41,6 +48,25 @@ export function usage(stock: Stock, except?: string) {
   const sold = new Map<string, string>();
   for (const [orderId, order] of Object.entries(stock.orders))
     for (const item of order.items) sold.set(item.id, orderId);
+  // Server totals already include the visible orders and our own locks.
+  if (stock.aggregate) {
+    const a = stock.aggregate;
+    for (const id of a.sold) if (!sold.has(id)) sold.set(id, "");
+    for (const [id, n] of Object.entries(a.seats)) if (n > 0) seats.set(id, n);
+    for (const [id, n] of Object.entries(a.tickets))
+      if (n > 0) tickets.set(id, n);
+    function subtract(map: Map<string, number>, key: string, qty: number) {
+      const rest = (map.get(key) ?? 0) - qty;
+      if (rest > 0) map.set(key, rest);
+      else map.delete(key);
+    }
+    if (except)
+      for (const item of stock.locks[except]?.items ?? []) {
+        subtract(seats, item.id, item.qty);
+        subtract(tickets, item.ticket, item.qty);
+      }
+    return { seats, tickets, sold };
+  }
   for (const lock of [
     ...Object.entries(stock.locks)
       .filter(([id]) => id !== except)

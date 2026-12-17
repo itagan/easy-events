@@ -1,6 +1,14 @@
 import { createApp } from "vue";
 import Root from "./Root.vue";
 import { dataKey } from "./data";
-import { createMockApi } from "./data/mock";
+import { createDataApi } from "./data/config";
 import "./style.css";
-createApp(Root).provide(dataKey, createMockApi()).mount("#app");
+createApp(Root)
+  .provide(
+    dataKey,
+    createDataApi({
+      VITE_DATA_SOURCE: import.meta.env.VITE_DATA_SOURCE,
+      VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
+    }),
+  )
+  .mount("#app");

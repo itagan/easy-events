@@ -60,6 +60,7 @@ export function createMockApi(store: MockStorage = browserStorage): DataApi {
     ];
   }
   return {
+    mode: "mock",
     async listPlans() {
       baseline = plansFrom(store.read(plansKey));
       return clone(baseline?.length ? baseline : (seed ??= [sample()]));

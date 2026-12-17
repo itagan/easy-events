@@ -2,7 +2,7 @@
 
 [开发手册](../README.md) · [OpenAPI 3.1](openapi.yaml) · [转换代码](mapping.ts) · [示例报文](flow.json) · [现有本地流程](../flows.md)
 
-**评审稿，尚未部署。** 路由、角色、版本策略与错误码均为建议。PC 仍使用本机模拟。将 openapi.yaml 导入支持 OpenAPI 3.1 的工具可查看请求体、响应体和必填字段。接口仅覆盖当前场馆和指定座业务。在线支付、退款与验票需要独立设计。
+**评审稿，尚未部署。** 路由、角色、版本策略与错误码均为建议。PC 默认使用 Mock，已提供[可切换的 HTTP 实现](../data-access.md)。将 openapi.yaml 导入支持 OpenAPI 3.1 的工具可查看请求体、响应体和必填字段。接口仅覆盖当前场馆和指定座业务。在线支付、退款与验票需要独立设计。
 
 ## 快速使用
 
@@ -28,7 +28,7 @@ type ApiError = components["schemas"]["Error"]
 
 |方法与相对路径|operationId|输入 → 成功响应|前端接入点|
 |---|---|---|---|
-|GET /plans|listPlans|cursor、limit → 图库摘要页|editor 初始化与图库，点击后按需加载详情|
+|GET /plans|listPlans|cursor、limit → 图库摘要页|editor 初始化与图库，目前最多并发加载 4 份详情|
 |GET P|getWorkspace|planId → Workspace|打开图、初始化 records|
 |PUT P|saveWorkspace|Workspace → 新 Workspace|DataApi.savePlan 与 saveWorkspace 共用|
 |GET P/shows|listShows|cursor、limit → 可见场次摘要页|观众排期，只返回场次名、时间、时区、ID 和版本|
@@ -54,7 +54,7 @@ type ApiError = components["schemas"]["Error"]
 |库存与订单|Inventory.revision 对应工作区版本。stockVersion 按场次随有效占用变化递增，过期释放也需推进。Order.version 是换座并发版本，Order.revision 记录购票时配置。不要用图格式版本做并发控制。|
 |请求重放|每次逻辑写入生成 UUID，放在 Idempotency-Key。服务端按组织、身份、方法、路径和键去重，绑定正文摘要，建议保留至少 24 小时。同键同内容返回第一次结果，同键不同内容返回 409。授权后先查重，再判定锁或版本，防止成功后重试被误判为过期。|
 |计价|币种暂定 CNY，接口金额一律整数分。price → priceCents，links → linksCents，空值继承原价，0 免费，缺键未关联。现场 override 从元转 overrideCents，缺省沿用应付总额。服务端重算单价、附加项和折扣，禁止直接接收客户端总价。|
-|时间|接口使用含时区偏移的 RFC 3339，场次携带 IANA timeZone。无时间省略字段。UI 的 datetime-local 由 VenueClock 按场馆时区转换。往返示例仅覆盖东八区，不能把固定偏移用作全球时区实现。倒计时用 expiresAt 减 serverTime 校正后递减，最终是否过期由服务端判定。|
+|时间|接口使用含时区偏移的 RFC 3339，场次携带 IANA timeZone。无时间省略字段。PC 的 datetime-local 按浏览器当地时间显示和编辑，保存时编码为 UTC 并保留已有场次的 timeZone。倒计时用 expiresAt 减 serverTime 校正后递减，最终是否过期由服务端判定。|
 |权限|组织从会话解析，逐个验证图、场次、锁和订单归属。观众不读工作区、预留原因、员工说明或他人订单。现场折扣、改价、赠票和代换座需授权及审计。导出附录使用独立受控查询。|
 
 ## 一次完整联调
@@ -111,7 +111,7 @@ Idempotency-Key: 053b7453-befb-43a9-b81b-df09a8604bb8
 
 ## 接入顺序
 
-1. **图库和场次**　按 [PC 数据访问层](../data-access.md) 实现远程适配器，替换 main.ts 中的 Mock 注入。列表加载和详情分开，避免上传整个图库。
+1. **图库和场次**　按 [PC 数据访问层](../data-access.md) 配置 HTTP 模式和登录凭据。列表加载和详情分开，避免上传整个图库。
 2. **观众只读**　对接 listShows、getCatalog、getInventory。用 showId 隔离缓存，切场取消旧请求。先用轮询和窗口回前台刷新，丢弃旧 stockVersion。配置版本变化重新加载图。服务端需与 seats 展开算法使用相同版本和回归样例。
 3. **交易写入**　在 StockApi 的显式命令中调用远程接口。现有 reserve、sell、relocate 仅供本地模拟和回归对照。远端成功后按返回结果更新 UI，不能把整个 Stock 发给后端，也不能在请求失败时静默回退到本机售出。
 4. **运营和订单**　接入 getControl、changeHolds、订单列表和换座。分页拉取打印附录，校验权限。现场渠道走同一个库存事务，避免独立扣减。

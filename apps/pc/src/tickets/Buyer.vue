@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useData } from "../data";
+const remote = useData().mode === "http";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import {
   Minus,
@@ -71,7 +73,7 @@ const used = computed(() => usage(stock.value, lockId.value));
 const pending = ref(false);
 const countdown = computed(() => {
   const seconds = Math.min(
-    900,
+    remote ? Infinity : 900,
     Math.max(
       0,
       Math.ceil(
@@ -166,7 +168,8 @@ defineExpose({ total, collapse });
 const sum = computed(
   () =>
     payable(
-      totalCents(props.show, cart.value) +
+      (stock.value.locks[lockId.value]?.subtotalCents ??
+        totalCents(props.show, cart.value)) +
         (review.value
           ? Math.round((props.show.extra?.price ?? 0) * 100) *
             Number(extra.value)
@@ -562,7 +565,9 @@ onBeforeUnmount(() => {
           <option>票价从低到高</option>
         </select>
         <button @click="prices = true">全部价格</button>
-        <button v-if="shared" @click="orders = true">模拟订单</button>
+        <button v-if="shared" @click="orders = true">
+          {{ remote ? "订单" : "模拟订单" }}
+        </button>
         <button @click="expanded = !expanded">
           {{ expanded ? "退出全屏" : "全屏选座" }}
         </button>
@@ -676,7 +681,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="summary">
         <h3>
-          {{ review ? "模拟订单明细" : "已选票座" }}<span class="space" /><small
+          {{ review ? (remote ? "订单明细" : "模拟订单明细") : "已选票座"
+          }}<span class="space" /><small
             >{{ total }} {{ show.limit ? "/ " + show.limit : "" }} 张</small
           >
         </h3>
@@ -738,7 +744,8 @@ onBeforeUnmount(() => {
         </p>
         <template v-if="review && original?.office">
           <label class="row"
-            >模拟收款<select aria-label="收款方式" v-model="counter.method">
+            >{{ remote ? "收款方式" : "模拟收款"
+            }}<select aria-label="收款方式" v-model="counter.method">
               <option>现金</option>
               <option>刷卡机</option>
               <option>赠票</option>
@@ -785,10 +792,10 @@ onBeforeUnmount(() => {
           :disabled="pending || !!invalid || closed"
           @click="submit"
         >
-          提交模拟订单
+          {{ remote ? "提交订单" : "提交模拟订单" }}
         </button>
         <p v-if="shared && review" class="locktime">
-          本机锁座剩余 {{ countdown }}
+          {{ remote ? "锁座剩余" : "本机锁座剩余" }} {{ countdown }}
         </p>
         <p class="warn" role="alert" v-if="warning || invalid">
           {{ warning || invalid }}
@@ -808,18 +815,22 @@ onBeforeUnmount(() => {
           :disabled="pending || !total || (!review && (!!invalid || closed))"
           @click="checkout"
         >
-          {{ review ? "返回选座" : "核对模拟订单" }}
+          {{ review ? "返回选座" : remote ? "核对订单" : "核对模拟订单" }}
         </button>
         <p>
           {{
             shared
-              ? "核单锁座 15 分钟。提交将记为本机已售，不收款。"
+              ? remote
+                ? "核单将锁定服务器库存，提交将创建真实订单。"
+                : "核单锁座 15 分钟。提交将记为本机已售，不收款。"
               : "未保存的试选仅核价，不共享锁座。"
           }}
         </p>
       </div>
     </div>
-    <div class="shield" v-if="review">模拟订单 · {{ show.name }}</div>
+    <div class="shield" v-if="review">
+      {{ remote ? "订单" : "模拟订单" }} · {{ show.name }}
+    </div>
   </div>
 </template>
 <style scoped>

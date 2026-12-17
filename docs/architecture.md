@@ -22,6 +22,9 @@ flowchart TB
   Rules --> StockApi["StockApi"]
   API --> Mock["data/mock"]
   StockApi --> Mock
+  API --> HTTP["data/http"]
+  StockApi --> HTTP
+  HTTP --> Server["OpenAPI v0.1"]
   Mock --> Storage[(localStorage)]
   SDK["Vue 2.7 → VenueEditor"] --> Renderer
   SDK --> Core
@@ -58,4 +61,4 @@ flowchart TB
 1. 改变座位局部几何时，检查 shapeFor 的 WeakMap 缓存键。新增仅影响外观的字段还应检查 scene.ts 的监听列表。只更改平移和旋转无需重新推导所有局部座位。
 2. 参数拖动希望只撤销一步时，开始前取 snapshot，结束后 commit。取消要恢复起点。不要在每个 pointermove 发起保存或写入历史。
 3. 新增持久字段时补齐工厂默认值和旧图缺省逻辑。旧的 JSON 从存储直接解析，TypeScript 声明不会自动迁移它。新增算法要同时跑内核、PC 和 SDK 测试。
-4. 联调时在 main.ts 注入实现 DataApi 的适配器。状态由页面持有，异步请求及 DTO 转换放在适配层，不能把请求逻辑加进渲染回调。详见[接入顺序](api/README.md#接入顺序)。
+4. 联调时按[数据访问层](data-access.md)切换 HTTP 模式，main.ts 统一注入 DataApi。状态由页面持有，异步请求及 DTO 转换放在适配层，不能把请求逻辑加进渲染回调。详见[接入顺序](api/README.md#接入顺序)。

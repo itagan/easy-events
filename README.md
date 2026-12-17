@@ -4,7 +4,7 @@
 
 [开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [PC 数据访问层](docs/data-access.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
 
-新同事可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。当前业务数据保存在浏览器，HTTP 契约用于后续联调。
+新同事可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。PC 默认使用浏览器 Mock。在 apps/pc/.env.local 设置 `VITE_DATA_SOURCE=http` 和 `VITE_API_BASE_URL=/api/v1` 后重启，按[HTTP 接入说明](docs/data-access.md)提供登录凭据。
 
 PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单独管理依赖和构建配置。开发环境使用 Node 22 和 npm 10。
 

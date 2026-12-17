@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useData } from "../data";
+const remote = useData().mode === "http";
 import { computed, ref } from "vue";
 import Sheet from "./Sheet.vue";
 import type { SeatMove } from "../data";
@@ -23,7 +25,7 @@ const orders = computed(() =>
     .map(([id, o]) => ({
       ...o,
       id,
-      rows: o.items.map((i) => ({ ...i, place: byId.get(i.id)! })),
+      rows: o.items.map((i) => ({ ...i, place: byId.get(i.id) })),
     })),
 );
 const edit = ref<{ order: string; from: Place }>(),
@@ -62,8 +64,10 @@ async function move() {
 }
 </script>
 <template>
-  <Sheet title="本机模拟订单" @close="$emit('close')">
-    <p v-if="!orders.length">当前场次还没有模拟订单。</p>
+  <Sheet :title="remote ? '订单' : '本机模拟订单'" @close="$emit('close')">
+    <p v-if="!orders.length">
+      {{ remote ? "暂无可见订单。" : "当前场次还没有模拟订单。" }}
+    </p>
     <p v-else>
       {{
         operator
@@ -81,11 +85,13 @@ async function move() {
       {{ o.counter ? "现场" + o.counter.method : "观众选座" }}
       <p v-if="o.extra">{{ o.extra.name }} × {{ o.extra.qty }}</p>
       <div v-for="(i, index) in o.rows" :key="index" class="row">
-        {{ label(i.place) }} ·
+        {{ i.place ? label(i.place) : i.id }} ·
         {{ show.tickets.find((t) => t.id === i.ticket)?.name }} × {{ i.qty
         }}<span class="space" />
         <button
-          v-if="!i.place.standing && (operator || canMove(show, now))"
+          v-if="
+            i.place && !i.place.standing && (operator || canMove(show, now))
+          "
           @click="
             edit = { order: o.id, from: i.place };
             target = '';

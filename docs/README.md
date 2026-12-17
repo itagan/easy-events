@@ -2,7 +2,7 @@
 
 [开发规范](development.md) · [Agent 协作要求](../AGENTS.md) · 合并前运行 `npm run verify`。
 
-适用范围为仓库中的 PC 编辑器、本机票务模拟和 Vue 2.7 接入示例。当前代码没有调用本文定义的 HTTP 服务。文中“现状”可在源码或本机复现，“提案”供前后端评审。
+适用范围为仓库中的 PC 编辑器、本机票务模拟和 Vue 2.7 接入示例。PC 默认使用 Mock，可切换到 [HTTP 适配器](../apps/pc/src/data/http/index.ts)。文中“现状”可在源码或本机复现，“提案”供前后端评审。
 
 |现在要做什么|从这里开始|对应代码|
 |---|---|---|
@@ -37,6 +37,7 @@ npm run dev:pc
 |`npm run test:core`|几何、手势、历史、分区、孤座、库存和售出保护|
 |`npm run test:data`|本地适配器、并发版本、回滚、库存命令、访问边界|
 |`npm run test:contract`|生成接口类型、编译转换示例、校验结构与真实示例图往返，不向外发请求|
+|`npm run test:http`|使用临时本地 HTTP 服务验证接口与异常处理|
 |`npm run test:pc`|生产构建与 Chrome 浏览器用例，依赖本机 Chrome，截图在 apps/pc/test-results|
 |`npm run test:vue27`|构建 SDK、运行 Vue 2.7 示例并验证挂载和销毁|
 |`npm test`|以上核心、数据层、契约、PC、Vue 2.7 测试，类型检查另跑|

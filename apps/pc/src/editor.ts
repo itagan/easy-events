@@ -79,13 +79,14 @@ export function editor(
         conflict.value = false;
         if (JSON.stringify(plan.value) === JSON.stringify(next))
           core.markSaved();
-        if (!workspace) notify("已保存到本机浏览器");
+        if (!workspace)
+          notify(api.mode === "http" ? "已保存到服务器" : "已保存到本机浏览器");
       }
       return "workspace" in result ? result.workspace : undefined;
     } catch (e) {
       if (
         e instanceof DataError &&
-        e.code === "PLAN_CONFLICT" &&
+        (e.code === "PLAN_CONFLICT" || e.code === "REVISION_CONFLICT") &&
         plan.value === editing
       )
         conflict.value = true;

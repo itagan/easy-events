@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useData } from "../data";
+const remote = useData().mode === "http";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { Maximize, Minus, Plus, Lock, Unlock, Scan } from "@lucide/vue";
 import { createEditor } from "@ep/venue-core";
@@ -41,6 +43,8 @@ const ids = ref<string[]>([]),
 const places = inventory(props.plan).filter((p) => !p.standing);
 const expires = computed(() => {
   const times = new Map<string, string>();
+  for (const [id, at] of Object.entries(stock.value.aggregate?.expires ?? {}))
+    times.set(id, new Date(at).toLocaleTimeString("zh-CN"));
   for (const lock of Object.values(stock.value.locks)) {
     const time = new Date(lock.expires).toLocaleTimeString("zh-CN");
     for (const item of lock.items) times.set(item.id, time);
@@ -173,7 +177,9 @@ onBeforeUnmount(() => {
           :stock="stock"
           @close="printing = false"
         />
-        <button @click="orders = true">模拟订单</button>
+        <button @click="orders = true">
+          {{ remote ? "订单" : "模拟订单" }}
+        </button>
         <Orders
           v-if="orders"
           operator
@@ -218,7 +224,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div class="side" :inert="!ready || !!stockError">
-      <h3>指定座售控<span class="space" /><small>本机模拟</small></h3>
+      <h3>
+        指定座售控<span class="space" /><small>{{
+          remote ? "服务器库存" : "本机模拟"
+        }}</small>
+      </h3>
       <select v-model="band" aria-label="售控价位区">
         <option value="">全部价位区</option>
         <option v-for="b in plan.bands" :key="b.id" :value="b.id">

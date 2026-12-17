@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useData } from "../data";
+const remote = useData().mode === "http";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { Plus, Trash2, ArrowLeft, Ticket, Armchair, Save } from "@lucide/vue";
 import { type Plan, uid } from "@ep/venue-model";
@@ -186,7 +188,9 @@ async function save() {
     records.value = clone(next.bindings);
     savedRecords.value = next.bindings;
     saved.value = JSON.stringify(next.bindings);
-    message.value = "座位图与场次配置已保存到本机";
+    message.value = remote
+      ? "座位图与场次配置已保存到服务器"
+      : "座位图与场次配置已保存到本机";
   } catch (e) {
     message.value = (e as Error).message;
   } finally {
@@ -264,7 +268,9 @@ onBeforeUnmount(() => {
         control
           ? "场次售控 · 已保存版本"
           : counter
-            ? "现场售票 · 本机模拟"
+            ? remote
+              ? "现场售票 · 服务器库存"
+              : "现场售票 · 本机模拟"
             : preview
               ? "观众试选"
               : "场次票务"
@@ -473,7 +479,7 @@ onBeforeUnmount(() => {
                       end: '',
                     }
               "
-            />启用模拟售票处</label
+            />{{ remote ? "启用售票处" : "启用模拟售票处" }}</label
           >
           <template v-if="show.office">
             <p>保存后从左侧进入，库存与观众共享。</p>
@@ -605,7 +611,11 @@ onBeforeUnmount(() => {
         </div>
         <p>原价为 0 即免费。额外限量为本地扩展，留空仅按座位库存售卖。</p>
         <p>
-          复制场次后可独立调整价格和座位图。所有价格、限量及场次均为模拟数据，保存后共享本机试选锁座与限量。
+          复制场次后可独立调整价格和座位图。{{
+            remote
+              ? "已保存场次使用服务器库存，试选核单会实际锁座。"
+              : "所有价格、限量及场次均为模拟数据，保存后共享本机试选锁座与限量。"
+          }}
         </p>
       </div>
     </div>
@@ -615,7 +625,9 @@ onBeforeUnmount(() => {
         message ||
         (dirty
           ? "有未保存的票务修改"
-          : "本机模拟场次 · 保存时同时保存座位图及全部场次")
+          : remote
+            ? "服务器场次 · 时间按浏览器本地时区显示"
+            : "本机模拟场次 · 保存时同时保存座位图及全部场次")
       }}
     </div>
   </dialog>

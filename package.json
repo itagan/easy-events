@@ -22,12 +22,13 @@
     "build:sdk": "tsc -p packages && vite build --config packages/venue-renderer/vite.sdk.ts && rollup -c packages/venue-renderer/rollup.types.mjs",
     "dev:vue27": "npm run build:sdk && npm run dev -w @ep/vue27-example",
     "test:vue27": "npm run build:sdk && npm run build -w @ep/vue27-example && node examples/vue27/test.mjs",
-    "test": "npm run test:core && npm run test:data && npm run test:contract && npm run test:pc && npm run test:vue27",
+    "test": "npm run test:core && npm run test:data && npm run test:http && npm run test:contract && npm run test:pc && npm run test:vue27",
     "api:types": "openapi-typescript docs/api/openapi.yaml -o docs/api/generated.d.ts",
     "test:contract": "npm run api:types && tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 docs/api/mapping.ts && tsx tests/contract.mjs",
     "test:docs": "node tests/docs.mjs",
     "verify": "npm run typecheck && npm run test:docs && npm test",
-    "test:data": "tsx tests/data.mjs"
+    "test:data": "tsx tests/data.mjs",
+    "test:http": "tsx tests/http.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1",

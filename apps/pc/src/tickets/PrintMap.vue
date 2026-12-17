@@ -231,7 +231,7 @@ onBeforeUnmount(() =>
           {{ p.area }} · {{ p.section }} · {{ p.label }}　{{
             stock.holds[p.id]
               ? "预留 · " + (stock.holds[p.id].reason || "未填原因")
-              : "已售 · " + stock.orders[used.sold.get(p.id)!].guest
+              : "已售 · " + (stock.orders[used.sold.get(p.id)!]?.guest ?? "—")
           }}
         </p>
       </article>
