@@ -16,6 +16,7 @@ import {
   local,
   pointerRotation,
   type Block,
+  type Shape,
   type Point,
   transform,
 } from "@ep/venue-model";
@@ -225,6 +226,36 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
     e.preventDefault();
     return true;
   }
+  const cells = new WeakMap<Shape, Map<string, number[]>>();
+  function seatAt(o: Shape, q: Point) {
+    const match = (s: (typeof o.list)[number]) =>
+      Math.abs(s.x - q.x) < 9 && Math.abs(s.y - q.y) < 9;
+    if (o.list.length < 500) return o.list.find(match);
+    let index = cells.get(o);
+    if (!index) {
+      index = new Map();
+      for (const [i, s] of o.list.entries()) {
+        const k = Math.floor(s.x / 32) + ":" + Math.floor(s.y / 32);
+        if (!index.has(k)) index.set(k, []);
+        index.get(k)!.push(i);
+      }
+      cells.set(o, index);
+    }
+    let best = Infinity;
+    for (
+      let i = Math.floor((q.x - 9) / 32);
+      i <= Math.floor((q.x + 9) / 32);
+      i++
+    )
+      for (
+        let j = Math.floor((q.y - 9) / 32);
+        j <= Math.floor((q.y + 9) / 32);
+        j++
+      )
+        for (const n of index.get(i + ":" + j) ?? [])
+          if (n < best && match(o.list[n])) best = n;
+    return o.list[best];
+  }
   function hit(p: Point) {
     const stack = [...shapes.value].reverse();
     // Handles stay reachable even where two groups overlap.
@@ -271,6 +302,8 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
       if (Math.hypot(q.x, q.y - o.cy + o.h / 2 + 19) < 10)
         return { o, rotate: true };
       if (
+        !o.b.path &&
+        !o.b.boundaryId &&
         Math.abs(Math.abs(q.x) - o.w / 2) < 7 &&
         Math.abs(Math.abs(q.y - o.cy) - o.h / 2) < 7
       )
@@ -281,9 +314,7 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
       if (Math.abs(q.x) > o.w / 2 || Math.abs(q.y - o.cy) > o.h / 2) continue;
       const polygon = polygonPoints(o.b);
       if (polygon && !inside(polygon, q)) continue;
-      const seat = o.list.find(
-        (s) => Math.abs(s.x - q.x) < 9 && Math.abs(s.y - q.y) < 9,
-      );
+      const seat = seatAt(o, q);
       if (!seat && o.clipped) continue;
       if (
         !seat &&
@@ -419,17 +450,28 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
             : found.corner
               ? "resize"
               : "move";
+      let moving = ed.selected.value;
       if (d.mode === "move") {
-        if (b.kind === "rows" && chosen.value.size === 1)
+        const group = new Set(chosen.value);
+        for (const grid of ed.area.value.blocks)
+          if (
+            grid.boundaryId &&
+            (group.has(grid.id) || group.has(grid.boundaryId))
+          ) {
+            group.add(grid.id);
+            group.add(grid.boundaryId);
+          }
+        moving = ed.area.value.blocks.filter((o) => group.has(o.id));
+        if (b.kind === "rows" && group.size === 1)
           d.join = joinTargets({ ...b }, ed.area.value.blocks);
-        if (ed.avoid.value && ed.selected.value.some((b) => b.kind === "rows"))
-          d.blocked = obstacles(shapes.value, chosen.value);
-        d.moving = bounds(shapes.value.filter((o) => chosen.value.has(o.b.id)));
+        if (ed.avoid.value && moving.some((b) => b.kind === "rows"))
+          d.blocked = obstacles(shapes.value, group);
+        d.moving = bounds(shapes.value.filter((o) => group.has(o.b.id)));
         d.targets = shapes.value
-          .filter((o) => !chosen.value.has(o.b.id))
+          .filter((o) => !group.has(o.b.id))
           .map((o) => bounds([o]));
       }
-      d.poses = ed.selected.value
+      d.poses = moving
         .filter((o) => d.mode === "move" || d.grip || o === b)
         .map((b) => ({
           b,
@@ -862,7 +904,7 @@ export function createInteraction(ed: Editor, port: InteractionPort) {
       Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y) * port.scale() > 3
     ) {
       const moving = shapes.value
-        .filter((o) => chosen.value.has(o.b.id))
+        .filter((o) => d.poses.some(({ b }) => b.id === o.b.id))
         .flatMap(({ b, list }) => list.map((s) => world(b, s)));
       const shift = clearPosition(moving, d.blocked);
       if (!shift) {

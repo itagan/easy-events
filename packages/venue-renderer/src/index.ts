@@ -52,7 +52,10 @@ export function createScene(ed: Editor) {
     screenAt: (x, y) => view.toScreen(x, y),
     origin: () => ({ x: view.x, y: view.y }),
     scale: () => view.scale.x,
-    pan: (x, y) => view.position.set(x, y),
+    pan: (x, y) => {
+      view.position.set(x, y);
+      sync();
+    },
     capture(id) {
       view.plugins.pause("wheel");
       app.canvas.setPointerCapture(id);
@@ -197,6 +200,15 @@ export function createScene(ed: Editor) {
         entry.node.destroy({ children: true });
         cache.delete(id);
       }
+    // Quantized overscan keeps cached labels stable during small pans.
+    const unitSize = 192 / view.scale.x;
+    const edge = (px: number) => Math.floor(px / 192) * unitSize;
+    const visible = {
+      x: edge(-view.x) - unitSize,
+      y: edge(-view.y) - unitSize,
+      right: edge(app.screen.width - view.x) + 2 * unitSize,
+      bottom: edge(app.screen.height - view.y) + 2 * unitSize,
+    };
     blocks.forEach((o, index) => {
       const b = o.b;
       if (b.layout === "扇形" && selection.has(b.id))
@@ -229,6 +241,23 @@ export function createScene(ed: Editor) {
             .stroke({ color: y < 0 ? "#08776d" : "white", width: 2 * unit });
         }
       }
+      const extent = Math.hypot(o.w, o.h) / 2 + Math.abs(o.cy) + 40;
+      if (
+        b.x + extent < visible.x ||
+        b.y + extent < visible.y ||
+        b.x - extent > visible.right ||
+        b.y - extent > visible.bottom
+      ) {
+        const hidden = cache.get(b.id);
+        if (hidden) hidden.node.visible = false;
+        return;
+      }
+      const clip =
+        o.list.length >= 1000 &&
+        (detail ||
+          extent * view.scale.x > Math.max(app.screen.width, app.screen.height))
+          ? visible
+          : undefined;
       const marked = selection.has(b.id)
         ? "block"
         : selection.size
@@ -242,6 +271,8 @@ export function createScene(ed: Editor) {
         blocks.some(({ b: other }) => other !== b && sameRing(b, other));
       const key = JSON.stringify([
         joined,
+        clip,
+        clip && [b.x, b.y, b.rotation],
         (b.stadiumId || b.layout === "扇形") &&
           Math.cos((b.rotation * Math.PI) / 180) < 0,
         b.layout === "扇形" && selection.size === 1 && marked === "block",
@@ -262,11 +293,19 @@ export function createScene(ed: Editor) {
       let entry = cache.get(b.id);
       if (!entry || entry.shape !== o || entry.key !== key) {
         entry?.node.destroy({ children: true });
-        const node = paintShape(o, plan.value.bands, selection, detail, joined);
+        const node = paintShape(
+          o,
+          plan.value.bands,
+          selection,
+          detail,
+          joined,
+          clip,
+        );
         layer.addChildAt(node, Math.min(index, layer.children.length));
         entry = { node, shape: o, key };
         cache.set(b.id, entry);
       }
+      entry.node.visible = true;
       entry.node.position.set(b.x, b.y);
       entry.node.angle = b.rotation;
     });
@@ -301,17 +340,10 @@ export function createScene(ed: Editor) {
   }
   function sync() {
     const { width, height } = app.screen;
+    redraw();
     camera.value = { x: view.x, y: view.y, scale: view.scale.x, width, height };
-    if (
-      input.measurement.value ||
-      ed.selected.value.some((b) => b.layout === "扇形" || b.ellipse)
-    )
-      redraw();
     zoom.value = Math.round((view.scale.x / base) * 100);
-    if (detail !== view.scale.x >= 1.65) {
-      detail = !detail;
-      redraw();
-    }
+    detail = view.scale.x >= 1.65;
   }
   function fit() {
     if (!ready.value) return;

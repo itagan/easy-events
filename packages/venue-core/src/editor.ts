@@ -1,4 +1,4 @@
-import { clearPosition, obstacles } from "./placement";
+import { synchronizeFills, clearPosition, obstacles } from "./placement";
 import { stadiumLayers, type StadiumOptions } from "./stadium";
 import {
   uniformRing,
@@ -167,6 +167,8 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       b.numbering,
       b.rowOffsets,
       b.rowWidths,
+      b.path,
+      b.boundaryId,
       b.letters,
       b.rowMode,
       b.reverse,
@@ -270,6 +272,19 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
   const snapshot = () =>
     JSON.stringify({ plan: plan.value, index: index.value, band: band.value });
   function commit(before: string) {
+    if (plan.value.areas.some((a) => a.blocks.some((b) => b.boundaryId))) {
+      const previous = JSON.parse(before);
+      try {
+        synchronizeFills(plan.value, previous.plan);
+      } catch (error) {
+        plan.value = previous.plan;
+        index.value = previous.index;
+        band.value = previous.band;
+        notify((error as Error).message);
+        emit("change");
+        return;
+      }
+    }
     if (before === snapshot()) return;
     past.value.push(before);
     if (past.value.length > 80) past.value.shift();
@@ -350,7 +365,11 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
         plan.value.areas,
         copy ? 2 : 1,
       );
-      for (const b of a.blocks) b.id = uid();
+      const ids = new Map(a.blocks.map((b) => [b.id, uid()]));
+      for (const b of a.blocks) {
+        b.id = ids.get(b.id)!;
+        if (b.boundaryId) b.boundaryId = ids.get(b.boundaryId);
+      }
       plan.value.areas.push(a);
       switchArea(plan.value.areas.length - 1);
     });
@@ -482,6 +501,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
         const n = clone(b);
         n.id = uid();
         delete n.stadiumId;
+        delete n.boundaryId;
         if (mirror) {
           n.x = 2 * (right + 16) - n.x;
           n.rotation = -b.rotation;
@@ -546,7 +566,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
     return true;
   }
   function add(b: Block) {
-    if (b.kind === "rows" && !safePlacement([b]))
+    if (b.kind === "rows" && !b.boundaryId && !safePlacement([b]))
       return notify("周围空间不足，请更换位置");
     edit(() => {
       if (b.kind === "boundary") area.value.blocks.unshift(b);

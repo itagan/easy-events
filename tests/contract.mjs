@@ -166,3 +166,20 @@ check(
   fillBoundary(block("boundary", "区", 0, 0, "1"), [], 19, 22).grid,
 );
 check("Override", { offset: { x: "1", y: 0 } }, false);
+check(
+  "Block",
+  block("rows", "曲线", 0, 0, "b", {
+    rows: 1,
+    cols: 3,
+    path: [
+      { x: -19, y: 0 },
+      { x: 19, y: 0 },
+    ],
+  }),
+);
+check("Block", block("rows", "联动", 0, 0, "b", { boundaryId: "north" }));
+check(
+  "Block",
+  block("rows", "错误", 0, 0, "b", { path: [{ x: 0, y: 0 }] }),
+  false,
+);

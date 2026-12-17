@@ -50,6 +50,8 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |扇区接续|rowOffsets?: number[]|连续编号时每排起始值为 first 加 rowOffsets[行索引]，缺省偏移为 0。偏移量是此前扇区该排总列数减去此前扇区首排总列数。反向只改变本排计数方向，移除座保留原序号。|
 |拆分形状|Block.rowWidths、Override.fit|rowWidths 保存拆分时各排物理列数。后排以当前 cols 加相对首排的增量计数。fit.x、fit.y、fit.angle 是相对新排块基础网格的局部校正量，角度用度，aisleBefore 可修正比例取整后的过道。|
 |手动偏移|Override.offset|x、y 使用块内未镜像坐标。展开时先加形状校正和手动偏移，再镜像、旋转和平移。恢复原位只移除 offset。|
+|多点曲线|Block.path|单排局部坐标点列。Catmull–Rom 插值，按累计弧长采样 cols 座，再应用单座偏移、镜像和平面旋转。gap 为创建时的目标座距。|
+|联动填充|Block.boundaryId|同一区域内指向一个边界。保留网格块 ID 和仍在行列范围内的座位属性，重新计算 excluded。缩小后超出行列范围的属性丢弃，可撤销。删除边界保留排块，复制区域重映射引用。|
 |填充裁剪|Override.excluded|为 true 时该位置不生成库存，恢复手动删座不会恢复裁剪掉的网格点。座号保留网格索引。|
 |其他图元|tableShape、polygon、capacity、objectType、fontSize、color|桌形、归一化多边形顶点、站区容量、物体类别、文字字号和颜色。多边形按宽高展开。|
 |三维扩展|z、rise、height、pitch、roll、modelUrl|块相对标高、逐排抬升、厚度、俯仰、滚转和模型地址。座位绝对高度为区域标高加 z 加行索引乘 rise，单位米。渲染器目前为二维。|

@@ -84,7 +84,21 @@ try {
   assert.ok(qty > 30);
   await fill.click();
   assert.equal(await total(), 16 + qty);
-  await saved();
+  const filled = await saved();
+  assert.equal(filled[2].boundaryId, filled[0].id);
+  await button("选择关联边界");
+  await drag(226, 229, 280, 285);
+  const reshaped = await saved();
+  assert.notDeepEqual(reshaped[0].polygon, filled[0].polygon);
+  assert.notDeepEqual(reshaped[2].overrides, filled[2].overrides);
+  await title("撤销");
+  await page.mouse.click(232, 235);
+  await button("整体移动分区");
+  await drag(300, 300, 347, 331);
+  const moved = await saved();
+  assert.notEqual(moved[0].x, filled[0].x);
+  for (const [i, b] of moved.entries())
+    assert.ok(Math.abs(b.x - filled[i].x - moved[0].x + filled[0].x) < 1e-6);
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await total(), 16 + qty);
@@ -108,9 +122,34 @@ try {
   const parts = (await saved()).filter((b) => b.layout === "扇形");
   assert.equal(parts.length, 2);
   await shot("fan-cut");
+  await button("重新合并看台");
+  assert.equal((await saved()).filter((b) => b.layout === "扇形").length, 1);
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await total(), count);
+  await title("返回座位图库");
+  await button("新建空白座位图");
+  await button("绘制座位排");
+  await button("多点曲线");
+  for (const [x, y] of [
+    [300, 400],
+    [470, 300],
+    [680, 500],
+    [820, 410],
+  ])
+    await page.mouse.click(x, y);
+  await shot("path-preview");
+  await page.keyboard.press("Enter");
+  const [path] = await saved();
+  assert.equal(path.path.length, 4);
+  await button("编辑控制点");
+  await drag(470, 300, 510, 235);
+  await button("完成曲线");
+  const [changed] = await saved();
+  assert.equal(changed.cols, path.cols);
+  assert.notDeepEqual(changed.path, path.path);
+  await title("撤销");
+  assert.deepEqual((await saved())[0].path, path.path);
   assert.deepEqual(errors, []);
   console.log(
     "Arc preview, split, nudge, polygon fill, avoidance and fan split verified",

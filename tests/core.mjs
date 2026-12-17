@@ -499,7 +499,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   assert.equal(joined.y, 10);
 }
 {
-  const { splitRows, fillBoundary, clearPosition, obstacles } =
+  const { splitRows, mergeCurved, fillBoundary, clearPosition, obstacles } =
     await import("@ep/venue-core");
   const { block, seats, geometry, fanCenter } = await import("@ep/venue-model");
   for (const layout of ["弧形", "扇形"])
@@ -541,6 +541,9 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
         for (const k of [1, 3, 5, 9, 10]) {
           const parts = splitRows(b, k);
           assert.deepEqual(parts.flatMap(snapshot).sort(), snapshot(b).sort());
+          const combined = mergeCurved(parts[1], parts[0]);
+          assert.deepEqual(snapshot(combined).sort(), snapshot(b).sort());
+          assert.equal(combined.id, b.id);
           if (layout === "扇形")
             for (const part of parts) {
               const c = fanCenter(part),
@@ -637,7 +640,78 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   );
   engine.undo();
   assert.equal(engine.area.value.blocks[0].x, 0);
+  const large = block("rows", "万人场", 5000, 5000, "0", {
+    rows: 100,
+    cols: 150,
+    rotation: 35,
+  });
+  engine.add(large);
+  engine.choose("seat");
+  const list = engine.shapes.value.at(-1).list;
+  for (const n of [0, 7500, 14999])
+    assert.equal(gesture.hit(world(large, list[n])).seat.id, list[n].id);
   console.log(
     "Mirrored multi-seat adjustments, cancellation, stand avoidance and undo verified",
+  );
+}
+{
+  const { block, seats, samplePath } = await import("@ep/venue-model");
+  const { fillBoundary, splitRows, mergeCurved } =
+    await import("@ep/venue-core");
+  const points = [
+    { x: -38, y: 0 },
+    { x: 0, y: 0 },
+    { x: 38, y: 0 },
+  ];
+  assert.deepEqual(
+    samplePath(points, 19).map((s) => Number(s.x.toFixed(8))),
+    [-38, -19, 0, 19, 38],
+  );
+  assert.throws(() => samplePath([points[0], points[0]], 19));
+  assert.throws(() => samplePath(points, 19, 151));
+  const tiny = block("rows", "双座", 10, 10, "1", {
+    cols: 2,
+    rows: 1,
+    layout: "弧形",
+    curve: -19,
+  });
+  const pair = splitRows(tiny, 1);
+  assert.ok(Math.abs(mergeCurved(...pair).curve - tiny.curve) < 1e-6);
+  pair[0].y += 22;
+  assert.throws(() => mergeCurved(...pair));
+  const e = createEditor(source);
+  const boundary = block("boundary", "北区", 0, 0, "1", { w: 220, h: 180 });
+  const { grid } = fillBoundary(boundary, [], 19, 22);
+  grid.boundaryId = boundary.id;
+  grid.overrides["1-2"] = { note: "保留", accessible: true };
+  e.add(boundary);
+  e.add(grid);
+  const [zone, linked] = e.area.value.blocks;
+  const originalCols = grid.cols;
+  e.edit(() => {
+    zone.w += 100;
+    zone.rotation = 45;
+    zone.band = "0";
+  });
+  assert.ok(linked.cols > originalCols);
+  assert.equal(linked.rotation, 45);
+  assert.equal(linked.band, "0");
+  assert.equal(linked.overrides["1-2"].note, "保留");
+  const count = seats(linked).length;
+  e.edit(() => (linked.x += 20));
+  assert.equal(zone.x, linked.x);
+  assert.equal(seats(linked).length, count);
+  e.edit(() => (zone.w = 5000));
+  assert.equal(e.area.value.blocks[0].w, 320);
+  e.newArea(true);
+  const [copy, child] = e.area.value.blocks;
+  assert.notEqual(copy.id, zone.id);
+  assert.equal(child.boundaryId, copy.id);
+  e.edit(() => e.area.value.blocks.shift());
+  assert.equal(child.boundaryId, undefined);
+  e.history();
+  assert.equal(e.area.value.blocks[1].boundaryId, copy.id);
+  console.log(
+    "Multi-point paths, paired merges, linked fill rollback and cloning verified",
   );
 }

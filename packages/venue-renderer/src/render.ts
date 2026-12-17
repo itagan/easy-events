@@ -67,6 +67,7 @@ export function paintShape(
   selection: Set<string>,
   showNumbers: boolean,
   joined = false,
+  clip?: { x: number; y: number; right: number; bottom: number },
 ) {
   const { b, w, h, cy, list } = o;
   const group = new Container();
@@ -172,6 +173,11 @@ export function paintShape(
   }
   const rows = new Set<string>();
   for (const s of list) {
+    if (clip) {
+      const p = world(b, s);
+      if (p.x < clip.x || p.x > clip.right || p.y < clip.y || p.y > clip.bottom)
+        continue;
+    }
     const marked = selection.has(s.id);
     seatPath(g, s.x, s.y, s.angle).fill(colors.get(s.band) || color);
     if (marked) {
@@ -192,7 +198,13 @@ export function paintShape(
         .fill("#ffeb99")
         .stroke({ color: "#5b4f29", width: 0.7 });
     if (s.rowLabel) label(s.rowLabel, s.x, s.y - 10, "#173b3b", 7, 17);
-    if (b.kind === "rows" && !b.stadiumId && !joined && !rows.has(s.autoRow)) {
+    if (
+      b.kind === "rows" &&
+      !b.stadiumId &&
+      !joined &&
+      (!clip || s.columnIndex === 0) &&
+      !rows.has(s.autoRow)
+    ) {
       rows.add(s.autoRow);
       const offset = b.mirrored ? 24 : -24,
         a = b.layout === "扇形" ? (s.angle * Math.PI) / 180 : 0;
@@ -241,11 +253,12 @@ export function paintShape(
       g.circle(v.x, v.y, 4.4)
         .fill("#08776d")
         .stroke({ width: 1.5, color: "white" });
-    for (const dx of [-w / 2, w / 2])
-      for (const dy of [y0, y0 + h])
-        g.rect(dx - 3, dy - 3, 6, 6)
-          .fill("white")
-          .stroke({ width: 1.5, color: "#065e58" });
+    if (!b.path && !b.boundaryId)
+      for (const dx of [-w / 2, w / 2])
+        for (const dy of [y0, y0 + h])
+          g.rect(dx - 3, dy - 3, 6, 6)
+            .fill("white")
+            .stroke({ width: 1.5, color: "#065e58" });
   }
   return group;
 }

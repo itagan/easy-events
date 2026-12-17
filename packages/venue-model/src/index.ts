@@ -1,3 +1,5 @@
+import { samplePath } from "./path";
+export { samplePath } from "./path";
 import { ovalTurn, ovalRow, type Ellipse } from "./ellipse";
 export * from "./ellipse";
 export type Kind =
@@ -52,6 +54,8 @@ export interface Block {
   reverse: boolean;
   numbering: string;
   rowOffsets?: number[];
+  path?: Point[];
+  boundaryId?: string;
   rowWidths?: number[];
   aisles: string;
   capacity: number;
@@ -203,6 +207,7 @@ export function seats(b: Block) {
         .filter((n) => n > 0),
     ),
   ];
+  const path = b.path ? samplePath(b.path, b.gap, b.cols) : undefined;
   const fan = b.layout === "扇形" ? fanMetrics(b) : null;
   let offset = 0;
   for (let r = 0; r < (table ? 1 : b.rows); r++) {
@@ -256,23 +261,29 @@ export function seats(b: Block) {
       const theta = fan ? ((x / b.gap) * fan.angle) / (n + gaps.length) : 0;
       const distance = fan ? fan.radius + r * b.step : 0;
       const ovalSeat = oval?.at(0.5 + x / b.gap / (n + gaps.length));
-      const projectedX = ovalSeat
-        ? ovalSeat.x
-        : fan
-          ? distance * Math.sin(theta)
-          : x;
-      const projectedY = ovalSeat
-        ? ovalSeat.y
-        : fan
-          ? distance * Math.cos(theta) - (fan.radius + fan.outer) / 2
-          : y;
-      const tangent = ovalSeat
-        ? ovalSeat.angle
-        : fan
-          ? theta
-          : table
-            ? 0
-            : Math.atan((8 * x * b.curve) / (span * span));
+      const projectedX = path
+        ? path[c].x
+        : ovalSeat
+          ? ovalSeat.x
+          : fan
+            ? distance * Math.sin(theta)
+            : x;
+      const projectedY = path
+        ? path[c].y
+        : ovalSeat
+          ? ovalSeat.y
+          : fan
+            ? distance * Math.cos(theta) - (fan.radius + fan.outer) / 2
+            : y;
+      const tangent = path
+        ? -path[c].angle
+        : ovalSeat
+          ? ovalSeat.angle
+          : fan
+            ? theta
+            : table
+              ? 0
+              : Math.atan((8 * x * b.curve) / (span * span));
       const direction = b.mirrored ? -1 : 1;
       list.push({
         angle: direction * ((meta.fit?.angle ?? 0) - (tangent * 180) / Math.PI),
@@ -337,13 +348,14 @@ export function geometry(b: Block) {
     cy = (top + bottom) / 2;
   }
   const handle =
-    b.kind !== "rows" || b.ellipse
+    b.kind !== "rows" || b.ellipse || b.path || b.boundaryId
       ? undefined
       : b.layout === "扇形"
         ? fanHandle(b)
         : { x: w / 2 + 17, y: (-(b.rows - 1) * b.step) / 2 - b.curve };
   const clipped =
-    b.kind === "rows" && Object.values(b.overrides).some((m) => m.excluded);
+    b.kind === "rows" &&
+    (!!b.path || Object.values(b.overrides).some((m) => m.excluded));
   return { b, list, w, h, cy, handle, clipped };
 }
 export function fanHandle(b: Block) {

@@ -87,6 +87,7 @@ import {
   fillBoundary,
   joinWithAisle,
   mergeGrids,
+  mergeCurved,
   splitRows,
   validate,
 } from "@ep/venue-core";
@@ -320,6 +321,15 @@ const fields = computed(() => {
     ["rotation", "旋转角度", -360, 360],
     ["z", "相对标高 (m)", -10000, 10000],
   );
+  if (b.path || b.boundaryId)
+    return f.filter((v) =>
+      [
+        "first",
+        "rotation",
+        "z",
+        ...(b.boundaryId ? ["gap", "step"] : []),
+      ].includes(v[0]),
+    );
   if (b.ellipse)
     return f.filter((v) => !["cols", "curve", "extra", "gap"].includes(v[0]));
   return b.layout === "扇形"
@@ -363,6 +373,43 @@ function drawMode(mode: "矩形拉排" | "自由单排" | "曲线单排") {
   freeRow.value = mode !== "矩形拉排";
   curveRow.value = mode === "曲线单排";
 }
+import { usePath } from "./usePath";
+const pathEditor = usePath(ed, camera);
+const {
+  draft: pathDraft,
+  result: pathResult,
+  preview: pathPreview,
+} = pathEditor;
+function beginPath(b?: Block) {
+  clearCurve();
+  guideMode.value = undefined;
+  pathEditor.start(b);
+}
+watch(
+  [() => current.value?.id, tool, preview, gallery, () => area.value.id],
+  () => (pathDraft.value = undefined),
+);
+const linkFill = ref(true);
+const linkedGrid = computed(() =>
+  current.value?.kind === "boundary"
+    ? area.value.blocks.find((b) => b.boundaryId === current.value?.id)
+    : undefined,
+);
+function unlink(grid: Block) {
+  edit(() => delete grid.boundaryId);
+}
+function groupZone() {
+  const boundary = current.value!;
+  const hits = new Set(enclosed.value);
+  const members = ed.shapes.value.filter(
+    ({ b, list }) =>
+      b.boundaryId === boundary.id ||
+      (!b.boundaryId && list.length && list.every((s) => hits.has(s.id))),
+  );
+  choose();
+  ed.select([boundary.id, ...members.map((o) => o.b.id)]);
+  notify("拖动选中对象整体移动，跨界排块留在原位");
+}
 const fillOpen = ref(false),
   fillGap = ref(19),
   fillStep = ref(22);
@@ -400,6 +447,7 @@ function applyFill() {
   const p = proposed.value;
   if (!p?.grid || !p.count) return;
   const draft = ed.exportPlan();
+  if (linkFill.value) p.grid.boundaryId = current.value!.id;
   draft.areas[ed.index.value].blocks.push(p.grid);
   const issue = validate(draft);
   if (issue) return notify(issue);
@@ -450,7 +498,13 @@ function replaceRows(after?: number, reflow = false) {
     const rows = selected.value;
     const next =
       after === undefined
-        ? [(reflow ? joinWithAisle : mergeGrids)(rows[0], rows[1])]
+        ? [
+            (rows.every((b) => b.rowWidths)
+              ? mergeCurved
+              : reflow
+                ? joinWithAisle
+                : mergeGrids)(rows[0], rows[1]),
+          ]
         : splitRows(rows[0], after);
     const replace = (blocks: Block[]) =>
       blocks.flatMap((b) =>
@@ -585,6 +639,7 @@ function back() {
 }
 function key(e: KeyboardEvent) {
   if (tickets.value || ringOpen.value || opening.value || saving.value) return;
+  if (pathEditor.key(e)) return;
   if (e.key === "Alt") setAlt(true);
   if (
     !manage.value &&
@@ -1082,6 +1137,55 @@ function restoreSeats() {
             fill="none"
           />
         </svg>
+        <svg
+          v-if="pathDraft"
+          class="path-board"
+          aria-label="曲线控制点画布"
+          @contextmenu.prevent
+          @pointerdown.prevent="pathEditor.down"
+          @pointermove="pathEditor.move"
+          @pointerup="pathEditor.release"
+          @pointercancel="pathEditor.release"
+          @pointerleave="pathEditor.hover.value = undefined"
+        >
+          <g
+            :transform="`translate(${camera.x} ${camera.y}) scale(${camera.scale})`"
+          >
+            <g
+              pointer-events="none"
+              :color="pathPreview.error ? '#bc4c26' : '#08776d'"
+            >
+              <polyline
+                :points="pathPreview.dots.map((p) => p.x + ',' + p.y).join(' ')"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <circle
+                v-for="(p, i) in pathPreview.dots"
+                :key="i"
+                :cx="p.x"
+                :cy="p.y"
+                r="7"
+                fill="currentColor"
+                fill-opacity=".66"
+                stroke="white"
+              />
+            </g>
+            <circle
+              v-for="(p, i) in pathDraft.points"
+              :key="i"
+              :cx="p.x"
+              :cy="p.y"
+              :r="7 / camera.scale"
+              :stroke-width="2 / camera.scale"
+              stroke="#075d59"
+              fill="white"
+              :data-anchor="i"
+              cursor="grab"
+            />
+          </g>
+        </svg>
         <RowGuides
           v-if="guideMode && rowBlock && !preview"
           :block="rowBlock"
@@ -1150,7 +1254,56 @@ function restoreSeats() {
         v-if="!preview"
         :key="area.id + tool + (current ? current.id : '')"
       >
-        <section class="layout-settings" v-if="tool === 'rows' || rowBlock">
+        <section v-if="pathDraft">
+          <h3>
+            多点曲线<span class="space" />{{ pathDraft.points.length }} 点 ·
+            {{ pathResult.dots.length }} 座
+          </h3>
+          <p>单击加点，拖动白点调形，右键删除点。回车完成，Esc 取消。</p>
+          <p v-if="pathDraft.block">编辑时保留座数和编号，沿新曲线均分座距。</p>
+          <label v-else
+            >目标座距<input
+              class="field"
+              type="number"
+              min="16"
+              max="200"
+              v-model.number="pathDraft.gap"
+          /></label>
+          <p v-if="pathResult.error">{{ pathResult.error }}</p>
+          <div class="actions">
+            <button class="outline" @click="pathDraft = undefined">
+              取消绘制</button
+            ><button
+              class="primary"
+              :disabled="!!pathResult.error"
+              @click="pathEditor.finish"
+            >
+              完成曲线
+            </button>
+          </div>
+        </section>
+        <section v-else-if="rowBlock?.path">
+          <button class="outline wide" @click="beginPath(rowBlock)">
+            编辑控制点
+          </button>
+        </section>
+        <section v-else-if="rowBlock?.boundaryId">
+          <h3>联动座席</h3>
+          <p>拖动座席同步移动边界。调整边界形状或座排距后自动重排。</p>
+          <button
+            class="outline wide"
+            @click="ed.select([rowBlock.boundaryId])"
+          >
+            选择关联边界
+          </button>
+          <button class="outline wide restore" @click="unlink(rowBlock)">
+            解除联动
+          </button>
+        </section>
+        <section
+          class="layout-settings"
+          v-else-if="tool === 'rows' || rowBlock"
+        >
           <h3>
             看台排布<span class="space" /><small v-if="rowBlock"
               >{{ shapesCount }} 座</small
@@ -1177,6 +1330,13 @@ function restoreSeats() {
                 {{ name }}
               </button>
             </div>
+            <button
+              v-if="tool === 'rows' && !rowBlock"
+              class="outline wide restore"
+              @click="beginPath()"
+            >
+              多点曲线
+            </button>
             <p v-if="tool === 'rows' && curveRow && !rowBlock">
               沿首座到末座拖出至少 3
               座，松开后移动指针设置弧度。单击或回车完成，Esc 取消。
@@ -1551,10 +1711,26 @@ function restoreSeats() {
               区内统一价位
             </button>
             <p>按座位中心判断范围，统一价位会覆盖区内原价位。</p>
-            <button class="outline wide" @click="fillOpen = !fillOpen">
+            <button
+              v-if="enclosed.length || linkedGrid"
+              class="outline wide restore"
+              @click="groupZone"
+            >
+              整体移动分区
+            </button>
+            <template v-if="linkedGrid"
+              ><p>已关联 {{ linkedGrid.name }}，调整轮廓后自动重新填充。</p>
+              <button class="outline wide" @click="unlink(linkedGrid)">
+                解除联动
+              </button></template
+            >
+            <button v-else class="outline wide" @click="fillOpen = !fillOpen">
               {{ fillOpen ? "取消填充" : "智能填充座位" }}
             </button>
-            <template v-if="fillOpen">
+            <template v-if="fillOpen && !linkedGrid"
+              ><label
+                ><input type="checkbox" v-model="linkFill" />跟随分区边界</label
+              >
               <div class="pair">
                 <label
                   >座距<input
@@ -1700,7 +1876,8 @@ function restoreSeats() {
             <p class="row-preview" v-if="sampleNumbers">
               首排预览 · {{ sampleNumbers }}
             </p>
-            <template v-if="!current.ellipse"
+            <template
+              v-if="!current.ellipse && !current.path && !current.boundaryId"
               ><label>过道位置</label
               ><input
                 class="field"
@@ -1774,6 +1951,13 @@ function restoreSeats() {
             <button class="outline" @click="ed.align('y')">水平对齐</button
             ><button class="outline" @click="ed.align('x')">垂直对齐</button>
           </div>
+          <button
+            v-if="selected.length === 2 && selected.every((b) => b.rowWidths)"
+            class="outline wide restore"
+            @click="replaceRows()"
+          >
+            重新合并看台
+          </button>
           <template
             v-if="selected.length === 2 && selected.every(canSplitGrid)"
           >
@@ -2084,3 +2268,14 @@ function restoreSeats() {
     @close="tickets = undefined"
   />
 </template>
+<style scoped>
+.path-board {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  z-index: 2;
+}
+</style>

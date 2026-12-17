@@ -1,5 +1,7 @@
 import {
   block,
+  geometry,
+  type Plan,
   inside,
   local,
   polygonPoints,
@@ -146,4 +148,66 @@ export function clearPosition(points: Point[], blocked: (p: Point) => boolean) {
       if (clear(x, y)) return { x, y };
     }
   return null;
+}
+
+// Reclip once on release, inside the same history entry as the boundary edit.
+export function synchronizeFills(plan: Plan, before: Plan) {
+  for (const area of plan.areas) {
+    const previous = before.areas.find((a) => a.id === area.id);
+    for (const grid of area.blocks) {
+      if (!grid.boundaryId) continue;
+      const b = area.blocks.find(
+        (o) => o.id === grid.boundaryId && o.kind === "boundary",
+      );
+      if (!b) {
+        delete grid.boundaryId;
+        continue;
+      }
+      const old = previous?.blocks.find((o) => o.id === b.id),
+        prior = previous?.blocks.find((o) => o.id === grid.id);
+      if (!old || !prior) continue;
+      if (b.band !== old.band) grid.band = b.band;
+      if (
+        old.x === b.x &&
+        old.y === b.y &&
+        (prior.x !== grid.x || prior.y !== grid.y)
+      ) {
+        b.x = grid.x;
+        b.y = grid.y;
+      }
+      if (old.rotation === b.rotation && prior.rotation !== grid.rotation)
+        b.rotation = grid.rotation;
+      if (old.z === b.z && prior.z !== grid.z) b.z = grid.z;
+      Object.assign(grid, { x: b.x, y: b.y, z: b.z, rotation: b.rotation });
+      if (
+        old.w === b.w &&
+        old.h === b.h &&
+        old.rotation === b.rotation &&
+        old.mirrored === b.mirrored &&
+        JSON.stringify(old.polygon) === JSON.stringify(b.polygon) &&
+        prior.gap === grid.gap &&
+        prior.step === grid.step
+      )
+        continue;
+      const { grid: next, count } = fillBoundary(
+        b,
+        area.blocks.filter((o) => o.id !== grid.id).map(geometry),
+        grid.gap,
+        grid.step,
+      );
+      if (!count) throw Error("分区内没有可用座位，已恢复原边界");
+      for (const [key, { excluded, ...meta }] of Object.entries(
+        grid.overrides,
+      )) {
+        const [r, c] = key.split("-").map(Number);
+        if (r < next.rows && c < next.cols && Object.keys(meta).length)
+          next.overrides[key] = { ...meta, ...next.overrides[key] };
+      }
+      Object.assign(grid, {
+        rows: next.rows,
+        cols: next.cols,
+        overrides: next.overrides,
+      });
+    }
+  }
 }
