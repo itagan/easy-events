@@ -7,7 +7,7 @@ import {
   type StateFactory,
   type Cell,
 } from "@ep/venue-core";
-import { api } from "./mock";
+import { openLibrary, PlanConflict, withLibraryLock } from "./mock";
 export { tools, names } from "@ep/venue-core";
 // The domain model contains only plain data. Vue refs never enter saved plans.
 const state: StateFactory = { ref: <T>(v: T) => ref(v) as Ref<T>, computed };
@@ -15,7 +15,9 @@ export type VueBindings<T> = {
   [K in keyof T]: T[K] extends Cell<infer V> ? Ref<V> : T[K];
 };
 export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
+  const api = openLibrary();
   const library = ref(api.list());
+  const conflict = ref(false);
   const menu = ref(false),
     gallery = ref(false),
     message = ref("");
@@ -33,6 +35,7 @@ export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
     core.destroy();
   });
   function open(p: Plan, fresh = false) {
+    conflict.value = false;
     core.open(p, fresh);
     gallery.value = false;
   }
@@ -48,30 +51,40 @@ export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
       p.areas = [{ id: uid(), name: "正厅", elevation: 0, blocks: [] }];
     open(p, true);
   }
-  function save() {
+  function persist(asCopy = false) {
     const error = validate(plan.value);
-    if (error) {
-      notify(error);
-      return false;
-    }
+    if (error) throw Error(error);
+    const next = clone(plan.value);
     if (snapshot) {
-      apply?.(clone(plan.value));
+      apply?.(next);
       core.markSaved();
-      return true;
+      return;
     }
-    const all = [
-      clone(plan.value),
-      ...library.value.filter((p) => p.id !== plan.value.id),
-    ];
+    if (asCopy) next.id = uid();
     try {
-      api.save(all);
-      library.value = all;
-      core.markSaved();
-      notify("已保存到本机浏览器");
-      return true;
-    } catch {
-      notify("保存失败，请检查浏览器存储空间");
-      return false;
+      library.value = api.save(next);
+    } catch (e) {
+      if (e instanceof PlanConflict) {
+        conflict.value = true;
+        throw e;
+      }
+      throw Error("保存失败，请检查浏览器存储空间");
+    }
+    if (asCopy) open(next);
+    conflict.value = false;
+    core.markSaved();
+    notify("已保存到本机浏览器");
+  }
+
+  async function saveEditor(asCopy: boolean) {
+    const editing = plan.value;
+    try {
+      if (snapshot) return persist();
+      await withLibraryLock(() => {
+        if (plan.value === editing) persist(asCopy);
+      });
+    } catch (e) {
+      notify((e as Error).message);
     }
   }
 
@@ -79,7 +92,10 @@ export function editor(snapshot?: Plan, apply?: (p: Plan) => void) {
     ...(core as VueBindings<typeof core>),
     open,
     dropArea,
-    save,
+    conflict,
+    save: () => saveEditor(false),
+    saveCopy: () => saveEditor(true),
+    persistMap: () => persist(),
     create,
     library,
     menu,

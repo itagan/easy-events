@@ -131,6 +131,8 @@ const {
   choose,
   history,
   save,
+  conflict,
+  saveCopy,
 } = ed;
 const tickets = ref(false);
 const sorting = ref<{ kind: "areas" | "bands"; i: number } | null>(null);
@@ -689,7 +691,15 @@ function restoreSeats() {
       <button class="outline" @click="togglePreview">
         <Eye />{{ preview ? "退出预览" : "预览" }}
       </button>
-      <button class="primary" :disabled="preview" @click="save">
+      <button
+        v-if="conflict && !preview"
+        class="primary"
+        title="仅另存当前布局，不复制场次、订单或库存"
+        @click="saveCopy"
+      >
+        另存为新图
+      </button>
+      <button v-else class="primary" :disabled="preview" @click="save">
         <Save />{{ snapshot ? "应用到本场" : "保存" }}
       </button>
     </header>
@@ -1605,7 +1615,7 @@ function restoreSeats() {
   <TicketStudio
     v-if="tickets"
     :plan="plan"
-    :save-map="save"
+    :save-map="ed.persistMap"
     @close="tickets = false"
   />
 </template>

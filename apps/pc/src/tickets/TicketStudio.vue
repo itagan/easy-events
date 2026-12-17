@@ -4,6 +4,7 @@ import { Plus, Trash2, ArrowLeft, Ticket, Armchair, Save } from "@lucide/vue";
 import { type Plan, uid } from "@ep/venue-model";
 import { clone, validate } from "@ep/venue-core";
 import App from "../App.vue";
+import { withLibraryLock } from "../mock";
 const editing = ref(false);
 import Buyer from "./Buyer.vue";
 import {
@@ -15,7 +16,7 @@ import {
   validateShow,
   money,
 } from "./sales";
-const props = defineProps<{ plan: Plan; saveMap: () => boolean }>();
+const props = defineProps<{ plan: Plan; saveMap: () => void }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 import Control from "./Control.vue";
 import {
@@ -172,18 +173,20 @@ function numeric(e: Event) {
 }
 async function save() {
   try {
-    await exclusive(props.plan.id, () => {
-      if (localStorage.getItem(key) !== original.value)
-        throw Error("其他页面已保存配置，请重新打开票务页面");
-      const previous: Binding[] = savedRecords.value;
-      for (const next of records.value) {
-        const before = previous.find((r) => r.show.id === next.show.id);
-        if (!before) continue;
-        const error = checkUpdate(before, next, readStock(next.show.id));
-        if (error) throw Error(next.show.name + " · " + error);
-      }
-      saveNow();
-    });
+    await withLibraryLock(() =>
+      exclusive(props.plan.id, () => {
+        if (localStorage.getItem(key) !== original.value)
+          throw Error("其他页面已保存配置，请重新打开票务页面");
+        const previous: Binding[] = savedRecords.value;
+        for (const next of records.value) {
+          const before = previous.find((r) => r.show.id === next.show.id);
+          if (!before) continue;
+          const error = checkUpdate(before, next, readStock(next.show.id));
+          if (error) throw Error(next.show.name + " · " + error);
+        }
+        saveNow();
+      }),
+    );
   } catch (e) {
     message.value = (e as Error).message;
   }
@@ -206,10 +209,7 @@ function saveNow() {
     }
     names.add(record.show.name.trim());
   }
-  if (!props.saveMap()) {
-    message.value = validate(props.plan) || "座位图保存失败";
-    return;
-  }
+  props.saveMap();
   try {
     localStorage.setItem(key, JSON.stringify(records.value));
     saved.value = JSON.stringify(records.value);

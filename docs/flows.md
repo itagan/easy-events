@@ -6,7 +6,7 @@
 
 |键|内容|读写入口|
 |---|---|---|
-|`ep.plans.v1`|Plan 数组，首项作为初始图。无记录时使用 sample()。|[mock.ts](../apps/pc/src/mock.ts) 的 api.list/save，[editor.ts](../apps/pc/src/editor.ts) 的 save 将当前图置顶|
+|`ep.plans.v1`|Plan 数组，首项作为初始图。无记录时使用 sample()。|[mock.ts](../apps/pc/src/mock.ts) 的 openLibrary().list/save，[editor.ts](../apps/pc/src/editor.ts) 的 persist 将当前图置顶|
 |`ep.shows.v1.<planId>`|同一图库图的 Binding 数组。无记录时创建两场示例。|[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio.vue) 的 original、records、savedRecords、saveNow|
 |`ep.stock.v1.<showId>`|本场 holds、locks 与 orders。老记录缺 orders 时初始化为空。|[stock.ts](../apps/pc/src/tickets/stock.ts) 的 readStock 和 [useStock.ts](../apps/pc/src/tickets/useStock.ts) 的 write|
 
@@ -32,8 +32,8 @@ flowchart LR
 1. 加载时 clone 隔离图库。快照记录 plan、index 和 band。commit 比较前后快照，有变化才记入历史，最多 80 步，清空重做栈。dirty 单独比较当前图和上次保存的图。撤销不会回滚订单。
 2. 进入票务后 records 是可编辑数组，original 是读取时的原始字符串，savedRecords 从 original 反序列化。复制场次会复制当前配置和图，不复制库存。独立编辑走 snapshot 分支，应用回调 applyMap 只改本场草稿。
 3. 同步把图库编辑图复制到本场，按价位 ID 保留原 links，新增价位默认为空。比对不一致时提示同步。主动同步会覆盖本场布局。
-4. 保存图与票务先申请以 showKey(planId) 命名的 Web Lock，与库存写入串行。检查 original 是否过时，再对已有场次执行 checkUpdate，校验所有场次及各自的图，最后先保存图库，再保存场次数组。
-5. 第二次写入失败时图库可能已更新，票务仍旧。保留页面草稿，排查空间、重试并刷新核实。独立图库保存未走这把锁，其他标签页可能覆盖整份图库。正式接口改为按图的版本化原子写入。
+4. 保存图与票务先申请图库锁 ep.plans.v1，再申请按图命名的 showKey(planId) 锁。独立图库保存只取图库锁，库存写入只取后者。检查 original 是否过时，再对已有场次执行 checkUpdate，校验所有场次及各自的图，最后先保存图库，再保存场次数组。
+5. 第二次写入失败时图库可能已更新，票务仍旧。保留页面草稿，排查空间、重试并刷新核实。图库写入时重新读取最新数组，检查目标图是否与打开时的基线一致，冲突则保留草稿并阻止继续保存票务。无冲突时只替换目标图，其余图沿用最新内容。不支持 Web Locks 的环境只能比较快照，无法保证同时写入时互斥，售控仍需 Web Locks。正式接口改为按图的版本化原子写入。
 
 ## 2. 从图到可买位置
 
