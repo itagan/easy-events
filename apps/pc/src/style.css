@@ -13,7 +13,7 @@ body {
   --purple: #55408b;
   --light: #f1edfb;
 }
-button,
+button:where(:not([class^="el-"])),
 .field,
 .name {
   font: inherit;
@@ -28,15 +28,15 @@ button,
   height: 34px;
   padding: 0 9px;
 }
-button {
+button:where(:not([class^="el-"])) {
   justify-content: center;
   cursor: pointer;
 }
-button:hover:not(:disabled) {
+button:where(:not([class^="el-"])):hover:not(:disabled) {
   background: var(--light);
   color: var(--purple);
 }
-button:disabled {
+button:where(:not([class^="el-"])):disabled {
   color: #b8b7c0;
   background: #f3f3f6;
   cursor: default;
@@ -50,7 +50,7 @@ button:disabled {
 .space {
   flex: 1;
 }
-header,
+.editor > header,
 nav,
 main,
 .zoom,
@@ -59,7 +59,7 @@ h3,
   display: flex;
   align-items: center;
 }
-header,
+.editor > header,
 nav {
   border-bottom: 1px solid var(--line);
   padding: 0 16px;
@@ -88,7 +88,7 @@ nav button:last-child {
   display: flex;
   flex-direction: column;
 }
-header,
+.editor > header,
 nav {
   flex: none;
 }
@@ -110,18 +110,18 @@ small {
   font-weight: 400;
   margin-left: 5px;
 }
-i {
+i:where(:not(.el-icon)) {
   height: 19px;
   width: 1px;
   background: var(--line);
   margin: 0 5px;
 }
-header button {
+.editor > header button {
   height: 34px;
   padding: 0 8px;
 }
-header .outline,
-header .primary {
+.editor > header .outline,
+.editor > header .primary {
   padding: 0 16px;
   height: 36px;
 }
@@ -381,7 +381,7 @@ body {
   letter-spacing: 1px;
   margin-right: 5px;
 }
-header {
+.editor > header {
   height: 64px;
   padding: 0 22px;
 }
@@ -396,7 +396,7 @@ header {
   font-size: 12px;
   color: #637977;
 }
-button,
+button:where(:not([class^="el-"])),
 .outline,
 .field {
   border-radius: 7px;
@@ -580,18 +580,8 @@ input.name:hover,
 input.name:focus {
   background: #f4f8f7;
 }
-button:disabled {
+button:where(:not([class^="el-"])):disabled {
   cursor: default;
-}
-input[type="color"] {
-  height: 30px;
-  width: 36px;
-  padding: 0;
-  border: 0;
-  background: none;
-  vertical-align: middle;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 .tabs,
 .entry {
@@ -618,28 +608,10 @@ input[type="color"] {
 .entry input.field {
   flex: 1;
 }
-.shade {
-  position: fixed;
-  inset: 0;
-  background: #10292550;
-  display: grid;
-  place-items: center;
-  z-index: 8;
-}
-.dialog,
 .menu {
   background: white;
   border-radius: 12px;
   box-shadow: 0 9px 38px #12313125;
-}
-.dialog {
-  width: 440px;
-  padding: 22px;
-  max-height: 85vh;
-  overflow: auto;
-}
-.dialog .actions {
-  margin-top: 18px;
 }
 .menu {
   position: absolute;
@@ -851,9 +823,6 @@ aside select {
   background: var(--light);
   border-color: var(--purple);
 }
-.ink-list input[type="color"] {
-  width: 26px;
-}
 .ink-name {
   border: 1px solid transparent;
   flex: 1;
@@ -924,7 +893,7 @@ nav .snap {
   width: 26px;
 }
 @media (max-width: 1080px) {
-  .editor header {
+  .editor > header {
     gap: 5px;
   }
   .editor .name {
@@ -933,7 +902,7 @@ nav .snap {
   .editor .total {
     display: none;
   }
-  .editor header button {
+  .editor > header button {
     padding-inline: 6px;
   }
 }
@@ -967,4 +936,49 @@ nav .snap {
 }
 .join-stand div button {
   background: #eaf6f2;
+}
+
+/* Shared accent for inline controls and poppers mounted under body. */
+body {
+  --el-color-primary: var(--purple);
+  --el-color-primary-light-3: #30887e;
+  --el-color-primary-light-5: #75afa6;
+  --el-color-primary-light-7: #b1d7d0;
+  --el-color-primary-light-8: #cae6e0;
+  --el-color-primary-light-9: var(--light);
+  --el-color-primary-dark-2: #065349;
+  --el-border-radius-base: 7px;
+  --el-border-color: #d8e0e0;
+  --el-text-color-primary: #203636;
+  --el-text-color-regular: #354f4c;
+  --el-overlay-color-lighter: #10292550;
+}
+.editor-dialog.el-dialog {
+  --el-dialog-padding-primary: 22px;
+  --el-dialog-border-radius: 12px;
+  max-height: 85vh;
+  overflow: auto;
+}
+.editor-dialog .el-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.editor-dialog .actions {
+  margin-top: 18px;
+}
+.editor-dialog .el-button + .el-button {
+  margin-left: 0;
+}
+.editor-dialog .el-button .lucide {
+  margin-right: 6px;
+}
+.editor aside .el-input-number {
+  width: 100%;
+  margin-top: 6px;
+}
+.fill-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, shallowRef } from "vue";
 import type { Plan } from "@ep/venue-model";
+import { ElConfigProvider } from "element-plus";
+import zhCn from "element-plus/es/locale/lang/zh-cn";
 import App from "./App.vue";
 import { useData } from "./data";
 
@@ -20,11 +22,13 @@ async function load() {
 void load();
 </script>
 <template>
-  <App v-if="plans" :plans="plans" />
-  <main v-else role="status">
-    {{ error || "正在读取座位图库…"
-    }}<button v-if="error" class="outline" @click="load">重新加载</button>
-  </main>
+  <ElConfigProvider :locale="zhCn">
+    <App v-if="plans" :plans="plans" />
+    <main v-else role="status">
+      {{ error || "正在读取座位图库…"
+      }}<button v-if="error" class="outline" @click="load">重新加载</button>
+    </main>
+  </ElConfigProvider>
 </template>
 <style scoped>
 main {

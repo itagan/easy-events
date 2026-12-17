@@ -76,7 +76,13 @@ try {
   const colored = await saved();
   assert.equal(colored[1].overrides["0-0"].band, "0");
   await button("智能填充座位");
+  const sync = page.getByRole("switch", { name: "跟随分区边界" });
+  assert.ok(await sync.isChecked());
+  await page.locator(".fill-link .el-switch").click();
+  assert.equal(await sync.isChecked(), false);
+  await page.locator(".fill-link .el-switch").click();
   await page.getByLabel("填充座距").fill("22");
+  await page.getByLabel("填充座距").press("Tab");
   await page.waitForTimeout(100);
   await shot("smart-fill");
   const fill = page.getByRole("button", { name: /^填充 \d+ 座$/ });
@@ -85,6 +91,7 @@ try {
   await fill.click();
   assert.equal(await total(), 16 + qty);
   const filled = await saved();
+  assert.equal(filled[2].gap, 22);
   assert.equal(filled[2].boundaryId, filled[0].id);
   await button("选择关联边界");
   await drag(226, 229, 280, 285);

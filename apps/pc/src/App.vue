@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { ElButton, ElDialog, ElInputNumber, ElSwitch } from "element-plus";
+import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/input-number/style/css";
+import "element-plus/es/components/switch/style/css";
 import {
   ref,
   watch,
@@ -95,6 +100,7 @@ import TemplatePicker from "./TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/venue-core";
 const expansions = ["本排", "本块", "同分区", "同价位"] as const;
 import BatchNumbering from "./BatchNumbering.vue";
+const EditorColor = defineAsyncComponent(() => import("./EditorColor.vue"));
 const TicketStudio = defineAsyncComponent(
   () => import("./tickets/TicketStudio.vue"),
 );
@@ -639,16 +645,20 @@ function back() {
 }
 function key(e: KeyboardEvent) {
   if (tickets.value || ringOpen.value || opening.value || saving.value) return;
+  if (
+    help.value ||
+    manage.value ||
+    gallery.value ||
+    (e.target instanceof Element &&
+      e.target.closest(".editor-color-panel, .el-color-picker"))
+  ) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s")
+      e.preventDefault();
+    return;
+  }
   if (pathEditor.key(e)) return;
   if (e.key === "Alt") setAlt(true);
-  if (
-    !manage.value &&
-    !help.value &&
-    !gallery.value &&
-    !(e.target instanceof HTMLInputElement) &&
-    polygonKey(e)
-  )
-    return;
+  if (!(e.target instanceof HTMLInputElement) && polygonKey(e)) return;
   if (e.key === "Escape" && guideMode.value) {
     guideMode.value = undefined;
     return;
@@ -670,7 +680,7 @@ function key(e: KeyboardEvent) {
     choose();
     return;
   }
-  if (help.value || gallery.value || manage.value || busy()) {
+  if (busy()) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s")
       e.preventDefault();
     return;
@@ -788,8 +798,8 @@ const selectedName = computed(
     "多个价位区",
 );
 const index = ed.index;
-function setColor(b: { color: string }, e: Event) {
-  edit(() => (b.color = value(e)));
+function setColor(b: { color: string }, color: string) {
+  edit(() => (b.color = color));
 }
 function reverse() {
   edit(() => (current.value!.reverse = !current.value!.reverse));
@@ -1262,12 +1272,14 @@ function restoreSeats() {
           <p>单击加点，拖动白点调形，右键删除点。回车完成，Esc 取消。</p>
           <p v-if="pathDraft.block">编辑时保留座数和编号，沿新曲线均分座距。</p>
           <label v-else
-            >目标座距<input
-              class="field"
-              type="number"
-              min="16"
-              max="200"
-              v-model.number="pathDraft.gap"
+            >目标座距<ElInputNumber
+              v-model="pathDraft.gap"
+              :min="16"
+              :max="200"
+              :precision="0"
+              :value-on-clear="pathDraft.gap"
+              controls-position="right"
+              aria-label="目标座距"
           /></label>
           <p v-if="pathResult.error">{{ pathResult.error }}</p>
           <div class="actions">
@@ -1727,27 +1739,32 @@ function restoreSeats() {
             <button v-else class="outline wide" @click="fillOpen = !fillOpen">
               {{ fillOpen ? "取消填充" : "智能填充座位" }}
             </button>
-            <template v-if="fillOpen && !linkedGrid"
-              ><label
-                ><input type="checkbox" v-model="linkFill" />跟随分区边界</label
-              >
+            <template v-if="fillOpen && !linkedGrid">
+              <div class="fill-link">
+                跟随分区边界<ElSwitch
+                  v-model="linkFill"
+                  aria-label="跟随分区边界"
+                />
+              </div>
               <div class="pair">
                 <label
-                  >座距<input
-                    class="field"
-                    type="number"
-                    min="16"
-                    max="200"
-                    v-model.number="fillGap"
+                  >座距<ElInputNumber
+                    v-model="fillGap"
+                    :min="16"
+                    :max="200"
+                    :precision="0"
+                    :value-on-clear="fillGap"
+                    controls-position="right"
                     aria-label="填充座距"
                 /></label>
                 <label
-                  >排距<input
-                    class="field"
-                    type="number"
-                    min="16"
-                    max="200"
-                    v-model.number="fillStep"
+                  >排距<ElInputNumber
+                    v-model="fillStep"
+                    :min="16"
+                    :max="200"
+                    :precision="0"
+                    :value-on-clear="fillStep"
+                    controls-position="right"
                     aria-label="填充排距"
                 /></label>
               </div>
@@ -1896,9 +1913,9 @@ function restoreSeats() {
           </template>
           <label v-if="current.kind === 'stage' || current.kind === 'text'"
             >颜色
-            <input
-              type="color"
-              :value="current.color"
+            <EditorColor
+              label="物体颜色"
+              :color="current.color"
               @change="setColor(current, $event)"
           /></label>
         </section>
@@ -2059,10 +2076,9 @@ function restoreSeats() {
                 brushCount = 0;
               "
             >
-              <input
-                type="color"
-                :aria-label="b.name + '颜色'"
-                :value="b.color"
+              <EditorColor
+                :label="b.name + '颜色'"
+                :color="b.color"
                 @change="setColor(b, $event)"
               />
               <input
@@ -2158,107 +2174,92 @@ function restoreSeats() {
         </section>
       </aside>
     </main>
-    <div
-      class="shade"
+    <ElDialog
       v-if="help || manage || gallery"
-      @click.self="
+      :model-value="true"
+      :title="gallery ? '座位图库' : manage ? '管理价位区' : '编辑器快捷键'"
+      width="460px"
+      align-center
+      class="editor-dialog"
+      @close="
         help = false;
         manage = false;
         gallery = false;
       "
     >
-      <div class="dialog">
-        <h3>
-          {{ gallery ? "座位图库" : manage ? "管理价位区" : "编辑器快捷键"
-          }}<span class="space" /><button
-            title="关闭"
-            @click="
-              help = false;
-              manage = false;
-              gallery = false;
-            "
-          >
-            <X />
-          </button>
-        </h3>
-        <template v-if="gallery">
-          <div v-for="p in library" :key="p.id" class="entry">
-            <button @click="ed.open(p)">{{ p.name }}</button><span
-              class="space"
-            /><small>{{ p.areas.length }} 个区域</small
-            ><button title="复制座位图" @click="ed.create(p)"><Copy /></button>
-          </div>
-          <button class="primary wide" @click="ed.create()">
-            <Plus />新建空白座位图
-          </button>
-          <TemplatePicker
-            @choose="ed.open(createVenueTemplate($event), true)"
-          />
-        </template>
-        <template v-if="manage">
-          <p>拖动或用箭头调整价位区在编辑器与购票页的顺序。</p>
-          <div
-            v-for="(b, i) in plan.bands"
-            :key="b.id"
-            class="entry band-sort"
-            draggable="true"
-            @dragstart="sorting = { kind: 'bands', i }"
-            @dragover.prevent
-            @drop.prevent="dropAt('bands', i)"
-            @dragend="sorting = null"
-          >
-            <button
-              :title="'上移' + b.name"
-              :disabled="i === 0"
-              @click="ed.reorder('bands', i, i - 1)"
-            >
-              <ArrowUp />
-            </button>
-            <button
-              :title="'下移' + b.name"
-              :disabled="i === plan.bands.length - 1"
-              @click="ed.reorder('bands', i, i + 1)"
-            >
-              <ArrowDown />
-            </button>
-            <input
-              type="color"
-              :value="b.color"
-              aria-label="价位区颜色"
-              @change="setColor(b, $event)"
-            /><input
-              class="field"
-              :value="b.name"
-              aria-label="价位区名称"
-              maxlength="16"
-              @change="editBand(b, $event)"
-            /><small>{{ stats.counts[b.id] || 0 }} 座</small
-            ><button title="删除价位区" @click="ed.dropBand(b.id)">
-              <Trash2 />
-            </button>
-          </div>
-          <p v-if="message">{{ message }}</p>
-          <div class="actions">
-            <button class="outline" @click="ed.addBand">
-              <Plus />添加价位区</button
-            ><button class="primary" @click="manage = false">完成</button>
-          </div>
-        </template>
-        <template v-if="help"
-          ><p>V 选择　S 选座　B 刷区　R 绘排　H 平移</p>
-          <p>M 测距，Shift 锁定方向，F 聚焦所选物体或座位。</p>
-          <p>空格拖动或鼠标中键平移，滚轮以指针为中心缩放。</p>
-          <p>
-            Alt 临时关闭移动吸附。Shift 追加选择，旋转时吸附
-            15°。方向键微调，Shift 加速。
-          </p>
-          <p>Ctrl / ⌘ + Z 撤销，Shift + Ctrl / ⌘ + Z 重做。</p>
-          <p>Ctrl / ⌘ + A 全选本区域物体，选座工具下全选本区域座位。</p>
-          <p>Ctrl / ⌘ + D 复制，Delete 删除，Ctrl / ⌘ + S 保存。</p>
-          <p>Esc 取消当前操作。</p></template
+      <template v-if="gallery">
+        <div v-for="p in library" :key="p.id" class="entry">
+          <button @click="ed.open(p)">{{ p.name }}</button><span
+            class="space"
+          /><small>{{ p.areas.length }} 个区域</small
+          ><button title="复制座位图" @click="ed.create(p)"><Copy /></button>
+        </div>
+        <ElButton type="primary" class="wide" @click="ed.create()">
+          <Plus />新建空白座位图
+        </ElButton>
+        <TemplatePicker @choose="ed.open(createVenueTemplate($event), true)" />
+      </template>
+      <template v-if="manage">
+        <p>拖动或用箭头调整价位区在编辑器与购票页的顺序。</p>
+        <div
+          v-for="(b, i) in plan.bands"
+          :key="b.id"
+          class="entry band-sort"
+          draggable="true"
+          @dragstart="sorting = { kind: 'bands', i }"
+          @dragover.prevent
+          @drop.prevent="dropAt('bands', i)"
+          @dragend="sorting = null"
         >
-      </div>
-    </div>
+          <button
+            :title="'上移' + b.name"
+            :disabled="i === 0"
+            @click="ed.reorder('bands', i, i - 1)"
+          >
+            <ArrowUp />
+          </button>
+          <button
+            :title="'下移' + b.name"
+            :disabled="i === plan.bands.length - 1"
+            @click="ed.reorder('bands', i, i + 1)"
+          >
+            <ArrowDown />
+          </button>
+          <EditorColor
+            label="价位区颜色"
+            :color="b.color"
+            @change="setColor(b, $event)"
+          /><input
+            class="field"
+            :value="b.name"
+            aria-label="价位区名称"
+            maxlength="16"
+            @change="editBand(b, $event)"
+          /><small>{{ stats.counts[b.id] || 0 }} 座</small
+          ><button title="删除价位区" @click="ed.dropBand(b.id)">
+            <Trash2 />
+          </button>
+        </div>
+        <p v-if="message">{{ message }}</p>
+        <div class="actions">
+          <ElButton @click="ed.addBand"><Plus />添加价位区</ElButton>
+          <ElButton type="primary" @click="manage = false">完成</ElButton>
+        </div>
+      </template>
+      <template v-if="help"
+        ><p>V 选择　S 选座　B 刷区　R 绘排　H 平移</p>
+        <p>M 测距，Shift 锁定方向，F 聚焦所选物体或座位。</p>
+        <p>空格拖动或鼠标中键平移，滚轮以指针为中心缩放。</p>
+        <p>
+          Alt 临时关闭移动吸附。Shift 追加选择，旋转时吸附
+          15°。方向键微调，Shift 加速。
+        </p>
+        <p>Ctrl / ⌘ + Z 撤销，Shift + Ctrl / ⌘ + Z 重做。</p>
+        <p>Ctrl / ⌘ + A 全选本区域物体，选座工具下全选本区域座位。</p>
+        <p>Ctrl / ⌘ + D 复制，Delete 删除，Ctrl / ⌘ + S 保存。</p>
+        <p>Esc 取消当前操作。</p></template
+      >
+    </ElDialog>
   </div>
   <TicketStudio
     v-if="tickets"
