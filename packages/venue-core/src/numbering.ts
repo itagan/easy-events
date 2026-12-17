@@ -80,25 +80,20 @@ export function numberingPreview(blocks: Block[], options: NumberingOptions) {
     let range = [rowText(mode, start), rowText(mode, start + b.rows - 1)].join(
       " – ",
     );
+    let firstRange = "",
+      lastRange = "";
+    function interval(lo: number, hi: number) {
+      return backward ? hi + " → " + lo : lo + " → " + hi;
+    }
     if (across) {
       const end = nextSeat + b.cols - 1;
-      range +=
-        " 排 · " +
-        (backward ? end : nextSeat) +
-        " → " +
-        (backward ? nextSeat : end) +
-        " 座";
+      firstRange = interval(nextSeat, end);
+      range += " 排 · " + firstRange + " 座";
       if (ring) {
         const r = b.rows - 1,
           lo = starts[r],
           hi = lo + rowCount(b, r) - 1;
-        if (r)
-          range +=
-            " · 末排 " +
-            (backward ? hi : lo) +
-            " → " +
-            (backward ? lo : hi) +
-            " 座";
+        lastRange = interval(lo, hi);
         for (let i = 0; i < b.rows; i++) starts[i] += rowCount(b, i);
       }
       nextSeat = end + 1;
@@ -111,6 +106,14 @@ export function numberingPreview(blocks: Block[], options: NumberingOptions) {
             rowText(modeBefore, b.start),
             rowText(modeBefore, b.start + b.rows - 1),
           ].join("–");
-    return { id: b.id, name: b.name, oldRange, range, patch };
+    return {
+      id: b.id,
+      name: b.name,
+      oldRange,
+      range,
+      firstRange,
+      lastRange,
+      patch,
+    };
   });
 }

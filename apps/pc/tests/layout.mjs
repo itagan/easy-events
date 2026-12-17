@@ -91,6 +91,9 @@ try {
   await page
     .getByRole("button", { name: "应用连续编号" })
     .scrollIntoViewIfNeeded();
+  const table = page.locator(".fan-preview");
+  assert.equal(await table.locator("tbody tr").count(), 12);
+  assert.ok(await table.evaluate((el) => el.scrollWidth === el.clientWidth));
   await shot("layout-numbering");
   await button("应用连续编号");
   const sectors = await saved();

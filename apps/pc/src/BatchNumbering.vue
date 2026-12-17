@@ -149,7 +149,25 @@ function apply() {
         </select>
       </div>
     </div>
-    <div class="ranges">
+    <div class="fan-preview" v-if="options.ring && preview.length">
+      <table>
+        <thead>
+          <tr>
+            <th>扇区</th>
+            <th>首排座号</th>
+            <th>末排座号</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in preview" :key="r.id">
+            <td :title="r.name">{{ r.name }}</td>
+            <td>{{ r.firstRange }}</td>
+            <td>{{ r.lastRange }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="ranges" v-else>
       <div v-for="r in preview" :key="r.id">
         <span>{{ r.name }} · {{ r.oldRange }} →</span
         ><strong>{{ r.range }}</strong>
@@ -205,6 +223,40 @@ function apply() {
 .ranges strong {
   white-space: nowrap;
   color: #07695e;
+}
+.fan-preview {
+  max-height: 175px;
+  overflow: auto;
+  margin-top: 14px;
+  background: #f3f8f7;
+  border-radius: 7px;
+}
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 7px 2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #e4efec;
+}
+td {
+  color: #07695e;
+  border-top: 1px solid #e1edea;
+}
+td:first-child {
+  color: #204342;
 }
 button {
   margin-top: 10px;
