@@ -1,7 +1,7 @@
-import type { Shape, Point } from "./index";
+import type { Point } from "./index";
 export function createSeatLookup() {
-  const cells = new WeakMap<Shape, Map<string, number[]>>();
-  function seatAt(o: Shape, q: Point) {
+  const cells = new WeakMap<object, Map<string, number[]>>();
+  function seatAt<T extends Point>(o: { list: T[] }, q: Point) {
     const match = (s: (typeof o.list)[number]) =>
       Math.abs(s.x - q.x) < 9 && Math.abs(s.y - q.y) < 9;
     if (o.list.length < 500) return o.list.find(match);

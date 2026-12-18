@@ -1,14 +1,5 @@
-import {
-  block,
-  uid,
-  placeFan,
-  transform,
-  ovalPoint,
-  ovalRow,
-  capacity,
-  type Block,
-  type Point,
-} from "@ep/venue-model";
+import { ovalRow, ovalPoint, transform, type Point } from "@ep/venue-geometry";
+import { block, uid, placeFan, capacity, type Block } from "./base";
 import { ringTemplate, buildStands, type RingOptions } from "./stands";
 export type StadiumOptions = RingOptions & {
   shape: "圆形" | "椭圆形" | "跑道式";

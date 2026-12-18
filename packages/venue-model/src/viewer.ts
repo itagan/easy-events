@@ -4,7 +4,7 @@ import type { VenueDocument, VenueSeat } from "./document";
 export function createViewer(document: VenueDocument) {
   if (
     document.schemaVersion !== 1 ||
-    document.coordinates.unit !== "m" ||
+    document.coordinates?.unit !== "m" ||
     document.coordinates.plane !== "XZ" ||
     document.coordinates.up !== "Y" ||
     document.coordinates.rotation !== "clockwise-degrees"
@@ -13,14 +13,27 @@ export function createViewer(document: VenueDocument) {
   const floors = document.floors.map((f) => f.id);
   if (
     !floors.length ||
-    floors.some((id) => !id?.trim()) ||
+    document.floors.some(
+      (f) => !f.id?.trim() || !Number.isFinite(f.elevation),
+    ) ||
     new Set(floors).size !== floors.length
   )
     throw new RangeError("楼层无效");
+  const validPoint = (p: { x: number; y: number; z: number }) =>
+    p && [p.x, p.y, p.z].every(Number.isFinite);
   const entities = new Map(document.entities.map((e) => [e.id, e.floorId]));
   if (
     entities.size !== document.entities.length ||
-    document.entities.some((e) => !e.id?.trim() || !floors.includes(e.floorId))
+    document.entities.some(
+      (e) =>
+        !e.id?.trim() ||
+        !floors.includes(e.floorId) ||
+        !validPoint(e.position) ||
+        ![e.width, e.depth, e.height, e.rotation].every(Number.isFinite) ||
+        e.width < 0 ||
+        e.depth < 0 ||
+        e.outline?.some((p) => !validPoint(p)),
+    )
   )
     throw new RangeError("空间对象引用无效");
   const index = new Map<string, VenueSeat>();
@@ -31,7 +44,8 @@ export function createViewer(document: VenueDocument) {
       index.has(s.id) ||
       !entities.has(s.entityId) ||
       entities.get(s.entityId) !== s.floorId ||
-      ![s.position.x, s.position.y, s.position.z].every(Number.isFinite)
+      !validPoint(s.position) ||
+      !Number.isFinite(s.rotation)
     )
       throw new RangeError("座位身份、坐标或所属对象无效");
     index.set(

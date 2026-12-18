@@ -40,6 +40,12 @@ flowchart TB
   Renderer --> Core
   Renderer --> Model["@ep/venue-model"]
   Core --> Model
+  Core --> Layout["@ep/venue-layout"]
+  Model --> Layout
+  Layout --> Geometry["@ep/venue-geometry"]
+  Buyer --> Document["VenueDocument"]
+  Document --> Viewer
+  Viewer --> Geometry
   Rules --> Model
 ```
 
@@ -52,8 +58,8 @@ flowchart TB
 |页面工具、快捷键、面板字段|[App.vue](../apps/pc/src/App.vue) 的 key、模板与编辑会话|[editor.ts](../apps/pc/src/editor.ts) 的 editor、open、save 负责 Vue 状态与图库|
 |命中、拖框、控制点、取消|[interaction.ts](../packages/venue-core/src/interaction.ts) 的 hit、down、move、end、cancel|[renderer/index.ts](../packages/venue-renderer/src/index.ts) 注入 InteractionPort，负责视口坐标、输入和相机|
 |刷区和撤销|[core/editor.ts](../packages/venue-core/src/editor.ts) 的 paint、assignBlock、edit、commit、history|[state.ts](../packages/venue-core/src/state.ts) 与 Vue 适配提供不同状态实现|
-|排数、座号、世界坐标|[venue-model](../packages/venue-model/src/index.ts) 的 rowCount、seats、world、geometry|[ellipse.ts](../packages/venue-model/src/ellipse.ts) 算弧长与法线，[numbering.ts](../packages/venue-core/src/numbering.ts) 处理批量排号|
-|看台生成与拼接|[RingBuilder.vue](../apps/pc/src/RingBuilder.vue) → [stadium.ts](../packages/venue-core/src/stadium.ts)|[stands.ts](../packages/venue-core/src/stands.ts) 环形与扇区，[join.ts](../packages/venue-core/src/join.ts) 接缝|
+|排数、座号、世界坐标|[Layout](../packages/venue-layout/src/base.ts) 的 rowCount、seats、geometry 和 [Geometry](../packages/venue-geometry/src/index.ts) 的 world|[ellipse.ts](../packages/venue-geometry/src/ellipse.ts) 算弧长与法线，[numbering.ts](../packages/venue-layout/src/numbering.ts) 处理批量排号|
+|看台生成与拼接|[RingBuilder.vue](../apps/pc/src/RingBuilder.vue) → [stadium.ts](../packages/venue-layout/src/stadium.ts)|[stands.ts](../packages/venue-layout/src/stands.ts) 环形与扇区，[join.ts](../packages/venue-layout/src/join.ts) 接缝|
 |绘制、镜头、重绘时机|[scene.ts](../apps/pc/src/scene.ts) 的 useScene → createScene|[render.ts](../packages/venue-renderer/src/render.ts) 绘制图元，[PrintMap.vue](../apps/pc/src/tickets/PrintMap.vue) 另用模型生成打印 SVG|
 |场次副本与配置落盘|[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio.vue) 的 records、applyMap、save|[数据访问层](data-access.md) 的 getWorkspace、saveWorkspace 统一管理图与场次|
 |点击选座、推荐、核价|[Buyer.vue](../apps/pc/src/tickets/Buyer.vue) 的 pick、suggest、changeTicket、checkout、submit|[sales.ts](../apps/pc/src/tickets/sales.ts) 的 inventory、priceOptions、recommend、totalCents、payable|

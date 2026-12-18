@@ -1,6 +1,8 @@
 import { dts } from "rollup-plugin-dts";
 export default Object.entries({
   index: "src/index.ts",
+  geometry: "../venue-geometry/src/index.ts",
+  layout: "../venue-layout/src/index.ts",
   editor: "../venue-renderer/src/sdk.ts",
   viewer: "../venue-renderer/src/viewer.ts",
 }).map(([entry, input]) => ({

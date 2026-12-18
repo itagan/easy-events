@@ -3,20 +3,20 @@ import { Viewport } from "pixi-viewport";
 import { createViewer } from "@ep/venue-model/viewer";
 import {
   createSeatLookup,
-  geometry,
   inside,
   local,
   polygonPoints,
-  toVenueDocument,
-  type Plan,
-  type Shape,
-} from "@ep/venue-model";
+} from "@ep/venue-geometry";
+import type { VenueDocument } from "@ep/venue-model";
+export type { VenueDocument, VenueSeat, VenueEntity } from "@ep/venue-model";
+import type { DrawShape, Palette } from "./shape";
+import { projectDocument } from "./project";
 import { createLayer, fitScene } from "./layer";
 
 // This adapter has no editing tools, command history or document mutation API.
-export function createPixiViewer(data: Plan) {
-  const plan: Plan = JSON.parse(JSON.stringify(data));
-  const model = createViewer(toVenueDocument(plan));
+export function createPixiViewer(data: VenueDocument) {
+  const model = createViewer(data);
+  const { floors, scale: metersPerUnit } = projectDocument(data);
   const app = new Application();
   const layer = new Container();
   const painted = createLayer(layer);
@@ -24,13 +24,13 @@ export function createPixiViewer(data: Plan) {
   let view: Viewport | undefined,
     host: HTMLElement | undefined,
     observer: ResizeObserver | undefined;
-  let shapes: Shape[] = [],
-    colors = plan.bands,
+  let shapes: DrawShape[] = [],
+    colors = data.presentation?.palette.map((c) => ({ ...c })) ?? [],
     frame = 0,
     closed = false,
     initialized = false;
   let style: (id: string, base: string) => string = (_, base) => base;
-  let floor = plan.areas[0];
+  let floor = model.floorId;
   function draw() {
     frame = 0;
     if (!closed && view)
@@ -53,26 +53,35 @@ export function createPixiViewer(data: Plan) {
     }
   }
   function project() {
-    shapes = floor.blocks.map((b) => {
-      const shape = geometry(b);
-      if (b.kind === "standing") shape.b = { ...b, band: style(b.id, b.band) };
-      for (const seat of shape.list) seat.band = style(seat.id, seat.band);
-      return shape;
-    });
+    shapes = floors.get(floor)!.map((shape) => ({
+      ...shape,
+      b:
+        shape.b.kind === "standing"
+          ? { ...shape.b, band: style(shape.b.id, shape.b.band) }
+          : shape.b,
+      list: shape.list.map((s) => {
+        const band = style(s.id, s.band);
+        return band === s.band ? s : { ...s, band };
+      }),
+    }));
     redraw();
   }
   project();
   model.onChange(() => {
-    if (floor.id !== model.floorId) {
-      floor = plan.areas.find((a) => a.id === model.floorId)!;
+    if (floor !== model.floorId) {
+      floor = model.floorId;
       project();
       fit();
     } else redraw();
   });
+  let lastWidth = 0,
+    lastHeight = 0;
   function resize() {
     if (!host || !view) return;
     const { clientWidth: w, clientHeight: h } = host;
-    if (!w || !h) return;
+    if (!w || !h || (lastWidth === w && lastHeight === h)) return;
+    lastWidth = w;
+    lastHeight = h;
     app.renderer.resize(w, h);
     view.resize(w, h);
     fit();
@@ -85,6 +94,7 @@ export function createPixiViewer(data: Plan) {
     model.destroy();
     painted.clear();
     shapes = [];
+    floors.clear();
     host = undefined;
     view = undefined;
     if (initialized) app.destroy(true, { children: true });
@@ -135,10 +145,7 @@ export function createPixiViewer(data: Plan) {
     get selection() {
       return model.selection;
     },
-    setStyles(
-      palette: Plan["bands"],
-      resolve: (id: string, base: string) => string,
-    ) {
+    setStyles(palette: Palette, resolve: (id: string, base: string) => string) {
       colors = palette.map((c) => ({ ...c }));
       style = resolve;
       project();
@@ -147,7 +154,7 @@ export function createPixiViewer(data: Plan) {
       if (!view) throw new Error("Viewer is not mounted");
       const p = model.focusSeat(id);
       view.setZoom(Math.max(view.scale.x, 2), false);
-      view.moveCenter(p.x / plan.metersPerUnit, p.z / plan.metersPerUnit);
+      view.moveCenter(p.x / metersPerUnit, p.z / metersPerUnit);
       redraw();
     },
     scale(k: number) {

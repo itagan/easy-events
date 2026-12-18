@@ -46,7 +46,7 @@ try {
   run(process.execPath, [
     "--input-type=module",
     "-e",
-    'import {sample,toVenueDocument,createViewer} from "@ep/venue-sdk";createViewer(toVenueDocument(sample())).destroy()',
+    'import {sample,toVenueDocument,createViewer} from "@ep/venue-sdk";import {local,world} from "@ep/venue-sdk/geometry";import {block,seats,splitRows} from "@ep/venue-sdk/layout";const b=block("rows","T",2,3,"a");const pt=seats(b)[0];if(local(b,world(b,pt)).x!==pt.x||splitRows(b,4).length!==2)throw Error("layout");createViewer(toVenueDocument(sample())).destroy()',
   ]);
   writeFileSync(
     join(cwd, "index.html"),
@@ -67,15 +67,26 @@ try {
  const doc:VenueDocument=editor.exportDocument();
  editor.destroy();
  if(JSON.stringify(doc)!==JSON.stringify(toVenueDocument(data)))throw Error("projection mismatch");
- const viewer=createPixiViewer(data);
+ const snapshot:VenueDocument=JSON.parse(JSON.stringify(doc));
+ // @ts-expect-error Editable plans must be projected by the host.
+ if(false)createPixiViewer(data);
+ const viewer=createPixiViewer(snapshot);
  await viewer.mount(container);
  const id=doc.seats.at(-1)!.id;
  viewer.focusSeat(id);
  viewer.select([id]);
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  const rect=container.getBoundingClientRect();
  const hit=viewer.pick({clientX:rect.left+320,clientY:rect.top+240});
  if(hit!==id||viewer.selection[0]!==id||"undo" in viewer)throw Error("focus or selection mismatch");
  viewer.destroy();
+ // Standalone v1 document with no authoring parameters or presentation hints.
+ const origin={x:0,y:1,z:0};
+ const raw:VenueDocument={schemaVersion:1,id:"venue",name:"demo",coordinates:doc.coordinates,floors:[{id:"f",name:"F",elevation:1}],entities:[{id:"zone",floorId:"f",kind:"standing",name:"Z",position:origin,width:5,depth:2,height:0,rotation:30}],seats:[]};
+ const zone=createPixiViewer(raw);
+ await zone.mount(container);
+ if(zone.pick({clientX:rect.left+320,clientY:rect.top+240})!=="zone")throw Error("standalone document failed");
+ zone.destroy();
  if(container.querySelector("canvas")||JSON.stringify(data)!==original)throw Error("snapshot or cleanup failure");
  document.title="passed";
  }

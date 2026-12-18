@@ -1,3 +1,4 @@
+import { transform, world, local } from "@ep/venue-geometry";
 import {
   uid,
   seatId,
@@ -5,13 +6,10 @@ import {
   fanCenter,
   placeFan,
   rowCount,
-  transform,
-  world,
-  local,
   rowMode,
   type Block,
   type Override,
-} from "@ep/venue-model";
+} from "./base";
 
 export function aisleCuts(b: Block) {
   return [

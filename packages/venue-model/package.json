@@ -7,5 +7,8 @@
     ".": "./src/index.ts",
     "./viewer": "./src/viewer.ts"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@ep/venue-geometry": "*",
+    "@ep/venue-layout": "*"
+  }
 }

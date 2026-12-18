@@ -4,6 +4,8 @@ export default defineConfig({
     lib: {
       entry: {
         index: "src/index.ts",
+        geometry: "../venue-geometry/src/index.ts",
+        layout: "../venue-layout/src/index.ts",
         editor: "../venue-renderer/src/sdk.ts",
         viewer: "../venue-renderer/src/viewer.ts",
       },
@@ -15,7 +17,7 @@ export default defineConfig({
         {
           name: "check-entry-boundaries",
           generateBundle(_, bundle) {
-            for (const name of ["index", "viewer"]) {
+            for (const name of ["index", "geometry", "layout", "viewer"]) {
               const seen = new Set<string>();
               const check = (file: string) => {
                 if (seen.has(file)) return;
@@ -26,7 +28,12 @@ export default defineConfig({
                   if (
                     id.includes("/venue-core/src/editor.ts") ||
                     id.includes("/venue-core/src/interaction.ts") ||
-                    (name === "index" && /pixi|venue-renderer/.test(id))
+                    (name !== "viewer" && /pixi|venue-renderer/.test(id)) ||
+                    (["geometry", "viewer"].includes(name) &&
+                      /venue-layout|venue-core|venue-model\/src\/(document|index)\.ts/.test(
+                        id,
+                      )) ||
+                    (name === "layout" && /venue-model|venue-core/.test(id))
                   )
                     this.error(name + " should not load " + id);
                 }

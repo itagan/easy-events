@@ -1,16 +1,11 @@
 import {
-  block,
-  geometry,
-  type Plan,
-  inside,
-  local,
-  polygonPoints,
-  seats,
   world,
-  type Block,
+  local,
+  inside,
+  polygonPoints,
   type Point,
-  type Shape,
-} from "@ep/venue-model";
+} from "@ep/venue-geometry";
+import { block, geometry, seats, type Block, type Shape } from "./base";
 
 function edgeDistance(p: Point, a: Point, b: Point) {
   const x = b.x - a.x,
@@ -151,7 +146,8 @@ export function clearPosition(points: Point[], blocked: (p: Point) => boolean) {
 }
 
 // Reclip once on release, inside the same history entry as the boundary edit.
-export function synchronizeFills(plan: Plan, before: Plan) {
+type FillScene = { areas: { id: string; blocks: Block[] }[] };
+export function synchronizeFills(plan: FillScene, before: FillScene) {
   for (const area of plan.areas) {
     const previous = before.areas.find((a) => a.id === area.id);
     for (const grid of area.blocks) {

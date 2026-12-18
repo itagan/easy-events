@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@ep/venue-model": "*"
+    "@ep/venue-model": "*",
+    "@ep/venue-layout": "*"
   }
 }

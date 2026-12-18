@@ -3,13 +3,15 @@ import { Application, Container, Graphics, Text } from "pixi.js";
 import { Viewport } from "pixi-viewport";
 import { geometry, ovalRow, world, focusViewport } from "@ep/venue-model";
 import {
+  sameRing,
   bounds as groupBounds,
   createInteraction,
   box,
   type Editor,
   type PointerInput,
 } from "@ep/venue-core";
-import { drawFan, seatPath, paintShape } from "./render";
+import { drawFan } from "./fan";
+import { seatPath, paintShape } from "./render";
 
 export function createScene(ed: Editor) {
   const { ref } = ed.state;
@@ -214,7 +216,15 @@ export function createScene(ed: Editor) {
         }
       }
     }
-    painted.draw(app, view, shapes.value, plan.value.bands, selection, detail);
+    painted.draw(
+      app,
+      view,
+      shapes.value,
+      plan.value.bands,
+      selection,
+      detail,
+      sameRing,
+    );
     if (
       draft &&
       ((draft.kind !== "standing" && draft.kind !== "boundary") ||

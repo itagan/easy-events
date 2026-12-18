@@ -19,6 +19,14 @@
     "./viewer": {
       "types": "./dist/viewer.d.ts",
       "import": "./dist/viewer.js"
+    },
+    "./geometry": {
+      "types": "./dist/geometry.d.ts",
+      "import": "./dist/geometry.js"
+    },
+    "./layout": {
+      "types": "./dist/layout.d.ts",
+      "import": "./dist/layout.js"
     }
   },
   "scripts": {
@@ -26,6 +34,8 @@
   },
   "devDependencies": {
     "@ep/venue-model": "*",
-    "@ep/venue-renderer": "*"
+    "@ep/venue-renderer": "*",
+    "@ep/venue-geometry": "*",
+    "@ep/venue-layout": "*"
   }
 }

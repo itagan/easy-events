@@ -1,12 +1,15 @@
 import { bounds } from "./guides";
-import { synchronizeFills, clearPosition, obstacles } from "./placement";
-import { stadiumLayers, type StadiumOptions } from "./stadium";
 import {
+  synchronizeFills,
+  clearPosition,
+  obstacles,
+  stadiumLayers,
+  type StadiumOptions,
   uniformRing,
   buildStands,
   ringTemplate,
   type RingOptions,
-} from "./stands";
+} from "@ep/venue-layout";
 import {
   uid,
   resetSeatIds,

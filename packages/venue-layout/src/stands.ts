@@ -1,5 +1,5 @@
+import { local, type Point } from "@ep/venue-geometry";
 import {
-  local,
   type FanGrip,
   block,
   capacity,
@@ -7,8 +7,7 @@ import {
   fanMetrics,
   placeFan,
   type Block,
-  type Point,
-} from "@ep/venue-model";
+} from "./base";
 
 export interface RingOptions {
   count: number;

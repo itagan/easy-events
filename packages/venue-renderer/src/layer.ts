@@ -1,22 +1,23 @@
 import type { Application, Container } from "pixi.js";
 import type { Viewport } from "pixi-viewport";
-import { world, fitViewport, type Shape, type Plan } from "@ep/venue-model";
-import { sameRing } from "@ep/venue-core";
+import { world, fitViewport } from "@ep/venue-geometry";
+import type { DrawShape, Palette } from "./shape";
 import { paintShape } from "./render";
 
 export function createLayer(layer: Container) {
   const cache = new Map<
     string,
-    { shape: Shape; key: string; node: Container }
+    { shape: DrawShape; key: string; node: Container }
   >();
 
-  function draw(
+  function draw<T extends DrawShape>(
     app: Application,
     view: Viewport,
-    blocks: Shape[],
-    bands: Plan["bands"],
+    blocks: T[],
+    bands: Palette,
     selection: Set<string>,
     detail: boolean,
+    sameRing?: (a: T["b"], b: T["b"]) => boolean,
   ) {
     const palette = bands.map((b) => b.id + b.color).join(",");
 
@@ -63,8 +64,9 @@ export function createLayer(layer: Container) {
               .join(",")
           : "";
       const joined =
-        b.layout === "扇形" &&
-        blocks.some(({ b: other }) => other !== b && sameRing(b, other));
+        o.joined ??
+        (b.layout === "扇形" &&
+          blocks.some(({ b: other }) => other !== b && sameRing?.(b, other)));
       const key = JSON.stringify([
         joined,
         clip,
@@ -101,7 +103,11 @@ export function createLayer(layer: Container) {
   }
   return { draw, clear: () => cache.clear() };
 }
-export function fitScene(app: Application, view: Viewport, blocks: Shape[]) {
+export function fitScene(
+  app: Application,
+  view: Viewport,
+  blocks: DrawShape[],
+) {
   let minX = Infinity,
     maxX = -Infinity,
     minY = Infinity,

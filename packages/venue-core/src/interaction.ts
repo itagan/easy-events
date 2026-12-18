@@ -1,6 +1,10 @@
-import { obstacles, clearPosition } from "./placement";
-import { joinTargets } from "./join";
-import { reshapeFan, overlapsFan } from "./stands";
+import {
+  obstacles,
+  clearPosition,
+  joinTargets,
+  reshapeFan,
+  overlapsFan,
+} from "@ep/venue-layout";
 import {
   capacity,
   createSeatLookup,

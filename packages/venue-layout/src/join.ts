@@ -1,11 +1,5 @@
-import {
-  fanMetrics,
-  ovalRow,
-  transform,
-  world,
-  type Block,
-  type Point,
-} from "@ep/venue-model";
+import { ovalRow, transform, world, type Point } from "@ep/venue-geometry";
+import { fanMetrics, type Block } from "./base";
 import { overlapsFan } from "./stands";
 
 export function standEdge(b: Block, side: number) {

@@ -6,7 +6,7 @@ import {
   rowCount,
   capacity,
   seatNumber,
-} from "@ep/venue-model";
+} from "./base";
 export type BatchOrder = "从上到下" | "从下到上" | "从左到右" | "从右到左";
 export type NumberingOptions = {
   order: BatchOrder;

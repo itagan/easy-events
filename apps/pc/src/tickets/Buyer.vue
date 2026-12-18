@@ -12,7 +12,7 @@ import {
   Armchair,
 } from "@lucide/vue";
 import { createPixiViewer } from "@ep/venue-renderer/viewer";
-import { type Plan } from "@ep/venue-model";
+import { toVenueDocument, type Plan } from "@ep/venue-model";
 import {
   type Place,
   type Show,
@@ -93,7 +93,7 @@ const cart = ref<Item[]>([]),
   review = ref(false);
 const places = inventory(props.plan);
 const byId = new Map(places.map((p) => [p.id, p]));
-const scene = createPixiViewer(props.plan);
+const scene = createPixiViewer(toVenueDocument(props.plan));
 const visible = computed(() =>
   places.filter(
     (p) => p.index === area.value && (!filter.value || filter.value === p.band),

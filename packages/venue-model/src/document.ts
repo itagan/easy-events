@@ -1,12 +1,12 @@
 import {
-  polygonPoints,
+  sameRing,
   seatId,
   rowCount,
-  world,
   geometry,
-  type Plan,
   type Kind,
-} from "./index";
+} from "@ep/venue-layout";
+import { world, polygonPoints } from "@ep/venue-geometry";
+import type { Plan } from "./index";
 
 // All IDs are opaque and scoped to a document. Hidden slots still reserve an ID.
 export function identityError(plan: Plan) {
@@ -54,6 +54,11 @@ export interface VenueSeat {
   accessible: boolean;
   companion: boolean;
   aisleBefore: boolean;
+  styleId?: string;
+  autoRow?: string;
+  customRowLabel?: boolean;
+  columnIndex?: number;
+  hasNote?: boolean;
 }
 export interface VenueEntity {
   id: string;
@@ -68,6 +73,19 @@ export interface VenueEntity {
   depth: number;
   height: number;
   outline?: Position3[];
+  styleId?: string;
+  capacity?: number;
+  appearance?: {
+    color: string;
+    tableShape?: string;
+    objectType?: string;
+    fontSize?: number;
+    mirrored?: boolean;
+    fan?: boolean;
+    stadium?: boolean;
+    joined?: boolean;
+    caption?: string;
+  };
 }
 export interface VenueDocument {
   schemaVersion: 1;
@@ -78,6 +96,10 @@ export interface VenueDocument {
     up: "Y";
     plane: "XZ";
     rotation: "clockwise-degrees";
+  };
+  presentation?: {
+    metersPerUnit: number;
+    palette: { id: string; color: string }[];
   };
   floors: { id: string; name: string; elevation: number }[];
   entities: VenueEntity[];
@@ -105,6 +127,10 @@ export function toVenueDocument(plan: Plan): VenueDocument {
       plane: "XZ",
       rotation: "clockwise-degrees",
     },
+    presentation: {
+      metersPerUnit: scale,
+      palette: plan.bands.map(({ id, color }) => ({ id, color })),
+    },
     floors: [],
     entities: [],
     seats: [],
@@ -131,6 +157,23 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         width: (b.kind === "rows" ? shape.w : b.w) * scale,
         depth: (b.kind === "rows" ? shape.h : b.h) * scale,
         height: b.height,
+        styleId: b.band,
+        capacity: b.kind === "standing" ? b.capacity : undefined,
+        appearance: {
+          color: b.color,
+          tableShape: b.tableShape,
+          objectType: b.objectType,
+          fontSize: b.fontSize,
+          mirrored: b.mirrored,
+          fan: b.layout === "扇形",
+          stadium: !!b.stadiumId,
+          joined:
+            b.layout === "扇形" &&
+            a.blocks.some((other) => other !== b && sameRing(b, other)),
+          caption:
+            b.section ||
+            (b.rows > 1 && (b.start !== 1 || !b.letters) ? b.name : undefined),
+        },
         outline: polygonPoints(b)?.map((p) => position(world(b, p), b.z)),
       });
       for (const s of shape.list) {
@@ -145,6 +188,11 @@ export function toVenueDocument(plan: Plan): VenueDocument {
           accessible: !!s.accessible,
           companion: !!s.companion,
           aisleBefore: s.aisleBefore,
+          styleId: s.band,
+          autoRow: s.autoRow,
+          customRowLabel: !!s.rowLabel,
+          columnIndex: s.columnIndex,
+          hasNote: !!s.note,
         });
       }
     }
