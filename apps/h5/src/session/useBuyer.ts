@@ -49,6 +49,35 @@ function createApi(): BuyerApi {
   return createMockBuyerApi();
 }
 
+export interface SavedOrderEntry extends OrderReceipt {
+  showTitle: string;
+  showName: string;
+}
+
+const ORDERS_STORAGE_KEY = "ep_h5_orders_v1";
+const IDEM_STORAGE_PREFIX = "ep_h5_idem_v1:";
+
+function readSessionJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSessionJson(key: string, value: unknown): void {
+  try {
+    if (value === null || value === undefined) {
+      window.sessionStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Ignore storage quota/privacy mode failures
+  }
+}
+
 export const useBuyerStore = defineStore("buyer", () => {
   const api = createApi();
 
@@ -80,6 +109,9 @@ export const useBuyerStore = defineStore("buyer", () => {
   const activeLock = ref<LockReceipt | null>(null);
   const lockExtraQty = ref(0);
   const lastOrder = ref<OrderReceipt | null>(null);
+  const orderHistory = ref<SavedOrderEntry[]>(
+    readSessionJson<SavedOrderEntry[]>(ORDERS_STORAGE_KEY, []),
+  );
   const pendingOrderIdempotencyKey = ref<string | null>(null);
   const pendingLockIdempotencyKey = ref<string | null>(null);
 
@@ -365,7 +397,10 @@ export const useBuyerStore = defineStore("buyer", () => {
     if (!lock) throw new Error("锁座已失效，请重新选座");
 
     if (!pendingOrderIdempotencyKey.value) {
-      pendingOrderIdempotencyKey.value = crypto.randomUUID();
+      const storageKey = `${IDEM_STORAGE_PREFIX}order:${showId.value}:${lock.lockId}`;
+      const existing = readSessionJson<string | null>(storageKey, null);
+      pendingOrderIdempotencyKey.value = existing || crypto.randomUUID();
+      writeSessionJson(storageKey, pendingOrderIdempotencyKey.value);
     }
 
     try {
@@ -374,8 +409,22 @@ export const useBuyerStore = defineStore("buyer", () => {
         extraQty: lockExtraQty.value,
         idempotencyKey: pendingOrderIdempotencyKey.value,
       });
+      writeSessionJson(
+        `${IDEM_STORAGE_PREFIX}order:${showId.value}:${lock.lockId}`,
+        null,
+      );
       pendingOrderIdempotencyKey.value = null;
       lastOrder.value = order;
+      const entry: SavedOrderEntry = {
+        ...order,
+        showTitle: show.value?.title || showId.value,
+        showName: show.value?.name || "",
+      };
+      orderHistory.value = [
+        entry,
+        ...orderHistory.value.filter((o) => o.orderId !== order.orderId),
+      ];
+      writeSessionJson(ORDERS_STORAGE_KEY, orderHistory.value);
       activeLock.value = null;
       cart.value = [];
       lockExtraQty.value = 0;
@@ -510,6 +559,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     activeLock,
     lockExtraQty,
     lastOrder,
+    orderHistory,
     loadShow,
     refreshInventory,
     addOrUpdateItem,

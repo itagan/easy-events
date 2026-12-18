@@ -159,6 +159,20 @@ async function run() {
       await page.getByTestId("btn-checkout").click();
       await page.getByTestId("btn-submit-order").click();
       await page.getByTestId("btn-back-home").waitFor({ state: "visible" });
+      await page.getByTestId("btn-go-orders").click();
+      await page.getByTestId("orders-list").waitFor({ state: "visible" });
+      await context.close();
+    }
+
+    // 6. Paginated FallbackList load more at 390x844
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/#/shows/demo-b/seats?mockFailWebgl=1`);
+      await page.getByTestId("fallback-list").waitFor({ state: "visible" });
+      const loadMore = page.getByTestId("btn-load-more-seats");
+      await loadMore.waitFor({ state: "visible" });
+      await loadMore.click();
       await context.close();
     }
 

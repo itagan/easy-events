@@ -12,11 +12,19 @@ export function attachMap(
   type Viewer = ReturnType<typeof import("@ep/venue-sdk/viewer").createPixiViewer>;
   let viewer: Viewer | undefined;
   let off: (() => void) | undefined;
+  let canvasEl: HTMLCanvasElement | null = null;
   let disposed = false;
   let state = initial;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
+
+  function handleContextLost(e: Event) {
+    e.preventDefault();
+    if (disposed) return;
+    destroy();
+    onFailure(new Error("WebGL 上下文丢失，已自动切换至列表选座"));
+  }
 
   function render(stylesChanged: boolean) {
     const v = viewer;
@@ -31,6 +39,10 @@ export function attachMap(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    if (canvasEl) {
+      canvasEl.removeEventListener("webglcontextlost", handleContextLost);
+      canvasEl = null;
+    }
     off?.();
     off = undefined;
     viewer?.destroy();
@@ -46,6 +58,10 @@ export function attachMap(
     if (disposed) {
       current.destroy();
       return;
+    }
+    canvasEl = host.querySelector("canvas");
+    if (canvasEl) {
+      canvasEl.addEventListener("webglcontextlost", handleContextLost);
     }
     render(true);
     off = current.onPick((id) => {

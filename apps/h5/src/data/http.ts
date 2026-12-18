@@ -12,10 +12,18 @@ import { normalizeCatalog, normalizeInventory } from "./normalize";
 export interface HttpAdapterOptions {
   baseUrl: string;
   getToken?: () => string | null;
+  maxRetries?: number;
+  retryDelayMs?: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
   const base = options.baseUrl.replace(/\/$/, "");
+  const maxRetries = options.maxRetries ?? 2;
+  const retryDelayMs = options.retryDelayMs ?? 150;
 
   async function request<T>(
     path: string,
@@ -30,50 +38,77 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
-    const res = await fetch(`${base}${path}`, {
-      ...init,
-      headers,
-    });
+    const method = (init.method || "GET").toUpperCase();
+    const canRetry =
+      method === "GET" ||
+      method === "DELETE" ||
+      headers.has("Idempotency-Key");
 
-    if (res.status === 204) {
-      return undefined as T;
-    }
+    let attempt = 0;
+    while (true) {
+      let res: Response;
+      try {
+        res = await fetch(`${base}${path}`, {
+          ...init,
+          headers,
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        if (canRetry && attempt < maxRetries) {
+          attempt++;
+          await sleep(retryDelayMs * 2 ** (attempt - 1));
+          continue;
+        }
+        throw new BuyerApiError(0, "NETWORK_ERROR", "网络连接异常，请稍后重试", {
+          retryable: true,
+        });
+      }
 
-    let body: unknown;
-    try {
-      body = await res.json();
-    } catch {
-      body = null;
-    }
+      if (res.status === 204) {
+        return undefined as T;
+      }
 
-    if (!res.ok) {
-      const errObj =
-        typeof body === "object" && body !== null
-          ? (body as Record<string, unknown>)
-          : {};
-      throw new BuyerApiError(
-        res.status,
-        typeof errObj.code === "string" ? errObj.code : `HTTP_${res.status}`,
-        typeof errObj.message === "string"
-          ? errObj.message
-          : `请求失败 (${res.status})`,
-        {
-          placeIds: Array.isArray(errObj.placeIds)
-            ? (errObj.placeIds as string[])
-            : undefined,
-          currentRevision:
-            typeof errObj.currentRevision === "number"
-              ? errObj.currentRevision
+      let body: unknown;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+
+      if (!res.ok) {
+        if (res.status >= 500 && canRetry && attempt < maxRetries) {
+          attempt++;
+          await sleep(retryDelayMs * 2 ** (attempt - 1));
+          continue;
+        }
+        const errObj =
+          typeof body === "object" && body !== null
+            ? (body as Record<string, unknown>)
+            : {};
+        throw new BuyerApiError(
+          res.status,
+          typeof errObj.code === "string" ? errObj.code : `HTTP_${res.status}`,
+          typeof errObj.message === "string"
+            ? errObj.message
+            : `请求失败 (${res.status})`,
+          {
+            placeIds: Array.isArray(errObj.placeIds)
+              ? (errObj.placeIds as string[])
               : undefined,
-          retryable:
-            typeof errObj.retryable === "boolean" ? errObj.retryable : undefined,
-          requestId:
-            typeof errObj.requestId === "string" ? errObj.requestId : undefined,
-        },
-      );
-    }
+            currentRevision:
+              typeof errObj.currentRevision === "number"
+                ? errObj.currentRevision
+                : undefined,
+            retryable:
+              typeof errObj.retryable === "boolean" ? errObj.retryable : undefined,
+            requestId:
+              typeof errObj.requestId === "string" ? errObj.requestId : undefined,
+          },
+        );
+      }
 
-    return body as T;
+      return body as T;
+    }
   }
 
   return {

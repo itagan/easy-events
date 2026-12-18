@@ -82,7 +82,16 @@ onMounted(async () => {
     </div>
 
     <footer class="bottom safe-bottom">
-      <div class="btn-wrap">
+      <div class="btn-wrap" style="display: flex; gap: 8px">
+        <van-button
+          plain
+          round
+          block
+          data-testid="btn-go-orders"
+          @click="router.push('/orders')"
+        >
+          查看订单
+        </van-button>
         <van-button
           type="primary"
           round

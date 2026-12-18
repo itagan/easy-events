@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { Tag as VanTag } from "vant";
+import { computed, ref, watch } from "vue";
+import { Button as VanButton, Tag as VanTag } from "vant";
 import type { PlaceIndex, PlaceRecord } from "../domain/places";
 import type { CartItem, PlaceInventory } from "../domain/cart";
 import { formatCents, minBandCents, type ShowConfig } from "../domain/pricing";
@@ -19,7 +19,16 @@ const emit = defineEmits<{
   place: [placeId: string];
 }>();
 
+const PAGE_SIZE = 60;
 const selectedSection = ref<string>("all");
+const visibleLimit = ref(PAGE_SIZE);
+
+watch(
+  () => [props.floorId, selectedSection.value, props.priceFilter] as const,
+  () => {
+    visibleLimit.value = PAGE_SIZE;
+  },
+);
 
 const floorSections = computed(() => {
   const seen = new Set<string>();
@@ -30,7 +39,7 @@ const floorSections = computed(() => {
   return Array.from(seen);
 });
 
-const visiblePlaces = computed<PlaceRecord[]>(() => {
+const matchedPlaces = computed<PlaceRecord[]>(() => {
   const list: PlaceRecord[] = [];
   for (const p of props.places.byId.values()) {
     if (props.floorId && p.floorId !== props.floorId) continue;
@@ -38,8 +47,13 @@ const visiblePlaces = computed<PlaceRecord[]>(() => {
     if (props.priceFilter !== "all" && p.styleId !== props.priceFilter) continue;
     list.push(p);
   }
-  return list.slice(0, 120);
+  return list;
 });
+
+const visiblePlaces = computed<PlaceRecord[]>(() =>
+  matchedPlaces.value.slice(0, visibleLimit.value),
+);
+const hasMore = computed(() => visiblePlaces.value.length < matchedPlaces.value.length);
 
 const selectedSet = computed(() => new Set(props.cart.map((c) => c.placeId)));
 
@@ -109,6 +123,17 @@ function priceText(p: PlaceRecord): string {
         </div>
         <span class="place-status">{{ statusLabel(p) }}</span>
       </button>
+      <div v-if="hasMore" class="load-more-wrap">
+        <van-button
+          size="small"
+          round
+          plain
+          data-testid="btn-load-more-seats"
+          @click="visibleLimit += PAGE_SIZE"
+        >
+          加载更多（已显示 {{ visiblePlaces.length }} / {{ matchedPlaces.length }}）
+        </van-button>
+      </div>
     </div>
   </div>
 </template>
@@ -204,5 +229,10 @@ function priceText(p: PlaceRecord): string {
   font-size: 12px;
   font-weight: 600;
   color: #374151;
+}
+
+.load-more-wrap {
+  padding: 6px 0 12px;
+  text-align: center;
 }
 </style>

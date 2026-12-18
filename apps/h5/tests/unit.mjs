@@ -9,6 +9,7 @@ import {
 } from "../src/domain/cart.ts";
 import { createMockBuyerApi } from "../src/data/mock.ts";
 import { BuyerApiError } from "../src/data/buyer-api.ts";
+import { createHttpBuyerApi } from "../src/data/http.ts";
 import { decodeH5BundleParam, findStandingOverlaps } from "../src/data/bundle.ts";
 import pcDesignedRaw from "../src/fixtures/pc-designed.json" with { type: "json" };
 
@@ -229,6 +230,35 @@ async function run() {
   assert.equal(priceOptions(syncedCat.show, "0")[0].unitCents, 68000);
   assert.equal(priceOptions(syncedCat.show, "1")[0].unitCents, 42000); // null inherited
   assert.equal(priceOptions(syncedCat.show, "1")[1].unitCents, 0);
+
+  // 7. HTTP adapter bounded retry on 5xx
+  const origFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ code: "INTERNAL_ERROR", message: "temp" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ items: [{ id: "s1" }], nextCursor: null }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const httpApi = createHttpBuyerApi({
+      baseUrl: "http://example.test/api/v1",
+      maxRetries: 2,
+      retryDelayMs: 5,
+    });
+    const shows = await httpApi.listShows("p1");
+    assert.equal(calls, 2);
+    assert.equal(shows.length, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 
   console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
 }

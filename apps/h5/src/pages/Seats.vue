@@ -67,17 +67,28 @@ watch(
   { immediate: true },
 );
 
+const isOffline = ref(typeof navigator !== "undefined" ? !navigator.onLine : false);
 let pollTimer: number | undefined;
 function handleVisibility() {
   if (document.visibilityState === "visible") {
     void store.refreshInventory();
   }
 }
+function handleOnline() {
+  isOffline.value = false;
+  void store.refreshInventory();
+  showToast("网络已恢复，已同步最新库存");
+}
+function handleOffline() {
+  isOffline.value = true;
+}
 
 onMounted(() => {
   document.addEventListener("visibilitychange", handleVisibility);
+  window.addEventListener("online", handleOnline);
+  window.addEventListener("offline", handleOffline);
   pollTimer = window.setInterval(() => {
-    if (document.visibilityState === "visible") {
+    if (document.visibilityState === "visible" && !isOffline.value) {
       void store.refreshInventory();
     }
   }, 15000);
@@ -85,6 +96,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", handleVisibility);
+  window.removeEventListener("online", handleOnline);
+  window.removeEventListener("offline", handleOffline);
   if (pollTimer) clearInterval(pollTimer);
 });
 
@@ -426,6 +439,10 @@ async function handleSimClaim() {
             {{ n }}座
           </button>
         </div>
+      </div>
+
+      <div v-if="isOffline" class="overlap-bar" data-testid="offline-banner">
+        <span>网络已断开，已保留当前选座，恢复后自动同步库存</span>
       </div>
 
       <div v-if="store.overlapWarnings.length" class="overlap-bar" data-testid="overlap-warning">

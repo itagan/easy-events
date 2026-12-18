@@ -133,6 +133,14 @@ function goSeats() {
         >
           PC设计图
         </button>
+        <button
+          type="button"
+          class="mode-pill"
+          data-testid="btn-nav-orders"
+          @click="router.push('/orders')"
+        >
+          票夹
+        </button>
       </div>
     </header>
 
