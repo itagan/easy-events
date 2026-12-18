@@ -25,6 +25,7 @@ export type { SeatVisualState } from "@ep/venue-model/seat-state";
 import type { DrawShape, Palette } from "./shape";
 import { projectDocument } from "./project";
 import { createLayer, fitScene } from "./layer";
+import { createOverview } from "./overview";
 
 export interface ViewerViewportState {
   /** 相对适屏倍率的百分比（100 = 适屏） */
@@ -102,7 +103,9 @@ export function createPixiViewer(data: VenueDocument) {
   const app = new Application();
   const layer = new Container();
   const painted = createLayer(layer);
+  const overview = createOverview();
   const seatAt = createSeatLookup();
+  let paletteVersion = 0;
 
   const picks = new Set<(id: string) => void>();
   const entityPicks = new Set<(entityId: string, kind: string) => void>();
@@ -197,17 +200,52 @@ export function createPixiViewer(data: VenueDocument) {
     viewportListeners.forEach((fn) => fn(snapshot));
   }
 
+  const floorSeatCount = new Map<string, number>();
+  for (const [fId, list] of floors) {
+    let total = 0;
+    for (const s of list) total += s.list.length;
+    floorSeatCount.set(fId, total);
+  }
+
   function draw() {
     frame = 0;
     if (!closed && view) {
-      painted.draw(
-        app,
-        view,
-        shapes,
-        colors,
-        new Set(model.selection),
-        view.scale.x >= 1.65,
-      );
+      const selSet = new Set(model.selection);
+      const useOverview =
+        (floorSeatCount.get(floor) ?? 0) >= 2000 && view.scale.x < 0.42;
+      if (useOverview) {
+        const vectorBlocks: DrawShape[] = [];
+        const vectorIds = new Set<string>();
+        if (selSet.size > 0) {
+          for (const shape of shapes) {
+            if (
+              selSet.has(shape.b.id) ||
+              shape.list.some((s) => selSet.has(s.id))
+            ) {
+              vectorBlocks.push(shape);
+              vectorIds.add(shape.b.id);
+            }
+          }
+        }
+        overview.draw(
+          shapes,
+          colors,
+          vectorIds,
+          `${floor}|${paletteVersion}|${stateStore.version}`,
+        );
+        overview.sprite.visible = true;
+        painted.draw(app, view, vectorBlocks, colors, selSet, false, undefined, true);
+      } else {
+        overview.sprite.visible = false;
+        painted.draw(
+          app,
+          view,
+          shapes,
+          colors,
+          selSet,
+          view.scale.x >= 1.65,
+        );
+      }
       if (viewportDirty) {
         viewportDirty = false;
         emitViewport();
@@ -249,11 +287,21 @@ export function createPixiViewer(data: VenueDocument) {
     if (!host || !view) return;
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h || (lastWidth === w && lastHeight === h)) return;
+    const isFirst = lastWidth === 0 || lastHeight === 0;
+    const prevCenter = isFirst ? undefined : view.center;
+    const prevScale = view.scale.x;
+    const wasOverview = !isFirst && Math.abs(prevScale - base) / Math.max(base, 0.001) < 0.05;
     lastWidth = w;
     lastHeight = h;
     app.renderer.resize(w, h);
     view.resize(w, h);
-    fit();
+    if (isFirst || wasOverview) {
+      fit();
+    } else if (prevCenter) {
+      view.setZoom(prevScale, false);
+      view.moveCenter(prevCenter.x, prevCenter.y);
+      redraw(true);
+    }
   }
 
   function handleContextLost(e: Event) {
@@ -283,8 +331,10 @@ export function createPixiViewer(data: VenueDocument) {
     errorListeners.clear();
     model.destroy();
     painted.clear();
+    overview.destroy();
     shapes = [];
     floors.clear();
+    floorSeatCount.clear();
     activeShapesByFloor.clear();
     entityIndex.clear();
     floorSpatial.clear();
@@ -355,6 +405,7 @@ export function createPixiViewer(data: VenueDocument) {
       host.appendChild(app.canvas);
       view = new Viewport({ events: app.renderer.events, passiveWheel: false });
       app.stage.addChild(view);
+      view.addChild(overview.sprite);
       view.addChild(layer);
       view
         .wheel({ trackpadPinch: true })
@@ -434,6 +485,8 @@ export function createPixiViewer(data: VenueDocument) {
     },
     setPalette(palette: Palette) {
       colors = palette.map((c) => ({ ...c }));
+      paletteVersion++;
+      overview.invalidate();
       redraw();
     },
     setSeatStates(

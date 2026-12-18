@@ -19,7 +19,7 @@ const repoRoot = resolve(__dirname, "../../..");
 const scaleArg = process.argv.find((a) => a.startsWith("--scale="));
 const scales = scaleArg
   ? [Number(scaleArg.split("=")[1])]
-  : [500, 2000, 10000, 30000];
+  : [500, 2000, 10000, 30000, 60000];
 
 const tempDir = realpathSync(mkdtempSync(join(tmpdir(), "h5-bench-")));
 mkdirSync(join(tempDir, "node_modules"), { recursive: true });
