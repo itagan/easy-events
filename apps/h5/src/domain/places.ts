@@ -1,4 +1,12 @@
-import type { VenueDocument, VenueEntity, VenueSeat } from "@ep/venue-sdk";
+import {
+  summarizeVenueEntities,
+  type VenueDocument,
+  type VenueEntity,
+  type VenueEntitySummary,
+  type VenueSeat,
+} from "@ep/venue-sdk";
+
+export type ZoneSummary = VenueEntitySummary;
 
 export type PlaceKind = "seat" | "standing";
 
@@ -26,17 +34,6 @@ export interface PlaceIndex {
   entitiesById: Map<string, VenueEntity>;
   seatsByEntity: Map<string, VenueSeat[]>;
   standingEntities: VenueEntity[];
-}
-
-export interface ZoneSummary {
-  entityId: string;
-  floorId: string;
-  floorName: string;
-  name: string;
-  kind: "stand" | "standing";
-  styleId: string;
-  totalCount: number;
-  representativePlaceId: string;
 }
 
 export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
@@ -105,39 +102,9 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
   };
 }
 
-export function listZoneSummaries(doc: VenueDocument, index: PlaceIndex): ZoneSummary[] {
-  const floorNames = new Map(doc.floors.map((f) => [f.id, f.name]));
-  const zones: ZoneSummary[] = [];
-
-  for (const entity of doc.entities) {
-    if (entity.kind === "standing") {
-      zones.push({
-        entityId: entity.id,
-        floorId: entity.floorId,
-        floorName: floorNames.get(entity.floorId) ?? entity.floorId,
-        name: entity.section || entity.name || "站区",
-        kind: "standing",
-        styleId: entity.styleId ?? "",
-        totalCount: entity.capacity ?? 100,
-        representativePlaceId: entity.id,
-      });
-      continue;
-    }
-
-    const seats = index.seatsByEntity.get(entity.id);
-    if (!seats?.length) continue;
-    const mid = seats[Math.floor(seats.length / 2)];
-    zones.push({
-      entityId: entity.id,
-      floorId: entity.floorId,
-      floorName: floorNames.get(entity.floorId) ?? entity.floorId,
-      name: entity.section || entity.name || "看台",
-      kind: "stand",
-      styleId: mid.styleId ?? entity.styleId ?? "",
-      totalCount: seats.length,
-      representativePlaceId: mid.id,
-    });
-  }
-
-  return zones;
+export function listZoneSummaries(
+  doc: VenueDocument,
+  _index?: PlaceIndex,
+): ZoneSummary[] {
+  return summarizeVenueEntities(doc);
 }

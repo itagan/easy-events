@@ -2,6 +2,7 @@ export * from "@ep/venue-geometry";
 import { uid, block, type Block } from "@ep/venue-layout";
 export * from "@ep/venue-layout";
 export * from "./document";
+export * from "./spatial";
 export interface Plan {
   id: string;
   name: string;

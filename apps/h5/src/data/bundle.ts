@@ -1,4 +1,8 @@
-import { toVenueDocument, type Plan } from "@ep/venue-sdk";
+import {
+  findStandingOverlaps as detectStandingOverlaps,
+  toVenueDocument,
+  type Plan,
+} from "@ep/venue-sdk";
 
 export interface PcShowTicketInput {
   id: string;
@@ -27,35 +31,7 @@ export interface PcH5Bundle {
 }
 
 export function findStandingOverlaps(plan: Plan): string[] {
-  const doc = toVenueDocument(plan);
-  const warnings: string[] = [];
-  const seatRadius = 0.22;
-
-  for (const entity of doc.entities) {
-    if (entity.kind !== "standing") continue;
-    const hw = Math.max(0.1, entity.width / 2);
-    const hd = Math.max(0.1, entity.depth / 2);
-    const cx = entity.position.x;
-    const cz = entity.position.z;
-
-    let hitCount = 0;
-    for (const seat of doc.seats) {
-      if (seat.floorId !== entity.floorId) continue;
-      if (
-        Math.abs(seat.position.x - cx) <= hw + seatRadius &&
-        Math.abs(seat.position.z - cz) <= hd + seatRadius
-      ) {
-        hitCount++;
-      }
-    }
-    if (hitCount > 0) {
-      warnings.push(
-        `站立区「${entity.section || entity.name || "站区"}」与同楼层 ${hitCount} 个座位存在几何重叠`,
-      );
-    }
-  }
-
-  return warnings;
+  return detectStandingOverlaps(toVenueDocument(plan)).map((i) => i.message);
 }
 
 function fromBase64Url(b64url: string): Uint8Array {
