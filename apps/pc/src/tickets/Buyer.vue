@@ -202,6 +202,10 @@ const invalid = computed(
 const available = (id: string) => Number.isFinite(lowest.value.get(id));
 const bandName = (id: string) =>
   props.plan.bands.find((b) => b.id === id)?.name;
+let prevPaletteKey = "";
+let prevSeatStates = new Map<string, string>();
+let hasAppliedSeatStates = false;
+
 function refresh() {
   const bands = props.plan.bands.map((b) => ({
     ...b,
@@ -210,28 +214,54 @@ function refresh() {
         ? b.color
         : "#c6d1d0",
   }));
-  const palette = { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" };
-  scene.setPalette([
-    ...bands,
-    ...Object.entries(palette).map(([id, color]) => ({
-      id,
-      name: id,
-      color,
-    })),
-  ]);
-  const nextStates = new Map<string, { colorKey: string }>();
+  const paletteKey = bands.map((b) => `${b.id}:${b.color}`).join(",");
+  if (paletteKey !== prevPaletteKey) {
+    prevPaletteKey = paletteKey;
+    const palette = { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" };
+    scene.setPalette([
+      ...bands,
+      ...Object.entries(palette).map(([id, color]) => ({
+        id,
+        name: id,
+        color,
+      })),
+    ]);
+  }
+  const nextStates = new Map<string, string>();
   for (const [id, p] of byId) {
     if (blocked(p)) {
-      nextStates.set(id, {
-        colorKey: used.value.sold.has(id)
+      nextStates.set(
+        id,
+        used.value.sold.has(id)
           ? "已售"
           : stock.value.holds[id]
             ? "预留"
             : "锁座",
-      });
+      );
     }
   }
-  scene.setSeatStates(nextStates);
+  if (!hasAppliedSeatStates) {
+    hasAppliedSeatStates = true;
+    const initial = new Map<string, { colorKey: string }>();
+    for (const [id, colorKey] of nextStates) initial.set(id, { colorKey });
+    scene.setSeatStates(initial);
+  } else {
+    const changes: Array<[string, { colorKey: string } | null]> = [];
+    for (const [id, colorKey] of nextStates) {
+      if (prevSeatStates.get(id) !== colorKey) {
+        changes.push([id, { colorKey }]);
+      }
+    }
+    for (const id of prevSeatStates.keys()) {
+      if (!nextStates.has(id)) {
+        changes.push([id, null]);
+      }
+    }
+    if (changes.length > 0) {
+      scene.patchSeatStates(changes);
+    }
+  }
+  prevSeatStates = nextStates;
   syncSelection();
 }
 function syncSelection() {

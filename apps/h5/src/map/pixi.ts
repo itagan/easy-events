@@ -14,6 +14,8 @@ export function attachMap(
   let offs: Array<() => void> = [];
   let disposed = false;
   let state = initial;
+  let appliedStyles: ReadonlyMap<string, string> | undefined;
+  let appliedSelectedKey = "";
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -27,6 +29,24 @@ export function attachMap(
     return next;
   }
 
+  function diffStyles(
+    prev: ReadonlyMap<string, string>,
+    next: ReadonlyMap<string, string>,
+  ): Array<[string, SeatVisualState | null]> {
+    const changes: Array<[string, SeatVisualState | null]> = [];
+    for (const [id, colorKey] of next) {
+      if (prev.get(id) !== colorKey) {
+        changes.push([id, { colorKey }]);
+      }
+    }
+    for (const id of prev.keys()) {
+      if (!next.has(id)) {
+        changes.push([id, null]);
+      }
+    }
+    return changes;
+  }
+
   function render(paletteChanged: boolean, stylesChanged: boolean) {
     const v = viewer;
     if (!v || disposed) return;
@@ -34,9 +54,22 @@ export function attachMap(
       v.setPalette(state.palette);
     }
     if (stylesChanged) {
-      v.setSeatStates(toVisualStates(state.styles));
+      if (!appliedStyles) {
+        v.setSeatStates(toVisualStates(state.styles));
+      } else {
+        const changes = diffStyles(appliedStyles, state.styles);
+        if (changes.length > 0) {
+          v.patchSeatStates(changes);
+        }
+      }
+      appliedStyles = new Map(state.styles);
     }
-    v.select(state.selected.filter((id) => !!v.getSeat(id)));
+    const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
+    const selKey = nextSelected.join(",");
+    if (selKey !== appliedSelectedKey) {
+      appliedSelectedKey = selKey;
+      v.select(nextSelected);
+    }
   }
 
   function destroy() {
