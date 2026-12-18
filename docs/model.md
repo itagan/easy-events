@@ -94,3 +94,7 @@ vip 成人每张 128 元，学生取票种原价，儿童免费。economy 没有
 |usage|seats 和 tickets 是数量 Map，sold 是位置至订单的索引。站区可有多单，不能用 sold 的单个值列全站区订单。|
 
 本地订单没有逐行单价快照、付款凭证或真实用户 ID。正式接口新增单位价格、座位标签、配置版本和订单版本。历史票据应使用订单快照，不能按最新票价重新计算。
+
+### 会务只读投影
+
+会务 v2 的西北地面原点、米制 XZ 平面保持不变，roomId 映射为楼层，rotationY 弧度转为负角度。锚点随实体旋转和平移后成为世界坐标，seatId 独立于编号。宿主传入的 available、assigned、locked、disabled 映射为 styleId，未传时回退到锚点锁。房间与特征用边界表示，设备无席位。VenueEntity.appearance.parts 可选，每项用局部中心 x、z 和正值 width、depth 描述米制桌面矩形，跟随实体旋转。省略时沿用原有整桌绘制。此扩展只用于 VenueDocument，演出 Plan 和 HTTP 契约保持不变。

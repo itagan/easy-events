@@ -82,6 +82,7 @@ export function createLayer(layer: Container) {
         b.capacity,
         b.objectType,
         b.tableShape,
+        b.parts,
         b.fontSize,
         b.section,
         b.polygon,

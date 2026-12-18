@@ -42,3 +42,9 @@
 - `npm run test:sdk` 跑身份与快照回归，再通过 npm pack、临时离线安装、Node 导入、独立 TS 编译和 Chrome 挂载验证实际包。依赖本机 Chrome。临时目录自动清理。
 - `npm run verify` 包含上述检查、PC、接口和 Vue 2.7 回归。原 `npm run build:sdk` 仍用于 Vue 2.7 编辑器单文件示例。
 - 发布前单独确认包名、访问范围、版本、第三方许可与 Registry。当前不发布，未提供 CJS。
+
+## 会务接入验证
+
+从 `@ep/venue-sdk/meeting` 导入纯函数。会务宿主先用现有状态投影生成以 seatId 为键的四态 Map，只传 v2 场景的几何、展示字段和状态。调用 `meetingDocument(scene, status)` 后交给与演出端相同的 `createPixiViewer`。监听 onPick，按原 seatId 关联宿主数据，退出时 destroy。查看锁定或停用席位不会触发分座。名单、权限、冲突处理、保存与版本校验留在宿主。
+
+`meetingLayout("LONG_TABLE", { seatsA: 4, seatsB: 0, prefix: "嘉" })` 返回局部米制 slots。圆桌、长桌、课桌和沙发采用会务参数化调整公式，U 形与剧院式采用固定模板。仅用于预览，初始预设与调整公式可能不同。已保存场景总是使用原始 anchors，禁止按预览顺序重建 ID。运行 `npm run test:sdk` 校验几何、状态和包入口。当前仅做本地打包验证。

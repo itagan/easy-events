@@ -17,6 +17,7 @@ export interface DrawShape {
     capacity?: number;
     objectType?: string;
     tableShape?: string;
+    parts?: { x: number; y: number; w: number; h: number }[];
     fontSize?: number;
     stadiumId?: string;
     layout?: string;

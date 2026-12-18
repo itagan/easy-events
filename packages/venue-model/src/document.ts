@@ -78,6 +78,8 @@ export interface VenueEntity {
   appearance?: {
     color: string;
     tableShape?: string;
+    /** 桌面子矩形，中心为物体局部米制坐标。 */
+    parts?: { x: number; z: number; width: number; depth: number }[];
     objectType?: string;
     fontSize?: number;
     mirrored?: boolean;

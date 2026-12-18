@@ -32,6 +32,12 @@ export function createViewer(document: VenueDocument) {
         ![e.width, e.depth, e.height, e.rotation].every(Number.isFinite) ||
         e.width < 0 ||
         e.depth < 0 ||
+        e.appearance?.parts?.some(
+          (r) =>
+            ![r.x, r.z, r.width, r.depth].every(Number.isFinite) ||
+            r.width <= 0 ||
+            r.depth <= 0,
+        ) ||
         e.outline?.some((p) => !validPoint(p)),
     )
   )

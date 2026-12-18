@@ -42,3 +42,5 @@ const localPoint = local(rows, point)
 浏览器 Viewer 内置单击、单指平移与双指缩放。宿主可用 `const off = viewer.onPick(id => console.log(id))` 接收点击命中的座位或站区 ID，执行 `off()` 移除监听。拖动、双指和取消不会触发点击。Editor 的单指操作使用当前工具。两者均支持 `scale(factor)`、`fit()` 和 `zoom` 百分数。
 
 自定义渲染器可从 `@ep/venue-sdk/interaction` 导入 `createGestures`。将 Pointer Events 交给返回的 begin、move、end、cancel。camera 回调提供旧中点 from、新中点 to 及缩放因子 factor，宿主需保持 from 对应的世界点在变换后投影到 to。已有 Viewer 或 Editor 实例无需重复绑定。
+
+`@ep/venue-sdk/meeting` 提供 meetingLayout 桌椅预览和 meetingDocument 会务 v2 只读转换。转换结果可直接传给 `@ep/venue-sdk/viewer` 的 createPixiViewer。宿主负责名单、锁与分座规则，适配示例见仓库 docs/sdk.md。

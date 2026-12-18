@@ -154,10 +154,22 @@ export function paintShape(
       .stroke({ color: b.color, width: 1, alpha: 0.45 });
     label(b.name, 0, 0, b.color, b.fontSize || 14, b.w - 6);
   } else if (b.kind === "table") {
-    if (b.tableShape === "矩形") g.roundRect(x, y, b.w, b.h, 4);
+    if (b.parts?.length) {
+      for (const p of b.parts)
+        g.roundRect(
+          p.x - p.w / 2,
+          p.y - p.h / 2,
+          p.w,
+          p.h,
+          Math.min(4, p.w / 2, p.h / 2),
+        );
+    } else if (b.tableShape === "矩形") g.roundRect(x, y, b.w, b.h, 4);
     else g.circle(0, 0, b.w / 2);
     g.fill("#e6eeed").stroke({ color: "#9eb8b3", width: 1 });
-    label(b.name, 0, 0, "#284944", 12, b.w - 6);
+    const occupied =
+      b.parts?.length &&
+      list.some((s) => Math.abs(s.y) < 14 && Math.abs(s.x) < b.w / 2);
+    label(b.name, 0, occupied ? y - 10 : 0, "#284944", 12, b.w - 6);
   }
   if (!list.length && b.kind === "rows") {
     g.rect(-11, -11, 22, 22).stroke({ width: 1, color: "#95aca8" });

@@ -24,6 +24,10 @@
       "types": "./dist/geometry.d.ts",
       "import": "./dist/geometry.js"
     },
+    "./meeting": {
+      "types": "./dist/meeting.d.ts",
+      "import": "./dist/meeting.js"
+    },
     "./layout": {
       "types": "./dist/layout.d.ts",
       "import": "./dist/layout.js"

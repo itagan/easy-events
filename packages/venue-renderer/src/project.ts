@@ -24,6 +24,12 @@ export function projectDocument(doc: VenueDocument) {
       band: e.styleId ?? "",
       color: v?.color ?? "#193c40",
       tableShape: v?.tableShape,
+      parts: v?.parts?.map((r) => ({
+        x: r.x / scale,
+        y: r.z / scale,
+        w: r.width / scale,
+        h: r.depth / scale,
+      })),
       objectType: v?.objectType,
       fontSize: v?.fontSize,
       mirrored: v?.mirrored,
