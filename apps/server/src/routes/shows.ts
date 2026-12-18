@@ -1,0 +1,98 @@
+import { Hono } from "hono";
+import type { RowDataPacket } from "mysql2/promise";
+import type { Plan } from "@ep/venue-sdk";
+import { requireAuth } from "../auth";
+import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
+import { ApiError } from "../errors";
+import type { WireShow } from "./plans";
+
+export const showsRoute = new Hono();
+
+showsRoute.get("/plans/:planId/shows", async (c) => {
+  requireAuth(c);
+  const planId = c.req.param("planId");
+  const [rows] = await getPool().query<RowDataPacket[]>(
+    `SELECT show_id, plan_id, name, time_zone, starts_at, revision
+     FROM shows
+     WHERE plan_id = ?
+     ORDER BY starts_at IS NULL, starts_at ASC`,
+    [planId],
+  );
+  return c.json({
+    items: rows.map((r) => ({
+      id: String(r.show_id),
+      planId: String(r.plan_id),
+      name: String(r.name),
+      timeZone: String(r.time_zone),
+      startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : undefined,
+      revision: Number(r.revision),
+    })),
+    nextCursor: null,
+  });
+});
+
+showsRoute.get("/shows/:showId/catalog", async (c) => {
+  requireAuth(c);
+  const showId = c.req.param("showId");
+  const [rows] = await getPool().query<RowDataPacket[]>(
+    `SELECT revision, map_json, show_json FROM shows WHERE show_id = ?`,
+    [showId],
+  );
+  if (!rows.length) {
+    throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+  }
+  const map = parseJson<Plan>(rows[0].map_json);
+  const show = parseJson<WireShow>(rows[0].show_json);
+  return c.json({
+    revision: Number(rows[0].revision),
+    map,
+    show,
+  });
+});
+
+showsRoute.get("/shows/:showId/inventory", async (c) => {
+  requireAuth(c);
+  const showId = c.req.param("showId");
+
+  const payload = await withTx(async (conn) => {
+    const [showRows] = await conn.query<RowDataPacket[]>(
+      `SELECT revision, stock_version FROM shows WHERE show_id = ? FOR UPDATE`,
+      [showId],
+    );
+    if (!showRows.length) {
+      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
+    await sweepExpiredLocks(conn, showId);
+    const [verRows] = await conn.query<RowDataPacket[]>(
+      `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
+    const [places] = await conn.query<RowDataPacket[]>(
+      `SELECT place_id, kind, capacity, held, locked, sold
+       FROM inventory_places
+       WHERE show_id = ?`,
+      [showId],
+    );
+
+    return {
+      revision: Number(verRows[0].revision),
+      stockVersion: Number(verRows[0].stock_version),
+      serverTime: new Date().toISOString(),
+      places: places.map((p) => {
+        const cap = Number(p.capacity);
+        const held = Number(p.held);
+        const locked = Number(p.locked);
+        const sold = Number(p.sold);
+        return {
+          placeId: String(p.place_id),
+          held,
+          locked,
+          sold,
+          remaining: Math.max(0, cap - held - locked - sold),
+        };
+      }),
+    };
+  });
+
+  return c.json(payload);
+});

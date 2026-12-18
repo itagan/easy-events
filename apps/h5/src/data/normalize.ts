@@ -77,9 +77,20 @@ export function normalizeInventory(raw: unknown, showId: string): InventorySnaps
     if (!isObject(p) || typeof p.placeId !== "string") {
       throw new Error("库存位置项无效");
     }
-    const status = VALID_STATUSES.has(p.status as PlaceStatus)
-      ? (p.status as PlaceStatus)
-      : "UNAVAILABLE";
+    let status: PlaceStatus;
+    if (VALID_STATUSES.has(p.status as PlaceStatus)) {
+      status = p.status as PlaceStatus;
+    } else if (typeof p.sold === "number" || typeof p.locked === "number" || typeof p.held === "number") {
+      // OpenAPI / MySQL backend native format: { placeId, held, locked, sold, remaining }
+      const rem = typeof p.remaining === "number" ? p.remaining : 0;
+      if (rem > 0) status = "AVAILABLE";
+      else if (Number(p.sold) > 0) status = "SOLD";
+      else if (Number(p.locked) > 0) status = "LOCKED";
+      else if (Number(p.held) > 0) status = "RESERVED";
+      else status = "UNAVAILABLE";
+    } else {
+      status = "UNAVAILABLE";
+    }
     return {
       placeId: p.placeId,
       status,

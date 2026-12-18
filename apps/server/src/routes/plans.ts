@@ -1,0 +1,181 @@
+import { Hono } from "hono";
+import type { RowDataPacket } from "mysql2/promise";
+import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
+import { requireAdmin } from "../auth";
+import { getPool, parseJson, withTx } from "../db";
+import { ApiError } from "../errors";
+
+export interface WireShow {
+  id: string;
+  name: string;
+  limit: number | null;
+  currency: string;
+  timeZone: string;
+  startsAt?: string;
+  preventSingles?: boolean;
+  extra?: { name: string; priceCents: number };
+  tickets: {
+    id: string;
+    name: string;
+    description?: string;
+    perOrder?: number | null;
+    quota: number | null;
+    priceCents: number;
+  }[];
+  linksCents: Record<string, Record<string, number | null>>;
+}
+
+export interface WireWorkspace {
+  plan: Plan;
+  revision: number;
+  bindings: { map: Plan; show: WireShow }[];
+}
+
+export const plansRoute = new Hono();
+
+plansRoute.get("/", async (c) => {
+  requireAdmin(c);
+  const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") || 20)));
+  const [rows] = await getPool().query<RowDataPacket[]>(
+    `SELECT plan_id, name, revision, updated_at FROM workspaces ORDER BY updated_at DESC LIMIT ?`,
+    [limit],
+  );
+  return c.json({
+    items: rows.map((r) => ({
+      id: String(r.plan_id),
+      name: String(r.name),
+      revision: Number(r.revision),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    })),
+    nextCursor: null,
+  });
+});
+
+plansRoute.get("/:planId", async (c) => {
+  requireAdmin(c);
+  const planId = c.req.param("planId");
+  const pool = getPool();
+  const [wsRows] = await pool.query<RowDataPacket[]>(
+    `SELECT plan_json, revision FROM workspaces WHERE plan_id = ?`,
+    [planId],
+  );
+  if (!wsRows.length) {
+    throw new ApiError(404, "NOT_FOUND", `未找到场馆 ${planId}`);
+  }
+  const [showRows] = await pool.query<RowDataPacket[]>(
+    `SELECT map_json, show_json FROM shows WHERE plan_id = ? ORDER BY starts_at IS NULL, starts_at ASC`,
+    [planId],
+  );
+  const wire: WireWorkspace = {
+    plan: parseJson<Plan>(wsRows[0].plan_json),
+    revision: Number(wsRows[0].revision),
+    bindings: showRows.map((s) => ({
+      map: parseJson<Plan>(s.map_json),
+      show: parseJson<WireShow>(s.show_json),
+    })),
+  };
+  return c.json(wire);
+});
+
+plansRoute.put("/:planId", async (c) => {
+  requireAdmin(c);
+  const planId = c.req.param("planId");
+  const body = (await c.req.json()) as WireWorkspace;
+
+  if (!body?.plan || body.plan.id !== planId) {
+    throw new ApiError(422, "VALIDATION_FAILED", "路径 planId 与正文 plan.id 不一致");
+  }
+  const err = identityError(body.plan);
+  if (err) {
+    throw new ApiError(422, "VALIDATION_FAILED", err);
+  }
+  // Validate plan projection via shared SDK
+  toVenueDocument(body.plan);
+
+  const clientRev = Number(body.revision ?? 0);
+  if (!Number.isInteger(clientRev) || clientRev < 0) {
+    throw new ApiError(422, "VALIDATION_FAILED", "revision 无效");
+  }
+
+  const nextRev = await withTx(async (conn) => {
+    const [existing] = await conn.query<RowDataPacket[]>(
+      `SELECT revision FROM workspaces WHERE plan_id = ? FOR UPDATE`,
+      [planId],
+    );
+    const currentRev = existing.length ? Number(existing[0].revision) : 0;
+    if (clientRev !== currentRev) {
+      throw new ApiError(
+        409,
+        "REVISION_CONFLICT",
+        "场馆配置已被更新，请刷新后重新核对",
+        { currentRevision: currentRev },
+      );
+    }
+
+    const updatedRev = currentRev + 1;
+    await conn.query(
+      `INSERT INTO workspaces (plan_id, name, plan_json, revision)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         name = VALUES(name),
+         plan_json = VALUES(plan_json),
+         revision = VALUES(revision)`,
+      [planId, body.plan.name || planId, JSON.stringify(body.plan), updatedRev],
+    );
+
+    const bindings = Array.isArray(body.bindings) ? body.bindings : [];
+    for (const b of bindings) {
+      if (!b?.map || !b?.show?.id) continue;
+      const mapErr = identityError(b.map);
+      if (mapErr) throw new ApiError(422, "VALIDATION_FAILED", mapErr);
+      const doc = toVenueDocument(b.map);
+
+      const startsAt = b.show.startsAt ? new Date(b.show.startsAt) : null;
+      await conn.query(
+        `INSERT INTO shows (show_id, plan_id, name, time_zone, starts_at, revision, map_json, show_json, stock_version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE
+           name = VALUES(name),
+           time_zone = VALUES(time_zone),
+           starts_at = VALUES(starts_at),
+           revision = VALUES(revision),
+           map_json = VALUES(map_json),
+           show_json = VALUES(show_json),
+           stock_version = stock_version + 1`,
+        [
+          b.show.id,
+          planId,
+          b.show.name,
+          b.show.timeZone || "Asia/Shanghai",
+          startsAt && !Number.isNaN(startsAt.getTime()) ? startsAt : null,
+          updatedRev,
+          JSON.stringify(b.map),
+          JSON.stringify(b.show),
+        ],
+      );
+
+      // Upsert inventory_places without wiping existing sold/held/locked counts
+      for (const e of doc.entities) {
+        if (e.kind !== "standing") continue;
+        await conn.query(
+          `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
+           VALUES (?, ?, 'standing', ?)
+           ON DUPLICATE KEY UPDATE capacity = VALUES(capacity)`,
+          [b.show.id, e.id, e.capacity ?? 100],
+        );
+      }
+      for (const s of doc.seats) {
+        await conn.query(
+          `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
+           VALUES (?, ?, 'seat', 1)
+           ON DUPLICATE KEY UPDATE capacity = 1`,
+          [b.show.id, s.id],
+        );
+      }
+    }
+
+    return updatedRev;
+  });
+
+  return c.json({ ...body, revision: nextRev });
+});

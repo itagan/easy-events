@@ -10,7 +10,9 @@
   "scripts": {
     "dev": "npm run dev -w @ep/pc",
     "build": "npm run build -w @ep/pc",
-    "typecheck": "tsc -p packages && npm run typecheck -w @ep/pc && npm run typecheck -w @ep/h5",
+    "typecheck": "tsc -p packages && npm run typecheck -w @ep/pc && npm run typecheck -w @ep/h5 && npm run typecheck -w @ep/server",
+    "dev:server": "npm run dev -w @ep/server",
+    "test:server": "npm test -w @ep/server",
     "dev:pc": "npm run dev -w @ep/pc",
     "build:pc": "npm run build -w @ep/pc",
     "dev:h5": "npm run build:venue-sdk && npm run api:types && npm run dev -w @ep/h5",

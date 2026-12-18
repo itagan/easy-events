@@ -1,0 +1,117 @@
+import { Hono } from "hono";
+import type { RowDataPacket } from "mysql2/promise";
+import { requireAdmin } from "../auth";
+import { sweepExpiredLocks, withTx } from "../db";
+import { ApiError } from "../errors";
+
+export const controlRoute = new Hono();
+
+controlRoute.get("/shows/:showId/control", async (c) => {
+  requireAdmin(c);
+  const showId = c.req.param("showId");
+
+  const data = await withTx(async (conn) => {
+    await sweepExpiredLocks(conn, showId);
+    const [showRows] = await conn.query<RowDataPacket[]>(
+      `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
+    if (!showRows.length) {
+      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
+    const [places] = await conn.query<RowDataPacket[]>(
+      `SELECT place_id, capacity, held, locked, sold, hold_reason
+       FROM inventory_places WHERE show_id = ?`,
+      [showId],
+    );
+    return {
+      inventory: {
+        revision: Number(showRows[0].revision),
+        stockVersion: Number(showRows[0].stock_version),
+        serverTime: new Date().toISOString(),
+        places: places.map((p) => ({
+          placeId: String(p.place_id),
+          held: Number(p.held),
+          locked: Number(p.locked),
+          sold: Number(p.sold),
+          remaining: Math.max(
+            0,
+            Number(p.capacity) - Number(p.held) - Number(p.locked) - Number(p.sold),
+          ),
+        })),
+      },
+      holds: places
+        .filter((p) => Number(p.held) > 0)
+        .map((p) => ({
+          placeId: String(p.place_id),
+          reason: p.hold_reason ? String(p.hold_reason) : "",
+        })),
+    };
+  });
+
+  return c.json(data);
+});
+
+controlRoute.post("/shows/:showId/holds", async (c) => {
+  requireAdmin(c);
+  const showId = c.req.param("showId");
+  const body = (await c.req.json()) as {
+    placeIds: string[];
+    action: "HOLD" | "RELEASE";
+    reason?: string;
+  };
+  if (!Array.isArray(body?.placeIds) || !body.placeIds.length) {
+    throw new ApiError(422, "VALIDATION_FAILED", "请选择要操作的座位");
+  }
+
+  const sorted = [...new Set(body.placeIds)].sort();
+  await withTx(async (conn) => {
+    await sweepExpiredLocks(conn, showId);
+    const placeholders = sorted.map(() => "?").join(",");
+    const [rows] = await conn.query<RowDataPacket[]>(
+      `SELECT place_id, capacity, held, locked, sold
+       FROM inventory_places
+       WHERE show_id = ? AND place_id IN (${placeholders})
+       ORDER BY place_id ASC
+       FOR UPDATE`,
+      [showId, ...sorted],
+    );
+    if (rows.length !== sorted.length) {
+      throw new ApiError(409, "SEAT_UNAVAILABLE", "包含不存在的位置 ID");
+    }
+
+    for (const r of rows) {
+      const held = Number(r.held);
+      const locked = Number(r.locked);
+      const sold = Number(r.sold);
+      const cap = Number(r.capacity);
+      if (body.action === "HOLD") {
+        if (held + locked + sold >= cap) {
+          throw new ApiError(409, "SEAT_UNAVAILABLE", "所选座位已占用或售出", {
+            placeIds: [String(r.place_id)],
+          });
+        }
+        await conn.query(
+          `UPDATE inventory_places SET held = held + 1, hold_reason = ? WHERE show_id = ? AND place_id = ?`,
+          [body.reason || "", showId, r.place_id],
+        );
+      } else {
+        if (held <= 0) {
+          throw new ApiError(409, "SEAT_UNAVAILABLE", "所选座位当前非保留状态", {
+            placeIds: [String(r.place_id)],
+          });
+        }
+        await conn.query(
+          `UPDATE inventory_places SET held = GREATEST(0, held - 1), hold_reason = NULL WHERE show_id = ? AND place_id = ?`,
+          [showId, r.place_id],
+        );
+      }
+    }
+    await conn.query(
+      `UPDATE shows SET stock_version = stock_version + 1 WHERE show_id = ?`,
+      [showId],
+    );
+  });
+
+  return c.json({ ok: true });
+});
