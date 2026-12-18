@@ -19,22 +19,22 @@ const emit = defineEmits<{
   place: [placeId: string];
 }>();
 
-const selectedEntity = ref<string>("all");
+const selectedSection = ref<string>("all");
 
-const floorEntities = computed(() => {
-  const seen = new Map<string, string>();
+const floorSections = computed(() => {
+  const seen = new Set<string>();
   for (const p of props.places.byId.values()) {
     if (props.floorId && p.floorId !== props.floorId) continue;
-    if (!seen.has(p.entityId)) seen.set(p.entityId, p.sectionName);
+    seen.add(p.sectionName);
   }
-  return Array.from(seen.entries()).map(([id, name]) => ({ id, name }));
+  return Array.from(seen);
 });
 
 const visiblePlaces = computed<PlaceRecord[]>(() => {
   const list: PlaceRecord[] = [];
   for (const p of props.places.byId.values()) {
     if (props.floorId && p.floorId !== props.floorId) continue;
-    if (selectedEntity.value !== "all" && p.entityId !== selectedEntity.value) continue;
+    if (selectedSection.value !== "all" && p.sectionName !== selectedSection.value) continue;
     if (props.priceFilter !== "all" && p.styleId !== props.priceFilter) continue;
     list.push(p);
   }
@@ -69,20 +69,20 @@ function priceText(p: PlaceRecord): string {
       <button
         type="button"
         class="ef-chip"
-        :class="{ 'is-active': selectedEntity === 'all' }"
-        @click="selectedEntity = 'all'"
+        :class="{ 'is-active': selectedSection === 'all' }"
+        @click="selectedSection = 'all'"
       >
         全部区域
       </button>
       <button
-        v-for="ent in floorEntities"
-        :key="ent.id"
+        v-for="sec in floorSections"
+        :key="sec"
         type="button"
         class="ef-chip"
-        :class="{ 'is-active': selectedEntity === ent.id }"
-        @click="selectedEntity = ent.id"
+        :class="{ 'is-active': selectedSection === sec }"
+        @click="selectedSection = sec"
       >
-        {{ ent.name }}
+        {{ sec }}
       </button>
     </div>
 

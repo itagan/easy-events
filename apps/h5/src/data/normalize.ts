@@ -37,11 +37,21 @@ export function normalizeCatalog(raw: unknown, showId: string): CatalogSnapshot 
     throw new Error("票务规则格式无效");
   }
 
+  const planObj = raw.map as unknown as Plan;
+  const bandNames: Record<string, string> = { ...(showRaw.bandNames ?? {}) };
+  if (Array.isArray(planObj.bands)) {
+    for (const b of planObj.bands) {
+      if (b && typeof b.id === "string" && typeof b.name === "string") {
+        bandNames[b.id] = b.name;
+      }
+    }
+  }
+
   return {
     showId,
     revision,
     document,
-    show: showRaw,
+    show: { ...showRaw, bandNames },
   };
 }
 

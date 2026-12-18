@@ -9,6 +9,7 @@ import {
   showToast,
 } from "vant";
 import { useBuyerStore } from "../session/useBuyer";
+import { countAccessible } from "../domain/cart";
 import type { PlaceRecord, ZoneSummary } from "../domain/places";
 import {
   formatCents,
@@ -91,7 +92,7 @@ const bandsWithMinPrice = computed(() => {
   return palette
     .map((b) => {
       const min = minBandCents(s, b.id);
-      return { id: b.id, name: b.id, color: b.color, minCents: min };
+      return { id: b.id, name: s.bandNames?.[b.id] || b.id, color: b.color, minCents: min };
     })
     .filter((b) => b.minCents !== null);
 });
@@ -127,6 +128,14 @@ function handlePlacePick(placeId: string) {
           : "该位置暂不可售";
     showToast(msg);
     return;
+  }
+
+  if (place.companion) {
+    const acc = countAccessible(store.cart, store.places);
+    if (acc.companion + 1 > acc.wheelchair) {
+      showToast("陪同座需搭配轮椅席位一同购买，请先选择轮椅位");
+      return;
+    }
   }
 
   const opts = priceOptions(store.show, place.styleId);
@@ -174,7 +183,20 @@ function handleSwitchTicket(placeId: string, currentTicketId: string) {
 
 function handleZoneSelect(zone: ZoneSummary) {
   if (zone.kind === "standing") {
+    const rem = store.inventoryMap.get(zone.entityId)?.remaining ?? 0;
+    if (rem <= 0) {
+      showToast(`${zone.name} 已售罄`);
+      return;
+    }
     handlePlacePick(zone.entityId);
+    return;
+  }
+  const seats = store.places?.seatsByEntity.get(zone.entityId) ?? [];
+  const hasAvail = seats.some(
+    (s) => store.inventoryMap.get(s.id)?.status === "AVAILABLE",
+  );
+  if (!hasAvail) {
+    showToast(`${zone.name} 已售罄`);
     return;
   }
   store.activeFloorId = zone.floorId;
@@ -440,7 +462,11 @@ async function handleSimClaim() {
             @failure="handleMapFailure"
           />
 
-          <div class="stage-floating" data-testid="stage-floating">
+          <div
+            class="stage-floating"
+            :class="{ 'is-with-back': store.show.mode === 'zone-first' && store.activeZoneId }"
+            data-testid="stage-floating"
+          >
             ▲ 舞台方向 STAGE
           </div>
 
@@ -754,6 +780,13 @@ async function handleSimClaim() {
   font-size: 11px;
   font-weight: 600;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+.stage-floating.is-with-back {
+  left: auto;
+  right: 10px;
+  transform: none;
 }
 
 .camera-pad {

@@ -28,6 +28,7 @@ export interface ShowConfig {
   extra?: { name: string; priceCents: number };
   tickets: TicketRule[];
   linksCents: Record<string, Record<string, number | null>>;
+  bandNames?: Record<string, string>;
 }
 
 export interface ResolvedTicketOption extends TicketRule {

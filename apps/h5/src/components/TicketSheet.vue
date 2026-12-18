@@ -27,7 +27,8 @@ const pickedTicketId = ref("");
 
 watch(
   () => [props.open, props.place?.placeId, props.initialTicketId] as const,
-  () => {
+  ([isOpen]) => {
+    if (!isOpen) return;
     qty.value = Math.max(1, props.initialQty);
     pickedTicketId.value =
       props.initialTicketId || props.options[0]?.id || "";
@@ -61,6 +62,7 @@ function confirmStanding() {
     position="bottom"
     round
     safe-area-inset-bottom
+    :style="{ maxHeight: '68dvh' }"
     @update:show="(v) => emit('update:open', v)"
   >
     <div v-if="place" class="ticket-sheet">
