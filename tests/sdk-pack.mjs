@@ -57,6 +57,7 @@ try {
     `
  import {sample,toVenueDocument,type VenueDocument} from "@ep/venue-sdk";
  import {createPixiViewer} from "@ep/venue-sdk/viewer";
+ import {mountObjectEditor} from "@ep/venue-sdk/objects";
  import {VenueEditor} from "@ep/venue-sdk/editor";
  async function test(){
  const container=document.querySelector("main")!;
@@ -87,6 +88,16 @@ try {
  await zone.mount(container);
  if(zone.pick({clientX:rect.left+320,clientY:rect.top+240})!=="zone")throw Error("standalone document failed");
  zone.destroy();
+ const frozen=JSON.stringify(snapshot);
+ const initial={document:snapshot,draftId:"venue",revision:1,selection:[],locked:[]};
+ const objects=await mountObjectEditor(container,initial,{
+   enabled:()=>true,snap:()=>true,select(){},commit(){throw Error("unexpected edit")}
+ });
+ objects.update({...initial,revision:2});
+ objects.fit();
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ if(!container.querySelector("canvas")||JSON.stringify(snapshot)!==frozen)throw Error("object snapshot changed");
+ objects.destroy();
  if(container.querySelector("canvas")||JSON.stringify(data)!==original)throw Error("snapshot or cleanup failure");
  document.title="passed";
  }
@@ -112,6 +123,7 @@ try {
         "@ep/venue-sdk",
         "@ep/venue-sdk/editor",
         "@ep/venue-sdk/viewer",
+        "@ep/venue-sdk/objects",
       ],
     },
   });

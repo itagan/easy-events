@@ -5,6 +5,7 @@ export default Object.entries({
   geometry: "../venue-geometry/src/index.ts",
   meeting: "src/meeting.ts",
   layout: "../venue-layout/src/index.ts",
+  objects: "../venue-renderer/src/objects.ts",
   editor: "../venue-renderer/src/sdk.ts",
   viewer: "../venue-renderer/src/viewer.ts",
 }).map(([entry, input]) => ({

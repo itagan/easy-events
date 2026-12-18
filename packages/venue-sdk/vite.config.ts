@@ -8,6 +8,7 @@ export default defineConfig({
         geometry: "../venue-geometry/src/index.ts",
         meeting: "src/meeting.ts",
         layout: "../venue-layout/src/index.ts",
+        objects: "../venue-renderer/src/objects.ts",
         editor: "../venue-renderer/src/sdk.ts",
         viewer: "../venue-renderer/src/viewer.ts",
       },
@@ -20,6 +21,7 @@ export default defineConfig({
           name: "check-entry-boundaries",
           generateBundle(_, bundle) {
             for (const name of [
+              "objects",
               "meeting",
               "index",
               "interaction",
@@ -37,10 +39,16 @@ export default defineConfig({
                   if (
                     id.includes("/venue-core/src/editor.ts") ||
                     id.includes("/venue-interaction/src/editor.ts") ||
-                    (name !== "viewer" && /pixi|venue-renderer/.test(id)) ||
-                    (["meeting", "geometry", "interaction", "viewer"].includes(
-                      name,
-                    ) &&
+                    (name !== "objects" &&
+                      name !== "viewer" &&
+                      /pixi|venue-renderer/.test(id)) ||
+                    ([
+                      "objects",
+                      "meeting",
+                      "geometry",
+                      "interaction",
+                      "viewer",
+                    ].includes(name) &&
                       /venue-layout|venue-core|venue-model\/src\/(document|index)\.ts/.test(
                         id,
                       )) ||

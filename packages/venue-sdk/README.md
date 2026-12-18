@@ -44,3 +44,5 @@ const localPoint = local(rows, point)
 自定义渲染器可从 `@ep/venue-sdk/interaction` 导入 `createGestures`。将 Pointer Events 交给返回的 begin、move、end、cancel。camera 回调提供旧中点 from、新中点 to 及缩放因子 factor，宿主需保持 from 对应的世界点在变换后投影到 to。已有 Viewer 或 Editor 实例无需重复绑定。
 
 `@ep/venue-sdk/meeting` 提供 meetingLayout 桌椅预览和 meetingDocument 会务 v2 只读转换。转换结果可直接传给 `@ep/venue-sdk/viewer` 的 createPixiViewer。宿主负责名单、锁与分座规则，适配示例见仓库 docs/sdk.md。
+
+`@ep/venue-sdk/objects` 提供 mountObjectEditor，支持拖动、旋转、框选、增减多选与吸附。命令和历史归宿主管理。无渲染依赖的 objectGesture 从 `@ep/venue-sdk/interaction` 导入，生命周期和坐标约定见 docs/sdk.md。

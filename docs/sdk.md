@@ -48,3 +48,11 @@
 从 `@ep/venue-sdk/meeting` 导入纯函数。会务宿主先用现有状态投影生成以 seatId 为键的四态 Map，只传 v2 场景的几何、展示字段和状态。调用 `meetingDocument(scene, status)` 后交给与演出端相同的 `createPixiViewer`。监听 onPick，按原 seatId 关联宿主数据，退出时 destroy。查看锁定或停用席位不会触发分座。名单、权限、冲突处理、保存与版本校验留在宿主。
 
 `meetingLayout("LONG_TABLE", { seatsA: 4, seatsB: 0, prefix: "嘉" })` 返回局部米制 slots。圆桌、长桌、课桌和沙发采用会务参数化调整公式，U 形与剧院式采用固定模板。仅用于预览，初始预设与调整公式可能不同。已保存场景总是使用原始 anchors，禁止按预览顺序重建 ID。运行 `npm run test:sdk` 校验几何、状态和包入口。当前仅做本地打包验证。
+
+## 二维对象编辑
+
+`@ep/venue-sdk/interaction` 的 objectGesture 接收同一平面内的对象投影与屏幕缩放，复用 box、bounds 和 align。返回的函数只计算预览，调用方丢弃即可取消。选框按中心纳入，Shift、Ctrl 或 Command 增减选择，整组选中含锁定对象时禁止变换。拖动阈值 3 像素，边缘与中心吸附容差 6 像素，旋转增量吸附 15°，按住 Alt 临时关闭。
+
+从 `@ep/venue-sdk/objects` 调用 `await mountObjectEditor(host, snapshot, options)`。snapshot 包含 document、draftId、revision、selection、locked 和可选 floorId。提供 enabled、snap、select、commit 回调。适用于桌椅、座排、舞台的平面位姿编辑，复用 Viewer 的投影、图层与缓存。多选旋转以各对象自身中心为轴。commit 仅发出一次包含原草稿、修订、ids、米制 dx/dz、顺时针 degrees 的意图。Y 轴向上的右手系宿主应对角度取负。宿主按权限、版本及边界检查后提交一条业务命令，确认或撤销后用 update 传入新快照。selection 单独变更可用 select，切换工具前 cancel，卸载时 destroy。SDK 无写接口和第二份撤销栈，Viewer 入口仍只读。
+
+对象编辑器用滚轮围绕指针缩放、中键拖动视口。单层至少有 300 个图形且缩放小于 0.42 时，静止桌椅与座排按席位颜色合成最长边不超过 3072 像素的远景纹理，隐藏微小文字。移动对象、选框和引导线单独绘制。放大后恢复矢量图层。命中始终使用几何投影。可选 onRender 回调记录 CPU 绘制提交耗时与是否存在变换预览，不代表显卡完成呈现的时间。
