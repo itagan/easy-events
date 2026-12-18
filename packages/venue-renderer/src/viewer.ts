@@ -360,6 +360,7 @@ export function createPixiViewer(data: VenueDocument) {
     const candidates = spatial
       ? spatial.queryPoint(p.x, p.y)
       : shapes.map((_, idx) => idx);
+    let fallbackEntity: { entityId: string; kind: string } | undefined;
     for (let c = candidates.length - 1; c >= 0; c--) {
       const shape = shapes[candidates[c]];
       const b = shape.b;
@@ -379,9 +380,11 @@ export function createPixiViewer(data: VenueDocument) {
       if (b.kind === "standing") {
         return { placeId: b.id, entityId: b.id, kind: b.kind };
       }
-      return { entityId: b.id, kind: b.kind };
+      if (!fallbackEntity) {
+        fallbackEntity = { entityId: b.id, kind: b.kind };
+      }
     }
-    return {};
+    return fallbackEntity ?? {};
   }
 
   async function mount(element: HTMLElement) {

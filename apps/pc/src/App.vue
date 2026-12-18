@@ -2582,6 +2582,8 @@ function restoreSeats(key?: string) {
     title="导出到 H5 观众选座端"
     width="600px"
     append-to-body
+    :z-index="4000"
+    style="background: #ffffff"
   >
     <div style="display: flex; flex-direction: column; gap: 12px">
       <div

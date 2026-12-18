@@ -17,10 +17,40 @@ const expired = ref(false);
 const submitting = ref(false);
 const agreedTerms = ref(true);
 const selectedAttendees = ref<string[]>(["att-1"]);
-const mockAttendees = [
+const mockAttendees = ref([
   { id: "att-1", name: "张*明", idNo: "3101**********1234" },
   { id: "att-2", name: "李*华", idNo: "3101**********5678" },
-];
+]);
+const addingAttendee = ref(false);
+const newAttName = ref("");
+const newAttIdLast4 = ref("");
+
+const requiredAttendeeCount = computed(() =>
+  (store.activeLock?.items ?? []).reduce((s, it) => s + it.qty, 0) || 1,
+);
+
+function addMockAttendee() {
+  const name = newAttName.value.trim();
+  const tail = newAttIdLast4.value.trim().slice(-4);
+  if (!name) {
+    showToast("请输入观演人姓名（演示可填昵称）");
+    return;
+  }
+  const maskedName = name.length > 1 ? `${name[0]}*${name.slice(-1)}` : `${name}*`;
+  const id = `att-${Date.now()}`;
+  mockAttendees.value.push({
+    id,
+    name: maskedName,
+    idNo: `3101**********${tail || "0000"}`,
+  });
+  if (selectedAttendees.value.length < requiredAttendeeCount.value) {
+    selectedAttendees.value = [...selectedAttendees.value, id];
+  }
+  newAttName.value = "";
+  newAttIdLast4.value = "";
+  addingAttendee.value = false;
+  showToast("已添加模拟观演人");
+}
 
 function toggleAttendee(id: string) {
   if (selectedAttendees.value.includes(id)) {
@@ -183,7 +213,39 @@ async function handleSubmit() {
       </section>
 
       <section class="card">
-        <div class="card-title">实名观演人（本地模拟）</div>
+        <div class="card-title" style="display: flex; align-items: center; justify-content: space-between">
+          <span>实名观演人（已选 {{ selectedAttendees.length }} / {{ requiredAttendeeCount }}）</span>
+          <button
+            type="button"
+            style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4f46e5; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; cursor: pointer"
+            @click="addingAttendee = !addingAttendee"
+          >
+            {{ addingAttendee ? "取消" : "+ 添加观演人" }}
+          </button>
+        </div>
+        <div
+          v-if="addingAttendee"
+          style="display: flex; gap: 6px; margin-bottom: 8px; align-items: center"
+        >
+          <input
+            v-model="newAttName"
+            placeholder="姓名（如 王小明）"
+            style="flex: 1; min-width: 0; height: 32px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px; font-size: 12px"
+          />
+          <input
+            v-model="newAttIdLast4"
+            placeholder="证件后4位"
+            maxlength="4"
+            style="width: 82px; height: 32px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px; font-size: 12px"
+          />
+          <button
+            type="button"
+            style="height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer"
+            @click="addMockAttendee"
+          >
+            添加
+          </button>
+        </div>
         <div class="att-list">
           <button
             v-for="att in mockAttendees"
@@ -231,15 +293,15 @@ async function handleSubmit() {
         </div>
       </section>
 
-      <div class="terms-row">
-        <van-checkbox v-model="agreedTerms" icon-size="16px">
-          <span class="terms-txt">我已阅读并同意《购票须知》及退改签规则（模拟演示）</span>
-        </van-checkbox>
-      </div>
       <div style="height: 16px" />
     </div>
 
     <footer class="confirm-bar safe-bottom">
+      <div class="terms-row" style="padding: 6px 14px 2px; background: #fff">
+        <van-checkbox v-model="agreedTerms" icon-size="16px">
+          <span class="terms-txt">我已阅读并同意《购票须知》及退改签规则（模拟演示）</span>
+        </van-checkbox>
+      </div>
       <div class="bar-inner">
         <div>
           <div class="bar-label">模拟应付总额</div>

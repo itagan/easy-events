@@ -561,7 +561,7 @@ async function handleSimClaim() {
             :class="{ 'is-with-back': store.show.mode === 'zone-first' && store.activeZoneId }"
             data-testid="stage-floating"
           >
-            ▲ 舞台方向 STAGE
+            ▲ 舞台方向
           </div>
 
           <button
@@ -610,7 +610,7 @@ async function handleSimClaim() {
         <span class="leg"><i style="background: #ff3b5c" />已选</span>
         <span class="leg"><i style="background: #d1d5db" />已售</span>
         <span class="leg"><i style="background: #9ca3af" />不可售</span>
-        <span class="leg"><i style="background: #0ea5e9" />无障碍</span>
+        <span class="leg"><i style="background: transparent; border: 1.5px solid #248d86; box-sizing: border-box" />无障碍/陪同</span>
       </div>
 
       <CartBar
