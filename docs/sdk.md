@@ -56,3 +56,12 @@
 从 `@ep/venue-sdk/objects` 调用 `await mountObjectEditor(host, snapshot, options)`。snapshot 包含 document、draftId、revision、selection、locked 和可选 floorId。提供 enabled、snap、select、commit 回调。适用于桌椅、座排、舞台的平面位姿编辑，复用 Viewer 的投影、图层与缓存。多选旋转以各对象自身中心为轴。commit 仅发出一次包含原草稿、修订、ids、米制 dx/dz、顺时针 degrees 的意图。Y 轴向上的右手系宿主应对角度取负。宿主按权限、版本及边界检查后提交一条业务命令，确认或撤销后用 update 传入新快照。selection 单独变更可用 select，切换工具前 cancel，卸载时 destroy。SDK 无写接口和第二份撤销栈，Viewer 入口仍只读。
 
 对象编辑器用滚轮围绕指针缩放、中键拖动视口。单层至少有 300 个图形且缩放小于 0.42 时，静止桌椅与座排按席位颜色合成最长边不超过 3072 像素的远景纹理，隐藏微小文字。移动对象、选框和引导线单独绘制。放大后恢复矢量图层。命中始终使用几何投影。可选 onRender 回调记录 CPU 绘制提交耗时与是否存在变换预览，不代表显卡完成呈现的时间。
+
+### 可选制图工具
+
+传入 `options.tools(): DraftTools` 和 `options.draft(event: DraftEvent)` 开启。省略时沿用原对象编辑器的绘制和按键行为。工具变化时调用 `cancel()` 取消旧手势并重绘。替换场景用 `update()`。宿主负责保证 features 与文档中可见边界的 ID、房间坐标和尺寸一致。
+
+- room、features 和 preset 使用房间左上角为原点的 XZ 米制坐标，矩形位置为中心。edgeOnly 仅在边框附近命中，wall 将入口中心约束在最近墙面内侧。locked 使底图或单个要素穿透，仍可吸附。拖框可反向绘制，裁到房间内，宽深至少 0.1 米。
+- draft 事件包含 draftId、revision 与 select、move、place 或 draw。move 和 select 携带要素 ID，除 select 外都携带 rect。宿主校验当前修订、工具、权限及锁，再决定回填表单还是提交。测距、标尺、网格和标签仅在屏幕上绘制。
+- 画布聚焦时方向键每次 0.1 米，Shift 为 1 米，长按固定首键步长，匹配的松键只提交一次。失焦、切换选择或 Esc 丢弃预览。拖动时可见边界和对象共同提供中心线、边线与相邻净距。Alt 仅暂停辅助吸附，保留房间和贴墙约束。
+- `@ep/venue-sdk/interaction` 导出 featureAt、constrainFeature、drawFeature、nudgeDelta 和 placeCaptions。标签使用屏幕像素，优先保留强制显示项，自动模式按优先级尝试备用位置，避开已放文字和其他座位。自动标签上限默认 512，强制显示可能重叠。远景合成时省略未选桌椅的小字。米制 rulerTicks 和 pointDistance 继续由 geometry 提供。

@@ -60,6 +60,7 @@ export function paintShape(
   showNumbers: boolean,
   joined = false,
   clip?: { x: number; y: number; right: number; bottom: number },
+  hideLabels = false,
 ) {
   const { b, w, h, cy, list } = o;
   const group = new Container();
@@ -74,7 +75,7 @@ export function paintShape(
     size = 13,
     limit = Infinity,
   ) {
-    if (!value) return;
+    if (hideLabels || !value) return;
     const t = new Text({
       text: value,
       style: {

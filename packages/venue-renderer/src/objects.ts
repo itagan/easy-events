@@ -4,10 +4,24 @@ import type { VenueDocument } from "@ep/venue-model";
 import { createViewer } from "@ep/venue-model/viewer";
 import {
   objectGesture,
+  align,
+  bounds,
+  featureAt,
+  constrainFeature,
+  drawFeature,
+  nudgeDelta,
+  type SpaceItem,
   objectHandle,
   type EditObject,
 } from "@ep/venue-interaction";
-import { world } from "@ep/venue-geometry";
+import {
+  draftingLayer,
+  type DraftTools,
+  type DraftEvent,
+  type Markup,
+} from "./drafting";
+export type { DraftTools, DraftEvent } from "./drafting";
+import { world, type Point } from "@ep/venue-geometry";
 import { createOverview } from "./overview";
 import { createLayer, fitScene } from "./layer";
 import type { DrawShape } from "./shape";
@@ -30,6 +44,8 @@ export type ObjectIntent = {
   degrees: number;
 };
 type Options = {
+  tools?: () => DraftTools;
+  draft?: (event: DraftEvent) => void;
   select: (ids: string[]) => void;
   commit: (intent: ObjectIntent) => void;
   /** CPU time through Pixi command submission, not GPU presentation. */
@@ -67,6 +83,20 @@ export async function mountObjectEditor(
   const overview = createOverview();
   view.addChild(overview.sprite);
   const overlay = view.addChild(new Graphics());
+  const hud = options.tools ? draftingLayer(canvas) : undefined;
+  if (hud) app.stage.addChild(hud.sprite);
+  let marks: Markup = {},
+    references: EditObject[] = [];
+  let space:
+    | {
+        pointer: number;
+        start: Point;
+        item?: SpaceItem;
+        tools: DraftTools;
+        targets: ReturnType<typeof bounds>[];
+      }
+    | undefined;
+  let hold: { key: string; fast: boolean; ticks: number } | undefined;
   const events = new AbortController(),
     config = { signal: events.signal };
   let snapshot: ObjectSnapshot, shapes: DrawShape[];
@@ -114,6 +144,8 @@ export async function mountObjectEditor(
       snapshot.document.presentation?.palette ?? [],
       new Set(),
       zoom >= 1.65,
+      undefined,
+      !!hud,
     );
     overlay.clear();
     const stroke = { color: 0x156bea, width: 1.8 / zoom };
@@ -150,12 +182,24 @@ export async function mountObjectEditor(
         .rect(rect.x, rect.y, rect.w, rect.h)
         .fill({ color: stroke.color, alpha: 0.1 })
         .stroke(stroke);
-    for (const { from, to, gap } of preview?.guides ?? [])
-      if (gap === undefined)
-        overlay
-          .moveTo(from.x, from.y)
-          .lineTo(to.x, to.y)
-          .stroke({ color: 0xe05280, width: 1.5 / zoom });
+    if (!hud)
+      for (const { from, to, gap } of preview?.guides ?? [])
+        if (gap === undefined)
+          overlay
+            .moveTo(from.x, from.y)
+            .lineTo(to.x, to.y)
+            .stroke({ color: 0xe05280, width: 1.5 / zoom });
+    if (hud && options.tools)
+      hud.paint(
+        options.tools(),
+        shapes,
+        chosen,
+        view,
+        zoom,
+        scale,
+        { ...marks, guides: preview?.guides ?? marks.guides },
+        compact,
+      );
     app.render();
     options.onRender?.(performance.now() - start, !!change);
   }
@@ -163,7 +207,10 @@ export async function mountObjectEditor(
     if (!frame) frame = requestAnimationFrame(paint);
   }
   function cancel() {
-    const id = session?.pointer ?? pan?.pointer;
+    const id = session?.pointer ?? pan?.pointer ?? space?.pointer;
+    space = undefined;
+    hold = undefined;
+    marks = {};
     pan = undefined;
     session = undefined;
     preview = undefined;
@@ -181,6 +228,7 @@ export async function mountObjectEditor(
     fitScene(app, view, shapes);
   }
   function select(ids: readonly string[]) {
+    if (hold || session || space) cancel();
     selection = ids.filter((id) => byId.has(id));
     draw();
   }
@@ -221,6 +269,19 @@ export async function mountObjectEditor(
         objects.push(o);
         byId.set(o.id, o);
       }
+    references = hud
+      ? list
+          .filter((o) => o.b.kind === "boundary")
+          .map(({ b, w, h, cy }) => ({
+            id: b.id,
+            x: b.x,
+            y: b.y,
+            rotation: b.rotation,
+            w,
+            h,
+            cy,
+          }))
+      : [];
     select(next.selection);
     if (reset) fit();
   }
@@ -238,6 +299,7 @@ export async function mountObjectEditor(
     observer.disconnect();
     cancel();
     cancelAnimationFrame(frame);
+    hud?.destroy();
     overview.destroy();
     layer.clear();
     app.destroy(true, { children: true });
@@ -250,10 +312,219 @@ export async function mountObjectEditor(
     destroy();
     throw e;
   }
+  function metres(e: MouseEvent) {
+    const p = point(e);
+    return { x: p.x * scale, y: p.y * scale };
+  }
+  function target(o: EditObject) {
+    return bounds([{ b: o, w: o.w, h: o.h, cy: o.cy ?? 0 }]);
+  }
+  function beginSpace(e: PointerEvent) {
+    const tools = options.tools?.();
+    if (!tools) return false;
+    const start = metres(e);
+    if (tools.measure) {
+      const prev = marks.line;
+      marks = {
+        line:
+          prev && !prev.fixed
+            ? { a: prev.a, b: start, fixed: true }
+            : { a: start, b: start, fixed: false },
+      };
+      draw();
+      return true;
+    }
+    const item =
+      !tools.locked && !tools.preset && !tools.draw
+        ? featureAt(tools.features, start, (5 * scale) / view.scale.x)
+        : undefined;
+    if (!item && !tools.draw && !tools.preset) return false;
+    space = {
+      pointer: e.pointerId,
+      start,
+      item,
+      tools,
+      targets: item
+        ? [...objects, ...references]
+            .filter((o) => o.id !== item.id)
+            .map(target)
+        : [],
+    };
+    moveSpace(e);
+    return true;
+  }
+  function moveSpace(e: PointerEvent) {
+    const p = metres(e),
+      tools = space?.tools ?? options.tools?.();
+    if (!tools) return;
+    if (tools.measure && marks.line && !marks.line.fixed) marks.line.b = p;
+    else if (tools.preset)
+      marks = {
+        rect: constrainFeature(tools.room, { ...tools.preset, x: p.x, z: p.y }),
+      };
+    else if (space) {
+      const { start, item, targets } = space;
+      if (tools.draw) marks = { rect: drawFeature(tools.room, start, p) };
+      else if (item) {
+        marks = {};
+        const delta = {
+          x: (p.x - start.x) / scale,
+          y: (p.y - start.y) / scale,
+        };
+        if (Math.hypot(delta.x, delta.y) * view.scale.x >= 4) {
+          const origin = {
+            ...item,
+            x: item.x / scale,
+            y: item.z / scale,
+            w: item.width / scale,
+            h: item.depth / scale,
+            rotation: 0,
+          };
+          if (options.snap() && !e.altKey)
+            marks.guides = align(
+              target(origin),
+              targets,
+              delta,
+              6 / view.scale.x,
+            ).guides;
+          const x = item.x + delta.x * scale,
+            z = item.z + delta.y * scale;
+          marks.rect = constrainFeature(tools.room, { ...item, x, z });
+          if (
+            marks.rect &&
+            Math.hypot(marks.rect.x - x, marks.rect.z - z) > 0.001
+          )
+            marks.guides = [];
+        }
+      }
+    } else return;
+    draw();
+  }
+  function endSpace(e: PointerEvent) {
+    if (!space) return;
+    moveSpace(e);
+    const { item, tools } = space,
+      { rect } = marks;
+    const { draftId, revision } = snapshot;
+    cancel();
+    if (!options.enabled()) return;
+    if (item) {
+      if (rect && (rect.x !== item.x || rect.z !== item.z))
+        options.draft?.({ draftId, revision, type: "move", id: item.id, rect });
+      else options.draft?.({ draftId, revision, type: "select", id: item.id });
+    } else if (rect)
+      options.draft?.({
+        draftId,
+        revision,
+        type: tools.draw ? "draw" : "place",
+        rect,
+      });
+  }
+  if (hud) {
+    canvas.addEventListener(
+      "keydown",
+      (e) => {
+        // Escape belongs to the active gesture. The host otherwise clears the selection.
+        if (e.key === "Escape" && (hold || session || pan || space)) {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+          return;
+        }
+        const tools = options.tools?.();
+        if (
+          e.defaultPrevented ||
+          !options.enabled() ||
+          session ||
+          pan ||
+          space ||
+          tools?.draw ||
+          tools?.preset ||
+          tools?.measure ||
+          tools?.selected ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.altKey ||
+          e.isComposing ||
+          !selection.length ||
+          selection.some((id) => byId.get(id)?.locked)
+        )
+          return;
+        if (!nudgeDelta(e.key, false, 1)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if ((!hold && e.repeat) || (hold && hold.key !== e.key)) return;
+        hold ??= { key: e.key, fast: e.shiftKey, ticks: 0 };
+        const d = nudgeDelta(hold.key, hold.fast, ++hold.ticks)!;
+        preview = {
+          ids: selection,
+          guides: [],
+          marquee: undefined,
+          blocked: false,
+          change: {
+            ids: selection,
+            delta: { x: d.x / scale, y: d.y / scale },
+            degrees: 0,
+          },
+        };
+        marks = {
+          hint:
+            "微调 " +
+            (hold.fast ? 1 : 0.1) +
+            " m × " +
+            hold.ticks +
+            " · 松键保存 / Esc 取消",
+        };
+        draw();
+      },
+      config,
+    );
+    canvas.addEventListener(
+      "keyup",
+      (e) => {
+        if (!hold || hold.key !== e.key) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const d = nudgeDelta(hold.key, hold.fast, hold.ticks)!;
+        cancel();
+        if (options.enabled())
+          options.commit({
+            draftId: snapshot.draftId,
+            revision: snapshot.revision,
+            ids: [...selection],
+            dx: d.x,
+            dz: d.y,
+            degrees: 0,
+          });
+      },
+      config,
+    );
+    canvas.addEventListener(
+      "blur",
+      () => {
+        if (hold) cancel();
+      },
+      config,
+    );
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) cancel();
+      },
+      config,
+    );
+    canvas.addEventListener(
+      "pointerleave",
+      () => {
+        if (!space && marks.rect) cancel();
+      },
+      config,
+    );
+  }
   canvas.addEventListener(
     "pointerdown",
     (e) => {
-      if (session || pan) {
+      if (session || pan || space || hold) {
         cancel();
         return;
       }
@@ -270,12 +541,14 @@ export async function mountObjectEditor(
       if (!e.isPrimary || e.button !== 0 || !options.enabled()) return;
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId);
+      if (beginSpace(e)) return;
       const gesture = objectGesture(
         objects,
         selection,
         point(e),
         view.scale.x,
         e.shiftKey || e.ctrlKey || e.metaKey,
+        references,
       );
       session = { pointer: e.pointerId, gesture };
       preview = gesture(point(e));
@@ -291,6 +564,16 @@ export async function mountObjectEditor(
         draw();
         return;
       }
+      if (
+        hud &&
+        !session &&
+        !hold &&
+        options.enabled() &&
+        (!space || space.pointer === e.pointerId)
+      ) {
+        moveSpace(e);
+        return;
+      }
       if (session?.pointer !== e.pointerId) return;
       preview = session.gesture(point(e), options.snap() && !e.altKey);
       draw();
@@ -302,6 +585,10 @@ export async function mountObjectEditor(
     (e) => {
       if (pan?.pointer === e.pointerId) {
         cancel();
+        return;
+      }
+      if (space?.pointer === e.pointerId) {
+        endSpace(e);
         return;
       }
       if (session?.pointer !== e.pointerId) return;
@@ -330,7 +617,11 @@ export async function mountObjectEditor(
     canvas.addEventListener(
       name,
       (e) => {
-        if (session?.pointer === e.pointerId || pan?.pointer === e.pointerId)
+        if (
+          session?.pointer === e.pointerId ||
+          pan?.pointer === e.pointerId ||
+          space?.pointer === e.pointerId
+        )
           cancel();
       },
       config,
@@ -347,7 +638,7 @@ export async function mountObjectEditor(
     "wheel",
     (e) => {
       e.preventDefault();
-      if (session || pan) return;
+      if (session || pan || space || hold) return;
       const anchor = point(e),
         old = view.scale.x;
       const next = Math.max(

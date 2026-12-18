@@ -46,3 +46,5 @@ const localPoint = local(rows, point)
 `@ep/venue-sdk/meeting` 提供 meetingLayout 桌椅预览和 meetingDocument 会务 v2 只读转换。转换结果可直接传给 `@ep/venue-sdk/viewer` 的 createPixiViewer。宿主负责名单、锁与分座规则，适配示例见仓库 docs/sdk.md。
 
 `@ep/venue-sdk/objects` 提供 mountObjectEditor，支持拖动、旋转、框选、增减多选与吸附。命令和历史归宿主管理。无渲染依赖的 objectGesture 从 `@ep/venue-sdk/interaction` 导入，生命周期和坐标约定见 docs/sdk.md。
+
+对象编辑器可通过 tools 与 draft 回调启用空间矩形、标尺、测量、微调、智能参考线与标签避让。纯几何命中、约束和标签排布也能从 `@ep/venue-sdk/interaction` 单独使用。详见 docs/sdk.md 的“可选制图工具”。

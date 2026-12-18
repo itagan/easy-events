@@ -18,6 +18,7 @@ export function createLayer(layer: Container) {
     selection: Set<string>,
     detail: boolean,
     sameRing?: (a: T["b"], b: T["b"]) => boolean,
+    hideLabels = false,
   ) {
     const palette = bands.map((b) => b.id + b.color).join(",");
 
@@ -77,6 +78,7 @@ export function createLayer(layer: Container) {
         palette,
         detail,
         marked,
+        hideLabels,
         b.name,
         b.color,
         b.capacity,
@@ -92,7 +94,15 @@ export function createLayer(layer: Container) {
       let entry = cache.get(b.id);
       if (!entry || entry.shape !== o || entry.key !== key) {
         entry?.node.destroy({ children: true });
-        const node = paintShape(o, bands, selection, detail, joined, clip);
+        const node = paintShape(
+          o,
+          bands,
+          selection,
+          detail,
+          joined,
+          clip,
+          hideLabels,
+        );
         layer.addChildAt(node, Math.min(index, layer.children.length));
         entry = { node, shape: o, key };
         cache.set(b.id, entry);

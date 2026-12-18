@@ -32,3 +32,63 @@ assert.equal(turn(a).change, undefined);
 assert.throws(() => objectGesture([a, a], [], a, 1));
 assert.throws(() => objectGesture(items, [], a, 0));
 assert.equal(JSON.stringify(items), before);
+
+import {
+  constrainFeature,
+  drawFeature,
+  featureAt,
+  nudgeDelta,
+  placeCaptions,
+} from "@ep/venue-interaction";
+const room = { width: 10, depth: 8 },
+  zone = { id: "zone", x: 5, z: 4, width: 6, depth: 4, edgeOnly: true };
+assert.equal(featureAt([zone], { x: 5, y: 4 }, 0.1), undefined);
+assert.equal(featureAt([zone], { x: 2.05, y: 4 }, 0.1), zone);
+assert.equal(
+  featureAt([{ ...zone, locked: true }], { x: 2, y: 4 }, 0.1),
+  undefined,
+);
+assert.deepEqual(drawFeature(room, { x: 11, y: 9 }, { x: 4, y: 4 }), {
+  x: 7,
+  z: 6,
+  width: 6,
+  depth: 4,
+});
+assert.equal(drawFeature(room, { x: 0, y: 0 }, { x: 0.04, y: 3 }), undefined);
+assert.equal(constrainFeature(room, { ...zone, width: 20 }), undefined);
+assert.equal(constrainFeature(room, { ...zone, x: 6.9, wall: true }).x, 7);
+assert.equal(constrainFeature(room, { ...zone, z: 3, wall: true }).z, 2);
+assert.deepEqual(nudgeDelta("ArrowLeft", false, 3), { x: -0.3, y: 0 });
+assert.deepEqual(nudgeDelta("ArrowDown", true, 2), { x: 0, y: 2 });
+assert.equal(nudgeDelta("ArrowUp", false, Infinity), undefined);
+assert.equal(nudgeDelta("a", true, 1), undefined);
+const label = { x: 30, y: 30, width: 30, text: "桌", priority: 1 },
+  other = { ...label, text: "席", priority: 2 };
+assert.deepEqual(placeCaptions([other, label], 100, 100), [label]);
+assert.equal(
+  placeCaptions(
+    [{ ...other, alternatives: [{ x: 30, y: 60 }] }, label],
+    100,
+    100,
+  )[1].y,
+  60,
+);
+assert.equal(
+  placeCaptions([label], 100, 100, 1, [{ x: 20, y: 20, w: 20, h: 20 }]).length,
+  0,
+);
+assert.equal(
+  placeCaptions([label, { ...other, full: true }], 100, 100, 0)[0].text,
+  "席",
+);
+assert.equal(
+  placeCaptions(
+    Array.from({ length: 10000 }, () => label),
+    100,
+    100,
+  ).length,
+  1,
+);
+const wallSnap = objectGesture([a], [], a, 1, false, [b])({ x: 98, y: 20 });
+assert.equal(wallSnap.change.delta.x, 100);
+assert.ok(wallSnap.guides.some((g) => g.gap > 0));

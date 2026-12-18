@@ -33,6 +33,7 @@ export function objectGesture(
   start: Point,
   scale: number,
   add = false,
+  references: readonly EditObject[] = [],
 ) {
   if (!(scale > 0 && Number.isFinite(scale)))
     throw new RangeError("视口比例无效");
@@ -59,7 +60,7 @@ export function objectGesture(
   const sources = items.filter((o) => ids.has(o.id));
   const blocked = sources.some((o) => o.locked);
   const moving = bounds(sources.map(shape));
-  const targets = items
+  const targets = [...items, ...references]
     .filter((o) => !ids.has(o.id))
     .map((o) => bounds([shape(o)]));
   return (p: Point, snap = true) => {
