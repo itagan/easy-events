@@ -90,7 +90,7 @@ onMounted(async () => {
           data-testid="btn-go-orders"
           @click="router.push('/orders')"
         >
-          查看订单
+          查看票夹
         </van-button>
         <van-button
           type="primary"

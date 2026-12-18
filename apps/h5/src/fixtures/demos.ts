@@ -253,7 +253,7 @@ export function buildCustomCatalogFromPlan(
     planId: plan.id,
     name: pcShow?.name || "PC 设计同步场 · 19:30",
     title: `${plan.name || "PC 定制场馆"}`,
-    venueName: `${plan.name || "PC 设计器场馆"}（同步预览）`,
+    venueName: pcShow?.name ? `${plan.name || "PC 设计器场馆"}` : "PC 设计器同步预览",
     address: `PC 座位设计器实时同步 · ${doc.seats.length.toLocaleString()} 席`,
     mode: autoMode,
     startsAt: pcShow?.startsAt || "2026-12-28T19:30:00+08:00",

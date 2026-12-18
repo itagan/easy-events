@@ -65,6 +65,7 @@ function canSwitchTicket(item: CartItem): boolean {
           class="chip-label"
           @click="item.kind === 'seat' && emit('locate', item.placeId)"
         >
+          <span v-if="item.conflictReason" class="chip-conflict-tag">冲突</span>
           <span>{{ placeTitle(item) }}</span>
           <span class="chip-price tnum">{{ linePrice(item) }}</span>
         </button>
@@ -109,8 +110,9 @@ function canSwitchTicket(item: CartItem): boolean {
       v-model:show="drawerOpen"
       position="bottom"
       round
+      teleport="body"
       safe-area-inset-bottom
-      :style="{ maxHeight: '72%' }"
+      :style="{ maxHeight: '72vh', display: 'flex', flexDirection: 'column' }"
     >
       <div class="drawer-header">
         <span class="drawer-title">已选明细 ({{ totalQty }} 张)</span>
@@ -229,6 +231,16 @@ function canSwitchTicket(item: CartItem): boolean {
   cursor: pointer;
 }
 
+.chip-conflict-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #dc2626;
+  padding: 0 4px;
+  border-radius: 3px;
+  line-height: 14px;
+}
+
 .chip-price {
   color: #e11d48;
 }
@@ -316,6 +328,8 @@ function canSwitchTicket(item: CartItem): boolean {
 }
 
 .drawer-body {
+  flex: 1;
+  min-height: 0;
   padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;

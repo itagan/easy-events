@@ -115,7 +115,11 @@ function priceText(p: PlaceRecord): string {
       >
         <div class="place-main">
           <div class="place-title">
-            {{ p.sectionName }} · {{ p.rowLabel }}排{{ p.seatLabel }}座
+            {{
+              p.kind === "standing"
+                ? `${p.sectionName} · 自由站区`
+                : `${p.sectionName} · ${p.rowLabel}排${p.seatLabel}座`
+            }}
             <van-tag v-if="p.accessible" type="primary" plain size="medium">轮椅</van-tag>
             <van-tag v-if="p.companion" type="primary" plain size="medium">陪同</van-tag>
           </div>
