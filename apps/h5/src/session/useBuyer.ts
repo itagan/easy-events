@@ -10,13 +10,14 @@ import {
 import {
   cartSubtotalCents,
   cartTotalQty,
+  findBestContiguousSeats,
   reconcileCartWithInventory,
   validateAddOrUpdate,
   validateCheckoutPairing,
   type CartItem,
   type PlaceInventory,
 } from "../domain/cart";
-import type { ShowConfig } from "../domain/pricing";
+import { priceOptions, type ShowConfig } from "../domain/pricing";
 import {
   BuyerApiError,
   type BuyerApi,
@@ -402,6 +403,63 @@ export const useBuyerStore = defineStore("buyer", () => {
     return true;
   }
 
+  function recommendContiguous(count: number): {
+    ok: boolean;
+    reason?: string;
+    firstPlaceId?: string;
+  } {
+    if (!places.value || !show.value) {
+      return { ok: false, reason: "场次尚未加载完成" };
+    }
+    if (show.value.limit !== null && count > show.value.limit) {
+      return { ok: false, reason: `每单最多限购 ${show.value.limit} 张` };
+    }
+
+    const candidates = findBestContiguousSeats(
+      count,
+      places.value,
+      show.value,
+      inventoryMap.value,
+      {
+        floorId:
+          show.value.mode === "zone-first" && !activeZoneId.value
+            ? undefined
+            : activeFloorId.value || undefined,
+        entityId: activeZoneId.value || undefined,
+        bandId: priceFilter.value,
+      },
+    );
+
+    if (!candidates.length) {
+      return {
+        ok: false,
+        reason: `当前筛选条件下暂无 ${count} 连座，请切换楼层或价位重试`,
+      };
+    }
+
+    const nextItems: CartItem[] = [];
+    for (const seat of candidates) {
+      const opts = priceOptions(show.value, seat.styleId);
+      if (!opts.length) continue;
+      nextItems.push({
+        placeId: seat.placeId,
+        kind: "seat",
+        ticketId: opts[0].id,
+        qty: 1,
+      });
+    }
+    if (nextItems.length !== count) {
+      return { ok: false, reason: "连座票种匹配失败" };
+    }
+
+    cart.value = nextItems;
+    activeFloorId.value = candidates[0].floorId;
+    if (show.value.mode === "zone-first") {
+      activeZoneId.value = candidates[0].entityId;
+    }
+    return { ok: true, firstPlaceId: candidates[0].placeId };
+  }
+
   return {
     api,
     loading,
@@ -440,5 +498,6 @@ export const useBuyerStore = defineStore("buyer", () => {
     submitOrder,
     simulateClaimSelectedSeat,
     simulateExpireActiveLock,
+    recommendContiguous,
   };
 });

@@ -243,6 +243,27 @@ async function handleCheckout() {
     checkingOut.value = false;
   }
 }
+
+function handleRecommend(count: number) {
+  const res = store.recommendContiguous(count);
+  if (!res.ok) {
+    showToast(res.reason || "暂无合适连座");
+    return;
+  }
+  if (res.firstPlaceId) {
+    handleLocateSeat(res.firstPlaceId);
+  }
+  showToast(`已为您优选 ${count} 连座`);
+}
+
+async function handleSimClaim() {
+  if (!store.simulateClaimSelectedSeat()) {
+    showToast("请先至少选择 1 个指定座位");
+    return;
+  }
+  await store.refreshInventory();
+  showToast("已模拟 409：部分已选座位刚被其他观众抢占");
+}
 </script>
 
 <template>
@@ -261,6 +282,15 @@ async function handleCheckout() {
         <div class="nav-sub">{{ store.show?.name || "" }}</div>
       </div>
       <div class="nav-right">
+        <button
+          v-if="store.api.mode === 'mock' && store.selectedSeatIds.length > 0"
+          type="button"
+          class="pill-btn is-warn"
+          data-testid="btn-sim-claim"
+          @click="handleSimClaim"
+        >
+          模拟被抢
+        </button>
         <button
           type="button"
           class="pill-btn"
@@ -347,6 +377,20 @@ async function handleCheckout() {
           >
             <span class="dot" :style="{ background: b.color }" />
             <span class="tnum">{{ b.name }} {{ formatCents(b.minCents!) }}</span>
+          </button>
+        </div>
+
+        <div v-if="store.totalQty === 0" class="recommend-row" data-testid="recommend-row">
+          <span class="rec-label">连座推荐</span>
+          <button
+            v-for="n in [1, 2, 3, 4]"
+            :key="n"
+            type="button"
+            class="rec-btn"
+            :data-testid="`btn-rec-${n}`"
+            @click="handleRecommend(n)"
+          >
+            {{ n }}座
           </button>
         </div>
       </div>
@@ -533,6 +577,36 @@ async function handleCheckout() {
   background: #f0f2f5;
   font-size: 12px;
   font-weight: 500;
+  cursor: pointer;
+}
+
+.pill-btn.is-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.recommend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.rec-label {
+  font-size: 11px;
+  color: #6b7280;
+  font-weight: 600;
+}
+
+.rec-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
 }
 

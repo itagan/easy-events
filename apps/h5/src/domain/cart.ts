@@ -292,3 +292,84 @@ export function validateCheckoutPairing(
   }
   return null;
 }
+
+export interface RecommendOptions {
+  floorId?: string;
+  entityId?: string;
+  bandId?: string;
+}
+
+/**
+ * Find the best contiguous available seats (1..N) prioritized by proximity and centrality to the stage.
+ * Respects aisles (aisleBefore), missing column gaps, and excludes accessible/companion seats.
+ */
+export function findBestContiguousSeats(
+  count: number,
+  places: PlaceIndex,
+  show: ShowConfig,
+  invMap: ReadonlyMap<string, PlaceInventory>,
+  options: RecommendOptions = {},
+): PlaceRecord[] {
+  if (count < 1) return [];
+
+  const groups = new Map<string, PlaceRecord[]>();
+  for (const place of places.byId.values()) {
+    if (place.kind !== "seat") continue;
+    if (place.accessible || place.companion) continue;
+    if (options.floorId && place.floorId !== options.floorId) continue;
+    if (options.entityId && place.entityId !== options.entityId) continue;
+    if (options.bandId && options.bandId !== "all" && place.styleId !== options.bandId) {
+      continue;
+    }
+    if (priceOptions(show, place.styleId).length === 0) continue;
+    const inv = invMap.get(place.placeId);
+    if (!inv || inv.status !== "AVAILABLE") continue;
+
+    const key = `${place.entityId}::${place.rowLabel}::${place.styleId}`;
+    const list = groups.get(key) ?? [];
+    list.push(place);
+    groups.set(key, list);
+  }
+
+  let bestRun: PlaceRecord[] = [];
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const row of groups.values()) {
+    if (row.length < count) continue;
+    row.sort((a, b) => (a.columnIndex ?? 0) - (b.columnIndex ?? 0));
+
+    let run: PlaceRecord[] = [];
+    for (let i = 0; i < row.length; i++) {
+      const cur = row[i];
+      if (run.length === 0) {
+        run = [cur];
+      } else {
+        const prev = run[run.length - 1];
+        const contiguous =
+          !cur.aisleBefore &&
+          prev.columnIndex !== undefined &&
+          cur.columnIndex !== undefined &&
+          cur.columnIndex - prev.columnIndex === 1;
+        if (contiguous) {
+          run.push(cur);
+        } else {
+          run = [cur];
+        }
+      }
+
+      if (run.length >= count) {
+        const slice = run.slice(run.length - count);
+        const avgZ = slice.reduce((s, p) => s + p.position.z, 0) / count;
+        const avgAbsX =
+          slice.reduce((s, p) => s + Math.abs(p.position.x), 0) / count;
+        const score = avgZ + avgAbsX * 0.35;
+        if (score < bestScore) {
+          bestScore = score;
+          bestRun = slice;
+        }
+      }
+    }
+  }
+
+  return bestRun;
+}

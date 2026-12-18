@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
 import { formatCents, priceOptions } from "../src/domain/pricing.ts";
 import {
+  findBestContiguousSeats,
   reconcileCartWithInventory,
   validateAddOrUpdate,
   validateCheckoutPairing,
@@ -34,12 +35,23 @@ async function run() {
   assert.equal(ecoOpts.find((o) => o.id === "welfare")?.unitCents, 0); // free
   assert.equal(formatCents(126000), "¥1,260");
 
-  // 2. Place index & Stadium zone summaries
+  // 2. Place index & Stadium zone summaries & Contiguous recommendation
   const catB = await api.getCatalog("demo-b");
+  const invB = await api.getInventory("demo-b");
   const placesB = buildPlaceIndex(catB.document);
   const zonesB = listZoneSummaries(catB.document, placesB);
   assert.ok(zonesB.some((z) => z.kind === "standing" && z.entityId === "pit-stand"));
   assert.ok(zonesB.some((z) => z.kind === "stand" && z.entityId === "stand-105"));
+  assert.ok(catB.document.seats.length > 1500);
+
+  const invMapB = new Map(invB.places.map((p) => [p.placeId, p]));
+  const rec2 = findBestContiguousSeats(2, placesB, catB.show, invMapB, {
+    entityId: "stand-105",
+  });
+  assert.equal(rec2.length, 2);
+  assert.equal(rec2[0].rowLabel, rec2[1].rowLabel);
+  assert.equal((rec2[1].columnIndex ?? 0) - (rec2[0].columnIndex ?? 0), 1);
+  assert.equal(rec2[1].aisleBefore, false);
 
   // 3. Accessible pairing, limits & conflict reconciliation
   const placesA = buildPlaceIndex(catA.document);

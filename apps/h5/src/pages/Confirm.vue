@@ -15,6 +15,29 @@ const lockIdParam = computed(() => String(route.params.lockId || ""));
 const remainingSec = ref(900);
 const expired = ref(false);
 const submitting = ref(false);
+const selectedAttendees = ref<string[]>(["att-1"]);
+const mockAttendees = [
+  { id: "att-1", name: "张*明", idNo: "3101**********1234" },
+  { id: "att-2", name: "李*华", idNo: "3101**********5678" },
+];
+
+function toggleAttendee(id: string) {
+  if (selectedAttendees.value.includes(id)) {
+    if (selectedAttendees.value.length > 1) {
+      selectedAttendees.value = selectedAttendees.value.filter((x) => x !== id);
+    }
+  } else {
+    selectedAttendees.value = [...selectedAttendees.value, id];
+  }
+}
+
+function handleSimExpire() {
+  if (!store.simulateExpireActiveLock()) return;
+  expired.value = true;
+  remainingSec.value = 0;
+  if (timer) clearInterval(timer);
+  showToast("已模拟 410：锁座已超时，座位已释放");
+}
 
 let timer: number | undefined;
 let baseRemainingMs = 900_000;
@@ -107,10 +130,19 @@ async function handleSubmit() {
   <div class="h5-page">
     <header class="confirm-nav">
       <button type="button" class="back-btn" @click="handleBackToSeats">←</button>
-      <div class="nav-mid">
+      <div class="nav-mid" style="flex:1">
         <div class="nav-t">确认订单</div>
         <div class="nav-s">锁座单号 {{ lockIdParam }}</div>
       </div>
+      <button
+        v-if="store.api.mode === 'mock' && !expired"
+        type="button"
+        class="sim-exp-btn"
+        data-testid="btn-sim-expire"
+        @click="handleSimExpire"
+      >
+        模拟超时
+      </button>
     </header>
 
     <div class="countdown-bar" :class="{ 'is-expired': expired }" data-testid="lock-countdown">
@@ -140,6 +172,26 @@ async function handleSubmit() {
             <div class="lr-ticket">{{ ticketLabel(item.ticketId) }}</div>
           </div>
           <div class="tnum lr-price">{{ formatCents(item.lineCents) }}</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">实名观演人（本地模拟）</div>
+        <div class="att-list">
+          <button
+            v-for="att in mockAttendees"
+            :key="att.id"
+            type="button"
+            class="att-chip"
+            :class="{ 'is-active': selectedAttendees.includes(att.id) }"
+            @click="toggleAttendee(att.id)"
+          >
+            <div class="lr-name">{{ att.name }}</div>
+            <div class="lr-ticket tnum">{{ att.idNo }}</div>
+          </button>
+        </div>
+        <div class="rule-note">
+          入场方式：凭观演人本人有效身份证件及模拟电子票二维码核验入场。
         </div>
       </section>
 
@@ -320,5 +372,42 @@ async function handleSubmit() {
 .bar-price {
   font-size: 18px;
   font-weight: 700;
+}
+
+.sim-exp-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.att-list {
+  display: flex;
+  gap: 8px;
+}
+
+.att-chip {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #e5e7eb;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.att-chip.is-active {
+  border-color: #ff3b5c;
+  background: #fff0f3;
+}
+
+.rule-note {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #6b7280;
 }
 </style>

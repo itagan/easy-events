@@ -78,9 +78,12 @@ async function run() {
       await page.goto(`${BASE_URL}/#/shows/demo-b/seats`);
       await page.getByTestId("zone-overview").waitFor({ state: "visible" });
 
-      // Drill down into 105 stand
+      // Drill down into 105 stand, test contiguous recommendation, then return to overview
       await page.getByTestId("zone-card-stand-105").click();
       await page.getByTestId("btn-back-overview").waitFor({ state: "visible" });
+      await page.getByTestId("btn-rec-2").click();
+      await page.getByTestId("btn-sim-claim").click();
+      await page.locator(".conflict-btn").click();
       await page.getByTestId("btn-back-overview").click();
       await page.getByTestId("zone-overview").waitFor({ state: "visible" });
 
