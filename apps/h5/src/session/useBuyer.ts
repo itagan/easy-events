@@ -460,6 +460,16 @@ export const useBuyerStore = defineStore("buyer", () => {
     return { ok: true, firstPlaceId: candidates[0].placeId };
   }
 
+  async function importCustomPlan(planJson: string) {
+    if (api.mode !== "mock") {
+      throw new Error("仅本地 Mock 模式支持直接导入 Plan JSON");
+    }
+    const mockApi = api as ReturnType<typeof createMockBuyerApi>;
+    const res = mockApi.importCustomPlan(planJson);
+    await loadShow(res.showId, false);
+    return res;
+  }
+
   return {
     api,
     loading,
@@ -499,5 +509,6 @@ export const useBuyerStore = defineStore("buyer", () => {
     simulateClaimSelectedSeat,
     simulateExpireActiveLock,
     recommendContiguous,
+    importCustomPlan,
   };
 });

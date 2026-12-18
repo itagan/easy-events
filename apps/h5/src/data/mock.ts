@@ -1,7 +1,13 @@
+import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";
 import { countAccessible, type PlaceInventory } from "../domain/cart";
-import { createDemoCatalogs, type DemoCatalog, type ShowSummary } from "../fixtures/demos";
+import {
+  buildCustomCatalogFromPlan,
+  createDemoCatalogs,
+  type DemoCatalog,
+  type ShowSummary,
+} from "../fixtures/demos";
 import {
   BuyerApiError,
   type BuyerApi,
@@ -11,7 +17,7 @@ import {
   type LockReceipt,
   type OrderReceipt,
 } from "./buyer-api";
-import { normalizeCatalog, normalizeInventory } from "./normalize";
+import { clearDocumentCache, normalizeCatalog, normalizeInventory } from "./normalize";
 
 interface StoredLock extends LockReceipt {
   expiresAtMs: number;
@@ -27,6 +33,12 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
   simulateClaimSeats(showId: string, placeIds: string[]): void;
   simulateExpireLock(lockId: string): void;
   simulateReset(): void;
+  importCustomPlan(planJson: string): {
+    showId: string;
+    title: string;
+    seatCount: number;
+    standingCount: number;
+  };
 } {
   const lockTtlMs = options.lockTtlMs ?? 15 * 60 * 1000;
   const now = options.now ?? (() => Date.now());
@@ -379,5 +391,43 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       }
     },
     simulateReset: initState,
+    importCustomPlan(planJson: string) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(planJson);
+      } catch {
+        throw new Error("JSON 解析失败，请检查粘贴内容是否为合法的 Plan JSON");
+      }
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !Array.isArray((parsed as Plan).areas) ||
+        !Array.isArray((parsed as Plan).bands)
+      ) {
+        throw new Error("Plan 结构无效，缺少 areas 或 bands 字段");
+      }
+      const plan = parsed as Plan;
+      const err = identityError(plan);
+      if (err) throw new Error(err);
+
+      const doc = toVenueDocument(plan);
+      const prevRev = catalogs.get("pc-custom")?.revision ?? 0;
+      const nextCat = buildCustomCatalogFromPlan(plan, "pc-custom", prevRev + 1);
+      catalogs.set("pc-custom", nextCat);
+      stockVersions.set("pc-custom", nextCat.initialStockVersion);
+      inventories.set(
+        "pc-custom",
+        new Map(nextCat.initialInventory.map((p) => [p.placeId, { ...p }])),
+      );
+      clearDocumentCache();
+      return {
+        showId: "pc-custom",
+        title: nextCat.show.title,
+        seatCount: doc.seats.length,
+        standingCount: doc.entities
+          .filter((e) => e.kind === "standing")
+          .reduce((s, e) => s + (e.capacity ?? 0), 0),
+      };
+    },
   };
 }

@@ -2,6 +2,7 @@ import { sample, toVenueDocument, type Plan } from "@ep/venue-sdk";
 import { block } from "@ep/venue-sdk/layout";
 import type { PlaceInventory } from "../domain/cart";
 import type { ShowConfig } from "../domain/pricing";
+import pcDesignedRaw from "./pc-designed.json";
 
 export interface DemoCatalog {
   revision: number;
@@ -214,6 +215,52 @@ function generateInventoryForPlan(
   return inv;
 }
 
+export function buildCustomCatalogFromPlan(
+  plan: Plan,
+  showId = "pc-custom",
+  revision = 1,
+): DemoCatalog {
+  const linksCents: Record<string, Record<string, number | null>> = {};
+  for (const b of plan.bands) {
+    if (b.name.includes("贵宾") || b.id === "0" || b.id === "vip") {
+      linksCents[b.id] = { adult: 88000 };
+    } else if (b.name.includes("经济") || b.id === "2") {
+      linksCents[b.id] = { adult: 38000, student: 26000, welfare: 0 };
+    } else {
+      linksCents[b.id] = { adult: null, student: null };
+    }
+  }
+
+  const show: ShowConfig = {
+    id: showId,
+    planId: plan.id,
+    name: "PC 设计同步场 · 19:30",
+    title: `${plan.name || "PC 定制场馆"}`,
+    venueName: `${plan.name || "PC 设计器场馆"}（同步预览）`,
+    address: "PC 座位设计器实时同步 · 支持站区与弧形选座",
+    mode: "direct",
+    startsAt: "2026-12-28T19:30:00+08:00",
+    timeZone: "Asia/Shanghai",
+    limit: 6,
+    preventSingles: true,
+    extra: { name: "演出定制纪念票根", priceCents: 2000 },
+    tickets: [
+      { id: "adult", name: "全价票", description: "标准观众入场券", priceCents: 58000, perOrder: null, quota: null },
+      { id: "student", name: "学生优待票", description: "凭本人有效学生证入场（限2张）", priceCents: 38000, perOrder: 2, quota: null },
+      { id: "welfare", name: "公益免费票", description: "艺术普及公益席位（限1张）", priceCents: 0, perOrder: 1, quota: null },
+    ],
+    linksCents,
+  };
+
+  return {
+    revision,
+    plan,
+    show,
+    initialStockVersion: 1,
+    initialInventory: generateInventoryForPlan(plan, 9),
+  };
+}
+
 export function createDemoCatalogs(): Map<string, DemoCatalog> {
   const theaterPlan = buildTheaterPlan();
   const stadiumPlan = buildStadiumPlan();
@@ -311,5 +358,9 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     initialStockVersion: 35,
     initialInventory: generateInventoryForPlan(stadiumPlan, 13, new Set(["stand-201"])),
   });
+  map.set(
+    "pc-custom",
+    buildCustomCatalogFromPlan(pcDesignedRaw as unknown as Plan, "pc-custom", 1),
+  );
   return map;
 }

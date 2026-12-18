@@ -112,6 +112,25 @@ async function run() {
       await context.close();
     }
 
+    // 4. PC-designed venue (pc-custom) at 390x844
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+
+      await page.goto(`${BASE_URL}/#/shows/pc-custom`);
+      await page.getByTestId("btn-open-import").waitFor({ state: "visible" });
+      await page.getByTestId("btn-enter-seats").click();
+      await page.getByTestId("seat-map-host").waitFor({ state: "visible" });
+      await page.getByTestId("btn-rec-2").click();
+      await page.getByTestId("btn-checkout").click();
+      await page.getByTestId("btn-submit-order").click();
+      await page.getByTestId("btn-back-home").waitFor({ state: "visible" });
+      assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
+
     console.log("H5 Playwright mobile E2E tests passed (360px, 390px, 430px)");
   } finally {
     await browser.close();

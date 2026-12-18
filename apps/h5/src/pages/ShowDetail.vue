@@ -6,6 +6,7 @@ import {
   Loading as VanLoading,
   Popup as VanPopup,
   Tag as VanTag,
+  showToast,
 } from "vant";
 import { useBuyerStore } from "../session/useBuyer";
 import { formatCents, minBandCents } from "../domain/pricing";
@@ -14,6 +15,20 @@ const route = useRoute();
 const router = useRouter();
 const store = useBuyerStore();
 const notesOpen = ref(false);
+const importOpen = ref(false);
+const importJsonText = ref("");
+
+async function handleImportPlan() {
+  try {
+    const res = await store.importCustomPlan(importJsonText.value);
+    importOpen.value = false;
+    importJsonText.value = "";
+    showToast(`已导入 ${res.title}（${res.seatCount} 席）`);
+    await router.replace(`/shows/${res.showId}`);
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "导入失败");
+  }
+}
 
 const bandPreviews = computed(() => {
   const doc = store.document;
@@ -97,6 +112,15 @@ function goSeats() {
           @click="switchDemoVenue('demo-b')"
         >
           体育场
+        </button>
+        <button
+          type="button"
+          class="mode-pill"
+          :class="{ 'is-active': showIdParam === 'pc-custom' }"
+          data-testid="switch-pc-custom"
+          @click="switchDemoVenue('pc-custom')"
+        >
+          PC设计图
         </button>
       </div>
     </header>
@@ -206,6 +230,17 @@ function goSeats() {
           <span>查看完整《购票须知与退改规则》</span>
           <span>›</span>
         </button>
+        <button
+          v-if="store.api.mode === 'mock'"
+          type="button"
+          class="notes-trigger"
+          style="color: #4f46e5"
+          data-testid="btn-open-import"
+          @click="importOpen = true"
+        >
+          <span>导入自定义 PC 场馆 Plan JSON</span>
+          <span>›</span>
+        </button>
       </section>
       <div style="height: 16px" />
     </div>
@@ -239,6 +274,38 @@ function goSeats() {
             <strong>4. 入场凭证</strong>
             <p>开演前凭观演人身份证原件及模拟电子票二维码核验入场。</p>
           </div>
+        </div>
+      </div>
+    </van-popup>
+
+    <van-popup
+      v-model:show="importOpen"
+      position="bottom"
+      round
+      safe-area-inset-bottom
+    >
+      <div class="notes-sheet">
+        <div class="notes-head">
+          <span>导入 PC 场馆 Plan JSON</span>
+          <button type="button" class="notes-close" @click="importOpen = false">✕</button>
+        </div>
+        <div class="notes-body">
+          <textarea
+            v-model="importJsonText"
+            class="import-textarea"
+            rows="6"
+            placeholder="在此粘贴 PC 座位设计器导出的 Plan v1 JSON..."
+            data-testid="import-json-input"
+          />
+          <van-button
+            type="primary"
+            round
+            block
+            data-testid="btn-confirm-import"
+            @click="handleImportPlan"
+          >
+            校验并载入 H5 选座
+          </van-button>
         </div>
       </div>
     </van-popup>
@@ -579,5 +646,15 @@ function goSeats() {
   font-size: 12px;
   color: #4b5563;
   line-height: 1.5;
+}
+
+.import-textarea {
+  width: 100%;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
 }
 </style>

@@ -173,6 +173,20 @@ async function run() {
     (err) => err instanceof BuyerApiError && err.status === 409,
   );
 
+  // 5. PC-designed custom fixture & importCustomPlan validation
+  const catPc = await api.getCatalog("pc-custom");
+  assert.equal(catPc.document.seats.length, 482);
+  const pcStanding = catPc.document.entities.filter((e) => e.kind === "standing");
+  assert.equal(pcStanding.length, 1);
+  assert.equal(pcStanding[0].capacity, 100);
+
+  assert.throws(() => api.importCustomPlan("not-json"));
+  const imported = api.importCustomPlan(
+    JSON.stringify({ ...catA, id: undefined, name: undefined, ...((await import("../src/fixtures/pc-designed.json", { with: { type: "json" } })).default) }),
+  );
+  assert.equal(imported.seatCount, 482);
+  assert.equal(imported.standingCount, 100);
+
   console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
 }
 
