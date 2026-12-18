@@ -906,8 +906,10 @@ components:
             minimum: 0
         numbering:
           type: string
+          description: 连续、隔号、仅奇数、仅偶数、跨排、中心奇偶。中心奇偶固定从 1 起，旧图的中分保留历史算法。移除和裁剪保留编号位置。
         aisles:
           type: string
+          description: 首排物理列切点，1 起、逗号分隔。输入座号由编辑器转换，反向或改号不移动切点。
         capacity:
           type: integer
           minimum: 0

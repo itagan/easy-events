@@ -1025,3 +1025,11 @@ body {
   display: flex;
   margin-top: 6px;
 }
+
+.number-list .slot-restore {
+  display: inline-flex;
+  margin: 3px 4px 0 0;
+  height: 26px;
+  border: 1px dashed var(--purple);
+  color: var(--purple);
+}

@@ -183,3 +183,14 @@ check(
   block("rows", "错误", 0, 0, "b", { path: [{ x: 0, y: 0 }] }),
   false,
 );
+for (const numbering of ["中心奇偶", "中分", "跨排"])
+  check(
+    "Block",
+    block("rows", "保留缺口", 0, 0, "1", {
+      numbering,
+      first: 4,
+      reverse: true,
+      aisles: "2",
+      overrides: { "0-1": { removed: true } },
+    }),
+  );

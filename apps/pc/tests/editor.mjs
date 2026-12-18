@@ -219,7 +219,7 @@ try {
   await input("逐排增座", 1);
   await total(75);
   await input("弧度（深度）", 8);
-  await page.getByLabel("编号规则").selectOption("中分");
+  await page.getByLabel("编号规则").selectOption("中心奇偶");
   await page.locator(".bands button").last().click();
   await page.keyboard.press("Control+d");
   await total(150);
@@ -280,7 +280,7 @@ try {
   assert.equal(model.name, "演出测试");
   const rows = model.areas[0].blocks[0];
   assert.equal(rows.band, "2");
-  assert.equal(rows.numbering, "中分");
+  assert.equal(rows.numbering, "中心奇偶");
   // The start seat is anchored at x=400. Subtract half the unused drag distance at 1.5x zoom.
   assert.ok(Math.abs(rows.x - (59 - (268 - 9 * 19 * 1.5) / 3)) < 1e-6);
   assert.equal(model.areas[0].blocks[2].capacity, 175);

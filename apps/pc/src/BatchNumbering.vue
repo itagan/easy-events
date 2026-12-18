@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { ElInputNumber } from "element-plus";
+import "element-plus/es/components/input-number/style/css";
 import {
   numberingPreview,
+  rowSlots,
+  describeRow,
   validate,
   type NumberingOptions,
 } from "@ep/venue-core";
@@ -23,10 +27,14 @@ const fans = computed(() =>
 );
 function changeMode(e: Event) {
   const mode = (e.target as HTMLSelectElement).value;
+  options.value.serial = mode === "分区流水";
   options.value.ring = mode === "环形接续" ? "顺时针" : undefined;
   options.value.anchor = fans.value[0]?.id;
   options.value.acrossAisle = mode === "座号接续";
-  options.value.order = mode === "座号接续" ? "从左到右" : "从上到下";
+  options.value.order =
+    mode === "座号接续" || options.value.serial ? "从左到右" : "从上到下";
+  options.value.reverse = false;
+  inspect.value = 1;
 }
 const preview = computed(() =>
   numberingPreview(props.editor.selected.value, {
@@ -34,6 +42,31 @@ const preview = computed(() =>
     start: rowIndex(options.value.mode, start.value.trim()),
   }),
 );
+const inspect = ref(1);
+const rowLimit = computed(() =>
+  Math.max(
+    1,
+    ...props.editor.selected.value
+      .filter((b) => b.kind === "rows")
+      .map((b) => b.rows),
+  ),
+);
+watch(rowLimit, (n) => (inspect.value = Math.min(n, inspect.value || 1)));
+const slices = computed(() => {
+  const blocks = new Map(props.editor.selected.value.map((b) => [b.id, b]));
+  return preview.value.map((item) => {
+    const b = { ...blocks.get(item.id)!, ...item.patch };
+    const r = (inspect.value || 1) - 1;
+    const slots = rowSlots(b, r);
+    return {
+      id: b.id,
+      name: b.name,
+      section: b.section,
+      row: slots[0]?.row,
+      sequence: slots.length ? describeRow(slots) : "本区无此排",
+    };
+  });
+});
 function apply() {
   const ed = props.editor;
   const patches = new Map(preview.value.map((r) => [r.id, r.patch]));
@@ -57,15 +90,18 @@ function apply() {
       class="field"
       aria-label="编排方式"
       :value="
-        options.ring
-          ? '环形接续'
-          : options.acrossAisle
-            ? '座号接续'
-            : '排号接续'
+        options.serial
+          ? '分区流水'
+          : options.ring
+            ? '环形接续'
+            : options.acrossAisle
+              ? '座号接续'
+              : '排号接续'
       "
       @change="changeMode"
     >
       <option value="排号接续">前后排块 · 排号接续</option>
+      <option value="分区流水">跨分区 · 逐区流水编号</option>
       <option v-if="fans.length > 1" value="环形接续">
         扇形看台 · 跨区接续
       </option>
@@ -94,7 +130,12 @@ function apply() {
     </template>
     <template v-else>
       <label>排块顺序</label>
-      <select class="field" aria-label="排块顺序" v-model="options.order">
+      <select
+        class="field"
+        aria-label="排块顺序"
+        v-model="options.order"
+        @change="options.reverse = options.order === '从右到左'"
+      >
         <option
           v-for="o in ['从上到下', '从下到上', '从左到右', '从右到左']"
           :key="o"
@@ -144,16 +185,19 @@ function apply() {
           aria-label="批量座号方向"
           v-model="options.reverse"
         >
-          <option :value="false">沿绘制方向</option>
-          <option :value="true">反向</option>
+          <option :value="false">从左到右</option>
+          <option :value="true">从右到左</option>
         </select>
       </div>
     </div>
-    <div class="fan-preview" v-if="options.ring && preview.length">
+    <div
+      class="fan-preview"
+      v-if="(options.ring || options.serial) && preview.length"
+    >
       <table>
         <thead>
           <tr>
-            <th>扇区</th>
+            <th>排块</th>
             <th>首排座号</th>
             <th>末排座号</th>
           </tr>
@@ -173,7 +217,45 @@ function apply() {
         ><strong>{{ r.range }}</strong>
       </div>
     </div>
-    <p v-if="options.ring">
+    <details v-show="preview.length" class="inspect">
+      <summary>逐排核对座号</summary>
+      <div class="row-index">
+        第
+        <ElInputNumber
+          size="small"
+          aria-label="核对第几排"
+          v-model="inspect"
+          :min="1"
+          :max="rowLimit"
+          :precision="0"
+          value-on-clear="min"
+        />
+        排
+      </div>
+      <div class="sequences">
+        <div v-for="line in slices" :key="line.id">
+          <b
+            >{{ line.name
+            }}{{
+              line.section && line.section !== line.name
+                ? " · " + line.section
+                : ""
+            }}
+            {{ line.row }}</b
+          >
+          <div>{{ line.sequence }}</div>
+        </div>
+      </div>
+      <p>[座号] 为移除缺口，│ 为过道，· 为裁剪位置。</p>
+    </details>
+    <p v-if="options.serial">
+      {{
+        preview.length
+          ? "按排块顺序逐区编完再接号。各区排号从指定首排重新开始，缺口占号，过道不占号。"
+          : "请检查排号和所有分区累计座号，范围为 1 至 9999。"
+      }}
+    </p>
+    <p v-else-if="options.ring">
       {{
         preview.length
           ? "每排按实际列数跨区接续，保留删座缺口。修改座数或角度后请重新编排。"
@@ -184,10 +266,10 @@ function apply() {
       {{
         preview.length
           ? options.acrossAisle
-            ? "每排跨过道连续编号，保留删座缺口和自定义排号。"
+            ? "按各区每排实际列数接号。保留删座缺口和自定义排号，过道不占号。"
             : "按排块中心排序，保留单座自定义排号和各排块的编号规则。"
           : options.acrossAisle
-            ? "需要排数相同、各自每排等宽的排块。请检查排座号范围 1 至 9999。"
+            ? "需要排数相同的排块。请检查排座号范围 1 至 9999。"
             : "请检查起始号，数字范围为 1 至 9999。"
       }}
     </p>
@@ -260,5 +342,39 @@ td:first-child {
 }
 button {
   margin-top: 10px;
+}
+.inspect {
+  font-size: 13px;
+  margin-top: 12px;
+}
+.inspect summary {
+  cursor: pointer;
+  color: var(--purple);
+}
+.row-index {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.editor aside .row-index .el-input-number {
+  width: 106px;
+  margin: 0;
+}
+.sequences {
+  max-height: 190px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.sequences > div {
+  background: #f3f8f7;
+  padding: 6px 9px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+}
+.sequences b {
+  color: var(--purple);
 }
 </style>

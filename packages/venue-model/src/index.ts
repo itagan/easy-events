@@ -195,6 +195,35 @@ export function fanMetrics(b: Block) {
   const radius = ((b.cols + aisles) * b.gap) / angle;
   return { angle, radius, outer: radius + (b.rows - 1) * b.step };
 }
+// Use physical slots, including removed seats. Reverse before applying the rule.
+export function seatNumber(
+  b: Block,
+  r: number,
+  c: number,
+  n: number,
+  offset: number,
+) {
+  const i = b.reverse ? n - 1 - c : c;
+  switch (b.numbering) {
+    case "仅奇数":
+      return b.first + Number(b.first % 2 === 0) + 2 * i;
+    case "仅偶数":
+      return b.first + Number(b.first % 2 !== 0) + 2 * i;
+    case "隔号":
+      return b.first + 2 * i;
+    case "跨排":
+      return b.first + offset + i;
+    case "中心奇偶": {
+      const d = i - Math.floor(n / 2);
+      return d < 0 ? -2 * d : 2 * d + 1;
+    }
+    // Keep existing maps and show snapshots on their original sequence.
+    case "中分":
+      return b.first + Math.abs(2 * i - n + 1) + (2 * i < n - 1 ? -1 : 0);
+    default:
+      return b.first + i + (b.rowOffsets?.[r] ?? 0);
+  }
+}
 export function seats(b: Block) {
   const list = [];
   const table = b.kind === "table";
@@ -224,20 +253,7 @@ export function seats(b: Block) {
       const key = r + "-" + c,
         meta = b.overrides[key] || {};
       if (meta.removed || meta.excluded) continue;
-      const i = b.reverse ? n - 1 - c : c;
-      const parity =
-        b.numbering === "仅奇数" ? 1 : b.numbering === "仅偶数" ? 0 : null;
-      const num =
-        parity !== null
-          ? b.first + Number(b.first % 2 !== parity) + 2 * i
-          : b.first +
-            (b.numbering === "隔号"
-              ? 2 * i
-              : b.numbering === "跨排"
-                ? offset + i
-                : b.numbering === "中分"
-                  ? Math.abs(2 * i - n + 1) + (2 * i < n - 1 ? -1 : 0)
-                  : i);
+      const num = seatNumber(b, r, c, n, offset);
       const a = (c * 2 * Math.PI) / n,
         radius = Math.max(b.w / 2 + 12, n * 3);
       const rect =
@@ -301,7 +317,7 @@ export function seats(b: Block) {
         rowLabel: meta.rowLabel || "",
         companion: meta.companion,
         note: meta.note || "",
-        num: num + (b.numbering === "连续" ? (b.rowOffsets?.[r] ?? 0) : 0),
+        num,
         band: meta.band || b.rowBands?.[r] || b.band,
         accessible: meta.accessible,
       });

@@ -387,7 +387,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   assert.equal(numberingPreview(pair, { ...opts, first: 9990 }).length, 0);
   assert.equal(
     numberingPreview([pair[0], { ...pair[1], extra: 1 }], opts).length,
-    0,
+    2,
   );
   room.choose("seat");
   room.select([seats(pair[0])[0].id]);
@@ -786,5 +786,76 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   assert.equal(validate(engine.exportPlan()), undefined);
   console.log(
     "Anchored drag, six bounds alignments and scoped numbering checks passed",
+  );
+}
+{
+  const { block, seats } = await import("@ep/venue-model");
+  const a = block("rows", "西区", 0, 0, "0", {
+    cols: 4,
+    rows: 2,
+    extra: 1,
+    first: 11,
+    numbering: "中心奇偶",
+    aisles: "2",
+  });
+  const nums = (b) => seats(b).map((s) => s.num);
+  assert.deepEqual(nums(a), [4, 2, 1, 3, 4, 2, 1, 3, 5]);
+  assert.deepEqual(nums({ ...a, reverse: true }), [3, 1, 2, 4, 5, 3, 1, 2, 4]);
+  assert.deepEqual(
+    nums({ ...a, numbering: "中分" }).slice(0, 4),
+    [13, 11, 12, 14],
+  );
+  a.overrides["0-1"] = { removed: true, accessible: true };
+  assert.deepEqual(
+    nums({ ...a, numbering: "跨排", reverse: true, first: 4 }),
+    [7, 5, 4, 12, 11, 10, 9, 8],
+  );
+  const b = block("rows", "东区", 100, 0, "1", {
+    cols: 3,
+    rows: 2,
+    extra: 2,
+    mirrored: true,
+  });
+  const options = {
+    mode: "数字",
+    start: 1,
+    first: 4,
+    order: "从左到右",
+    reverse: false,
+    acrossAisle: true,
+  };
+  const changes = numberingPreview([b, a], options);
+  assert.equal(changes.length, 2);
+  assert.deepEqual(
+    nums({ ...b, ...changes[1].patch }),
+    [10, 9, 8, 13, 12, 11, 10, 9],
+  );
+  const serial = numberingPreview([b, a], {
+    ...options,
+    acrossAisle: false,
+    serial: true,
+    reverse: true,
+  });
+  assert.deepEqual(
+    nums({ ...a, ...serial[0].patch }),
+    [7, 5, 4, 12, 11, 10, 9, 8],
+  );
+  assert.deepEqual(
+    nums({ ...b, ...serial[1].patch }),
+    [13, 14, 15, 16, 17, 18, 19, 20],
+  );
+  assert.equal(
+    numberingPreview([a, b], {
+      ...options,
+      serial: true,
+      acrossAisle: false,
+      first: 9984,
+    }).length,
+    0,
+  );
+  assert.equal(numberingPreview([a, { ...b, rows: 1 }], options).length, 0);
+  assert.equal(a.overrides["0-1"].accessible, true);
+  console.log(
+    "Fixed center parity, gaps, mirrored variable rows and section sequence verified",
   );
 }

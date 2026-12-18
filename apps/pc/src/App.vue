@@ -102,6 +102,8 @@ import {
   mergeCurved,
   numberConflict,
   aisleCuts,
+  rowSlots,
+  describeRow,
   splitRows,
   validate,
 } from "@ep/venue-core";
@@ -791,35 +793,35 @@ const quickBands = computed(() => !ids.value.length && tool.value === "select");
 const sampleNumbers = computed(() => {
   const b = rowBlock.value;
   if (!b) return [];
-  const list = ed.shapes.value.find((o) => o.b === b)?.list ?? [];
-  const rows = new Map<number, typeof list>();
-  for (const s of list) {
-    if (!rows.has(s.rowIndex)) rows.set(s.rowIndex, []);
-    rows.get(s.rowIndex)!.push(s);
-  }
-  return [...rows].map(([index, seats]) => {
-    if (b.mirrored) seats.reverse();
-    const names = [...new Set(seats.map((s) => s.row))];
+  let offset = 0;
+  return Array.from({ length: b.rows }, (_, index) => {
+    const slots = rowSlots(b, index, offset);
+    offset += slots.length;
+    const names = new Set(slots.filter((s) => !s.excluded).map((s) => s.row));
+    const row = names.values().next().value;
     const labels =
-      names.length > 1
+      names.size > 1
         ? "混合排号"
-        : names[0]
-          ? names[0] + " 排"
+        : row
+          ? row + " 排"
           : "第 " + (index + 1) + " 行";
-    const numbers = seats.map((s) => s.num);
+    const full = describeRow(slots);
+    const numbers =
+      slots.length > 10
+        ? describeRow(slots.slice(0, 7)) + " … " + describeRow(slots.slice(-2))
+        : full;
     return {
       index,
       labels,
-      full: numbers.join("  "),
-      numbers:
-        numbers.length > 10
-          ? numbers.slice(0, 7).join("  ") +
-            " … " +
-            numbers.slice(-2).join("  ")
-          : numbers.join("  "),
+      numbers,
+      full,
+      removed: slots.filter((s) => s.removed),
     };
   });
 });
+const removedCount = computed(() =>
+  sampleNumbers.value.reduce((sum, line) => sum + line.removed.length, 0),
+);
 const conflictAtSelection = computed(() => {
   const b = rowBlock.value;
   if (!b && (tool.value !== "seat" || !ids.value.length)) return;
@@ -839,9 +841,6 @@ const commonRow = computed(() => {
   const labels = new Set(picks.value.map((p) => p.s.rowLabel));
   return labels.size === 1 ? picks.value[0].s.rowLabel : "";
 });
-const hasRemoved = computed(() =>
-  Object.values(current.value?.overrides || {}).some((o) => o.removed),
-);
 const activeColor = computed(
   () => plan.value.bands.find((v) => v.id === band.value)?.color,
 );
@@ -916,16 +915,29 @@ function numbering(e: Event) {
     delete current.value!.rowOffsets;
   });
 }
-const aisleByNumber = ref(false);
+const aisleByNumber = ref(true);
+const aisleError = ref("");
+watch(
+  [
+    aisleByNumber,
+    () => current.value?.id,
+    () => current.value?.aisles,
+    () => current.value?.numbering,
+    () => current.value?.reverse,
+    () => current.value?.first,
+    () => current.value?.cols,
+  ],
+  () => (aisleError.value = ""),
+);
 // The persisted cuts are physical columns. Numbered input follows the
 // displayed order of the unrotated first row, including reserved gaps.
 const aisleLabels = computed(() => {
   const b = rowBlock.value;
   if (!b || !aisleByNumber.value) return [];
-  const first = seats({ ...b, rows: 1, overrides: {} });
-  return first
-    .slice(0, -1)
-    .map((s, i) => (b.mirrored ? first[i + 1].num : s.num));
+  const labels: number[] = [];
+  for (const slot of rowSlots(b, 0).slice(0, -1))
+    labels[slot.cut - 1] = slot.num;
+  return labels;
 });
 const aisleInput = computed(() => {
   const b = rowBlock.value;
@@ -949,14 +961,15 @@ function aisles(e: Event) {
         ? aisleLabels.value.indexOf(Number(s)) + 1
         : Number(s),
   );
-  if (parts.some((n) => n < 1 || n >= b.cols)) {
+  const invalid = parts.findIndex((n) => n < 1 || n >= b.cols);
+  if (invalid >= 0) {
     input.value = aisleInput.value;
-    return notify(
-      aisleByNumber.value
-        ? "请填写首排有效座号，最右座后不能加过道"
-        : "请填写第一排内的过道位置，多个位置用逗号分隔",
-    );
+    aisleError.value = aisleByNumber.value
+      ? "首排座号 " + numbers[invalid] + " 无效或位于最右侧，已保留原过道。"
+      : "列序号必须在 1 到 " + (b.cols - 1) + " 之间，已保留原过道。";
+    return;
   }
+  aisleError.value = "";
   setCuts(parts);
   input.value = aisleInput.value;
 }
@@ -999,9 +1012,17 @@ function setElevation(e: Event) {
     edit(() => (area.value.elevation = el.valueAsNumber));
   else el.value = String(area.value.elevation);
 }
-function restoreSeats() {
+function restoreSeats(key?: string) {
+  const b = rowBlock.value;
+  if (!b) return;
   edit(() => {
-    for (const o of Object.values(current.value!.overrides)) o.removed = false;
+    for (const line of sampleNumbers.value)
+      for (const slot of line.removed) {
+        if (key && slot.key !== key) continue;
+        const meta = b.overrides[slot.key];
+        delete meta.removed;
+        if (!Object.keys(meta).length) delete b.overrides[slot.key];
+      }
   });
 }
 </script>
@@ -1619,7 +1640,7 @@ function restoreSeats() {
               请使用连续编号的等宽直排、弧形或扇形排块。
             </p>
             <p v-if="rowBlock.rowOffsets?.length">
-              已按扇区逐排接续。改变座数、过道或角度后请重新编排。
+              已按分区逐排接续。改变座数、过道或角度后请重新编排。
             </p>
           </div>
           <div class="join-stand" v-if="rowBlock?.stadiumId">
@@ -1928,7 +1949,12 @@ function restoreSeats() {
                 :step="['rise', 'z', 'rotation'].includes(f[0]) ? 0.01 : 1"
                 :min="f[2]"
                 :max="f[3]"
-                :value="Number(current[f[0]].toFixed(2))"
+                :disabled="f[0] === 'first' && current.numbering === '中心奇偶'"
+                :value="
+                  f[0] === 'first' && current.numbering === '中心奇偶'
+                    ? 1
+                    : Number(current[f[0]].toFixed(2))
+                "
                 @input="live(current, f, $event)"
                 @blur="finishLive($event)"
               />
@@ -1974,19 +2000,36 @@ function restoreSeats() {
                 <option>仅奇数</option>
                 <option>仅偶数</option>
                 <option value="跨排">跨排连续</option>
-                <option value="中分">中心奇偶分列</option>
+                <option value="中心奇偶">中心奇偶分列</option>
+                <option v-if="current.numbering === '中分'" value="中分">
+                  中分（旧版）
+                </option>
               </select>
               <select
                 class="field"
                 aria-label="编号起始方向"
-                :value="current.reverse ? '右侧' : '左侧'"
+                :value="
+                  current.reverse !== !!current.mirrored ? '右侧' : '左侧'
+                "
                 @change="reverse"
               >
                 <option>左侧</option>
                 <option>右侧</option>
               </select>
             </div>
-            <p v-if="current.numbering === '中分'">从中间向两侧奇偶分列。</p>
+            <p v-if="current.numbering === '中心奇偶'">
+              固定从 1 开始，{{
+                current.reverse !== !!current.mirrored
+                  ? "左奇右偶"
+                  : "左偶右奇"
+              }}。切换方向可对调两侧。
+            </p>
+            <p v-else-if="current.numbering === '中分'">
+              此图沿用旧版起号规则。改用中心奇偶分列会重新编号。
+            </p>
+            <p v-else-if="current.numbering === '跨排'">
+              逐排累加，移除座位保留原号。
+            </p>
             <details class="number-list" v-if="sampleNumbers.length">
               <summary class="row-preview" title="展开逐排编号预览">
                 {{ sampleNumbers[0].labels }} · {{ sampleNumbers[0].numbers }}
@@ -1998,11 +2041,31 @@ function restoreSeats() {
                   :key="line.index"
                 >
                   {{ line.labels }} · {{ line.full }}
+                  <button
+                    type="button"
+                    class="slot-restore"
+                    v-for="slot in line.removed"
+                    :key="slot.key"
+                    :aria-label="
+                      '恢复第 ' + (line.index + 1) + ' 行 ' + slot.num + ' 座'
+                    "
+                    @click="restoreSeats(slot.key)"
+                  >
+                    恢复 {{ slot.num }} 座
+                  </button>
                 </p>
               </div>
             </details>
+            <p v-if="removedCount || current.aisles || current.boundaryId">
+              [座号] 为移除缺口，│ 为过道，· 为裁剪位置。
+            </p>
             <template
-              v-if="!current.ellipse && !current.path && !current.boundaryId"
+              v-if="
+                current.cols > 1 &&
+                !current.ellipse &&
+                !current.path &&
+                !current.boundaryId
+              "
               ><div class="fill-link">
                 过道位置<ElSwitch
                   v-model="aisleByNumber"
@@ -2016,19 +2079,24 @@ function restoreSeats() {
                 :placeholder="
                   aisleByNumber ? '座号，逗号分隔' : '列序号，逗号分隔'
                 "
+                :aria-invalid="!!aisleError"
+                @input="aisleError = ''"
                 :value="aisleInput"
                 @change="aisles($event)"
               />
-              <p v-if="aisleByNumber">
+              <p role="alert" class="danger" v-if="aisleError">
+                {{ aisleError }}
+              </p>
+              <p v-else-if="aisleByNumber">
                 按旋转前首排座号，在该座右侧留过道。删座保留原号。
               </p></template
             >
             <button
               class="outline wide restore"
-              v-if="hasRemoved"
-              @click="restoreSeats"
+              v-if="removedCount"
+              @click="restoreSeats()"
             >
-              恢复移除的座位
+              恢复 {{ removedCount }} 个已移除座位
             </button>
           </template>
           <label v-if="current.kind === 'stage' || current.kind === 'text'"

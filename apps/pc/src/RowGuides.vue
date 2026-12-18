@@ -43,6 +43,10 @@ const guides = computed(() => {
     }
     return {
       after,
+      label:
+        (b.mirrored ? grid[after] : grid[after - 1]).num +
+        " / " +
+        (b.mirrored ? grid[after - 1] : grid[after]).num,
       path,
       active: cuts.value.includes(after),
       points: path.map((p) => p.x + "," + p.y).join(" "),
@@ -124,9 +128,9 @@ function up() {
         />
         <g v-if="hover === g.after">
           <rect
-            x="-38"
+            x="-54"
             y="-34"
-            width="76"
+            width="108"
             height="21"
             rx="5"
             fill="#153b3a"
@@ -139,7 +143,7 @@ function up() {
             font-size="12"
             text-anchor="middle"
           >
-            第 {{ g.after }} 列后
+            {{ g.label }} 座之间
           </text>
         </g>
       </g>

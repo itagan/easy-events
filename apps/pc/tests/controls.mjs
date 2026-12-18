@@ -78,7 +78,6 @@ try {
   await rule.selectOption("仅奇数");
   await direction.selectOption("右侧");
   const changeAisle = page.locator(".fill-link .el-switch");
-  await changeAisle.click();
   const cuts = page.getByLabel("过道位置", { exact: true });
   await cuts.fill("9，5");
   await cuts.blur();

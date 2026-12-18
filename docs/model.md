@@ -47,7 +47,9 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |排布|rows、cols、gap、step、curve、extra、layout、fanAngle|排数、首排座数、座距、排距、弧深、逐排增座、排布方式、扇形角度。旧图缺 layout 时按 curve 回落。|
 |体育场|ellipse、stadiumId|ellipse.a/b 为半轴，start/end 为弧度。沿法线外扩，按弧长排座。跑道由直道和弯道块组合，不能仅靠 layout 判定整个体育场类型。|
 |编号|rowMode、letters、start、first、reverse、numbering、aisles|排号模式、旧字母开关、起始排、起始座、反向、座号规则、过道切点。过道以逗号分隔，扇形和椭圆按首排比例映射。|
-|扇区接续|rowOffsets?: number[]|连续编号时每排起始值为 first 加 rowOffsets[行索引]，缺省偏移为 0。偏移量是此前扇区该排总列数减去此前扇区首排总列数。反向只改变本排计数方向，移除座保留原序号。|
+|中心分列|numbering|中心奇偶固定从 1 开始。以局部列索引 i（从 0 起，反向时先镜像）减去列数除以 2 向下取整，得到 d。d 小于 0 时座号为 −2d，否则为 2d+1。first 保留供切换规则时恢复。历史值「中分」继续使用原偏移算法，不自动改写。|
+|逐区流水|numbering、first|每个排块写入「跨排」，first 为批量起始值加前序排块全部物理位置数。移除和裁剪占号，过道不占号。编排是一次性操作，不保存分组关系。|
+|分区同排接续|rowOffsets?: number[]|连续编号时每排起始值为 first 加 rowOffsets[行索引]，缺省偏移为 0。偏移量是此前排块该排总列数减去此前排块首排总列数。反向只改变本排计数方向，移除座保留原序号。|
 |拆分形状|Block.rowWidths、Override.fit|rowWidths 保存拆分时各排物理列数。后排以当前 cols 加相对首排的增量计数。fit.x、fit.y、fit.angle 是相对新排块基础网格的局部校正量，角度用度，aisleBefore 可修正比例取整后的过道。|
 |手动偏移|Override.offset|x、y 使用块内未镜像坐标。展开时先加形状校正和手动偏移，再镜像、旋转和平移。恢复原位只移除 offset。|
 |多点曲线|Block.path|单排局部坐标点列。Catmull–Rom 插值，按累计弧长采样 cols 座，再应用单座偏移、镜像和平面旋转。gap 为创建时的目标座距。|
