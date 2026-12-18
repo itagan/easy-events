@@ -1,54 +1,78 @@
 import { Hono } from "hono";
-import type { RowDataPacket } from "mysql2/promise";
+import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { requireAdmin } from "../auth";
-import { sweepExpiredLocks, withTx } from "../db";
+import { parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
+import type { WireShow } from "./plans";
 
 export const controlRoute = new Hono();
+
+async function buildControlPayload(conn: PoolConnection, showId: string) {
+  await sweepExpiredLocks(conn, showId);
+  const [showRows] = await conn.query<RowDataPacket[]>(
+    `SELECT revision, stock_version, show_json FROM shows WHERE show_id = ?`,
+    [showId],
+  );
+  if (!showRows.length) {
+    throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+  }
+  const show = parseJson<WireShow>(showRows[0].show_json);
+  const ticketRemaining: Record<string, number> = {};
+  for (const t of show.tickets || []) {
+    if (t.quota !== null && t.quota !== undefined) {
+      ticketRemaining[t.id] = t.quota;
+    }
+  }
+  const [places] = await conn.query<RowDataPacket[]>(
+    `SELECT place_id, capacity, held, locked, sold, hold_reason
+     FROM inventory_places WHERE show_id = ?`,
+    [showId],
+  );
+  const [activeLocks] = await conn.query<RowDataPacket[]>(
+    `SELECT items_json, expires_at FROM locks WHERE show_id = ? AND consumed = 0`,
+    [showId],
+  );
+  const expiresAtBySeat: Record<string, string> = {};
+  for (const l of activeLocks) {
+    const exp = new Date(l.expires_at).toISOString();
+    const items = parseJson<{ placeId: string }[]>(l.items_json);
+    for (const it of items) {
+      expiresAtBySeat[it.placeId] = exp;
+    }
+  }
+  const nowIso = new Date().toISOString();
+  return {
+    inventory: {
+      revision: Number(showRows[0].revision),
+      stockVersion: Number(showRows[0].stock_version),
+      serverTime: nowIso,
+      ticketRemaining,
+      places: places.map((p) => ({
+        placeId: String(p.place_id),
+        held: Number(p.held),
+        locked: Number(p.locked),
+        sold: Number(p.sold),
+        remaining: Math.max(
+          0,
+          Number(p.capacity) - Number(p.held) - Number(p.locked) - Number(p.sold),
+        ),
+      })),
+    },
+    holds: places
+      .filter((p) => Number(p.held) > 0)
+      .map((p) => ({
+        placeId: String(p.place_id),
+        reason: p.hold_reason ? String(p.hold_reason) : "",
+        at: nowIso,
+      })),
+    expiresAtBySeat,
+  };
+}
 
 controlRoute.get("/shows/:showId/control", async (c) => {
   requireAdmin(c);
   const showId = c.req.param("showId");
-
-  const data = await withTx(async (conn) => {
-    await sweepExpiredLocks(conn, showId);
-    const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
-      [showId],
-    );
-    if (!showRows.length) {
-      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
-    }
-    const [places] = await conn.query<RowDataPacket[]>(
-      `SELECT place_id, capacity, held, locked, sold, hold_reason
-       FROM inventory_places WHERE show_id = ?`,
-      [showId],
-    );
-    return {
-      inventory: {
-        revision: Number(showRows[0].revision),
-        stockVersion: Number(showRows[0].stock_version),
-        serverTime: new Date().toISOString(),
-        places: places.map((p) => ({
-          placeId: String(p.place_id),
-          held: Number(p.held),
-          locked: Number(p.locked),
-          sold: Number(p.sold),
-          remaining: Math.max(
-            0,
-            Number(p.capacity) - Number(p.held) - Number(p.locked) - Number(p.sold),
-          ),
-        })),
-      },
-      holds: places
-        .filter((p) => Number(p.held) > 0)
-        .map((p) => ({
-          placeId: String(p.place_id),
-          reason: p.hold_reason ? String(p.hold_reason) : "",
-        })),
-    };
-  });
-
+  const data = await withTx((conn) => buildControlPayload(conn, showId));
   return c.json(data);
 });
 
@@ -65,7 +89,7 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
   }
 
   const sorted = [...new Set(body.placeIds)].sort();
-  await withTx(async (conn) => {
+  const data = await withTx(async (conn) => {
     await sweepExpiredLocks(conn, showId);
     const placeholders = sorted.map(() => "?").join(",");
     const [rows] = await conn.query<RowDataPacket[]>(
@@ -111,7 +135,8 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
       `UPDATE shows SET stock_version = stock_version + 1 WHERE show_id = ?`,
       [showId],
     );
+    return buildControlPayload(conn, showId);
   });
 
-  return c.json({ ok: true });
+  return c.json(data);
 });

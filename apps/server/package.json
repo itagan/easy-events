@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "init:db": "tsx src/init-db.ts",
+    "seed": "tsx src/seed.ts",
     "test": "tsx tests/smoke.mjs"
   },
   "dependencies": {

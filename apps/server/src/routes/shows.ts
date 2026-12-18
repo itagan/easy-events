@@ -64,9 +64,16 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
     }
     await sweepExpiredLocks(conn, showId);
     const [verRows] = await conn.query<RowDataPacket[]>(
-      `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
+      `SELECT revision, stock_version, show_json FROM shows WHERE show_id = ?`,
       [showId],
     );
+    const show = parseJson<WireShow>(verRows[0].show_json);
+    const ticketRemaining: Record<string, number> = {};
+    for (const t of show.tickets || []) {
+      if (t.quota !== null && t.quota !== undefined) {
+        ticketRemaining[t.id] = t.quota;
+      }
+    }
     const [places] = await conn.query<RowDataPacket[]>(
       `SELECT place_id, kind, capacity, held, locked, sold
        FROM inventory_places
@@ -78,6 +85,7 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
       revision: Number(verRows[0].revision),
       stockVersion: Number(verRows[0].stock_version),
       serverTime: new Date().toISOString(),
+      ticketRemaining,
       places: places.map((p) => {
         const cap = Number(p.capacity);
         const held = Number(p.held);

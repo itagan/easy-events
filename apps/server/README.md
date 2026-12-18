@@ -4,7 +4,7 @@
 
 ## 1. 本地初始化（使用本机 MySQL 8.4）
 
-1. 在本机 MySQL 中创建数据库（请替换为你自己的 MySQL root 密码）：
+1. 在本机 MySQL 中创建数据库：
    ```sql
    CREATE DATABASE easy_events DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
@@ -13,22 +13,33 @@
    cp apps/server/.env.example apps/server/.env
    # 编辑 DATABASE_URL=mysql://root:你的密码@127.0.0.1:3306/easy_events
    ```
-3. 初始化表结构并启动服务：
+3. 初始化表结构、导入初始演示场次并启动服务：
    ```sh
    set -a && source apps/server/.env && set +a
    npm run init:db -w @ep/server
+   npm run seed -w @ep/server
    npm run dev:server
    ```
 
-## 2. 开发态测试令牌
+## 2. 启动 PC 与 H5 连接真实后端（HTTP 模式）
+
+PC 与 H5 的 Vite 开发服务器均已配置 `/api` 代理至 `http://127.0.0.1:3001`：
+
+```sh
+# 终端 1：后端（3001）
+set -a && source apps/server/.env && set +a && npm run dev:server
+
+# 终端 2：PC 端 HTTP 模式（5180，默认携带 dev-pc）
+npm run dev:pc:http
+
+# 终端 3：H5 端 HTTP 模式（5181，默认携带 dev-buyer-1）
+npm run dev:h5:http
+```
+
+## 3. 开发态测试令牌
 
 | Token | 角色 | 用途 |
 | --- | --- | --- |
 | `dev-pc` | `admin` | PC 端保存场馆、`control`、`holds` |
 | `dev-buyer-1` | `buyer` | H5 观众 A 选座、锁座、下单 |
 | `dev-buyer-2` | `buyer` | H5 观众 B 并发抢座演练 |
-
-## 3. 前端切换 HTTP 模式
-
-- **H5 (`apps/h5`)**：`VITE_DATA_SOURCE=http VITE_API_BASE_URL=http://127.0.0.1:3001/api/v1 npm run dev:h5`
-- **PC (`apps/pc`)**：按 [PC 数据访问层](../../docs/data-access.md) 配置 `VITE_DATA_SOURCE=http` 与 `VITE_API_BASE_URL=http://127.0.0.1:3001/api/v1`。

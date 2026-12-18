@@ -43,6 +43,7 @@ function createApi(): BuyerApi {
   if (source === "http") {
     return createHttpBuyerApi({
       baseUrl: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+      getToken: () => import.meta.env.VITE_API_TOKEN || "dev-buyer-1",
     });
   }
   return createMockBuyerApi();

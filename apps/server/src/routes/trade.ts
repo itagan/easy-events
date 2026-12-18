@@ -378,12 +378,15 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     );
 
     const ord = {
+      id: orderId,
       orderId,
       showId,
       lockId: String(lock.lock_id),
       revision: Number(lock.revision),
       version: 1,
+      guestLabel: user.id,
       items,
+      extra: extraQty,
       extraQty,
       extraCents,
       totalCents,
@@ -403,6 +406,40 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
   return c.json(receipt, 201);
 });
 
+tradeRoute.get("/shows/:showId/orders", async (c) => {
+  const user = requireAuth(c);
+  const showId = c.req.param("showId");
+  const scope = c.req.query("scope") || "MINE";
+  if (scope === "ALL" && user.role !== "admin") {
+    throw new ApiError(403, "FORBIDDEN", "需要运营权限查看全部订单");
+  }
+  const [rows] = await getPool().query<RowDataPacket[]>(
+    scope === "ALL"
+      ? `SELECT * FROM orders WHERE show_id = ? ORDER BY created_at DESC LIMIT 100`
+      : `SELECT * FROM orders WHERE show_id = ? AND owner_id = ? ORDER BY created_at DESC LIMIT 100`,
+    scope === "ALL" ? [showId] : [showId, user.id],
+  );
+  return c.json({
+    items: rows.map((ord) => ({
+      id: String(ord.order_id),
+      orderId: String(ord.order_id),
+      showId: String(ord.show_id),
+      lockId: String(ord.lock_id),
+      revision: Number(ord.revision),
+      version: Number(ord.version),
+      guestLabel: String(ord.owner_id),
+      items: parseJson(ord.items_json),
+      extra: Number(ord.extra_qty),
+      extraQty: Number(ord.extra_qty),
+      extraCents: Number(ord.extra_cents),
+      totalCents: Number(ord.total_cents),
+      createdAt: new Date(ord.created_at).toISOString(),
+      simulated: true,
+    })),
+    nextCursor: null,
+  });
+});
+
 tradeRoute.get("/shows/:showId/orders/:orderId", async (c) => {
   const user = requireAuth(c);
   const showId = c.req.param("showId");
@@ -420,12 +457,15 @@ tradeRoute.get("/shows/:showId/orders/:orderId", async (c) => {
     throw new ApiError(403, "FORBIDDEN", "无权查看他人订单");
   }
   return c.json({
+    id: String(ord.order_id),
     orderId: String(ord.order_id),
     showId: String(ord.show_id),
     lockId: String(ord.lock_id),
     revision: Number(ord.revision),
     version: Number(ord.version),
+    guestLabel: String(ord.owner_id),
     items: parseJson(ord.items_json),
+    extra: Number(ord.extra_qty),
     extraQty: Number(ord.extra_qty),
     extraCents: Number(ord.extra_cents),
     totalCents: Number(ord.total_cents),
