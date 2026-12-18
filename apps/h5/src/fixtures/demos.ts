@@ -245,14 +245,17 @@ export function buildCustomCatalogFromPlan(
     }
   }
 
+  const doc = toVenueDocument(plan);
+  const autoMode = doc.seats.length >= 1000 ? "zone-first" : "direct";
+
   const show: ShowConfig = {
     id: showId,
     planId: plan.id,
     name: pcShow?.name || "PC 设计同步场 · 19:30",
     title: `${plan.name || "PC 定制场馆"}`,
     venueName: `${plan.name || "PC 设计器场馆"}（同步预览）`,
-    address: "PC 座位设计器实时同步 · 支持站区与弧形选座",
-    mode: "direct",
+    address: `PC 座位设计器实时同步 · ${doc.seats.length.toLocaleString()} 席`,
+    mode: autoMode,
     startsAt: pcShow?.startsAt || "2026-12-28T19:30:00+08:00",
     timeZone: "Asia/Shanghai",
     limit: pcShow ? (pcShow.limit ?? null) : 6,
@@ -286,9 +289,157 @@ export function buildCustomCatalogFromPlan(
   };
 }
 
+function buildLivehousePlan(): Plan {
+  const bands = [
+    { id: "pit", name: "前区站立摇滚池", color: "#f97316" },
+    { id: "ga", name: "后区畅饮站区", color: "#14b8a6" },
+    { id: "vip", name: "二楼卡座观演区", color: "#6366f1" },
+  ];
+  const stage = block("stage", "LIVE 舞台", 0, -210, "vip", {
+    w: 360,
+    h: 64,
+    color: "#111827",
+  });
+  const pit = block("standing", "A 区前排摇滚池", 0, -90, "pit", {
+    w: 320,
+    h: 110,
+    capacity: 500,
+    color: "#f97316",
+  });
+  pit.id = "live-pit-a";
+  const ga = block("standing", "B 区后排站区", 0, 50, "ga", {
+    w: 360,
+    h: 120,
+    capacity: 700,
+    color: "#14b8a6",
+  });
+  ga.id = "live-ga-b";
+  const balcLeft = block("rows", "二楼左侧座舱", -380, 210, "vip", {
+    rows: 4,
+    cols: 10,
+    letters: true,
+    step: 22,
+  });
+  balcLeft.id = "live-balc-l";
+  balcLeft.seatNamespace = "live-balc-l";
+  const balcRight = block("rows", "二楼右侧座舱", 380, 210, "vip", {
+    rows: 4,
+    cols: 10,
+    letters: true,
+    step: 22,
+  });
+  balcRight.id = "live-balc-r";
+  balcRight.seatNamespace = "live-balc-r";
+  const balcCenter = block("rows", "二楼中区VIP", 0, 210, "vip", {
+    rows: 4,
+    cols: 20,
+    letters: true,
+    step: 22,
+  });
+  balcCenter.id = "live-balc-c";
+  balcCenter.seatNamespace = "live-balc-c";
+
+  return {
+    version: 1,
+    id: "plan-livehouse",
+    name: "糖果 Livehouse（虚构演示）",
+    metersPerUnit: 0.03,
+    bands,
+    areas: [
+      {
+        id: "live-f1",
+        name: "一层站区 + 二楼座舱",
+        elevation: 0,
+        blocks: [stage, pit, ga, balcLeft, balcCenter, balcRight],
+      },
+    ],
+  };
+}
+
+function buildArenaPlan(): Plan {
+  const bands = [
+    { id: "svip", name: "内场前排 SVIP", color: "#db2777" },
+    { id: "vip", name: "内场 VIP", color: "#4f46e5" },
+    { id: "stand", name: "摇滚内场站区", color: "#f59e0b" },
+    { id: "l1", name: "一层环形看台", color: "#10b981" },
+    { id: "l2", name: "二层高区看台", color: "#0ea5e9" },
+  ];
+  const stage = block("stage", "四面主舞台", 0, -280, "svip", {
+    w: 380,
+    h: 72,
+    color: "#0f172a",
+  });
+  const pit = block("standing", "延伸台摇滚站区", 0, -175, "stand", {
+    w: 280,
+    h: 78,
+    capacity: 1500,
+    color: "#f59e0b",
+  });
+  pit.id = "arena-pit";
+
+  const makeBlock = (
+    id: string,
+    name: string,
+    x: number,
+    y: number,
+    band: string,
+    rows: number,
+    cols: number,
+    rotation = 0,
+  ) => {
+    const b = block("rows", name, x, y, band, {
+      rows,
+      cols,
+      rotation,
+      step: 21,
+      curve: rotation === 0 ? 1 : 2,
+      letters: true,
+    });
+    b.id = id;
+    b.seatNamespace = id;
+    return b;
+  };
+
+  const floor1Blocks = [
+    stage,
+    pit,
+    makeBlock("ar-svip-a", "内场 SVIP A", -190, -20, "svip", 10, 14),
+    makeBlock("ar-svip-b", "内场 SVIP B", 190, -20, "svip", 10, 14),
+    makeBlock("ar-vip-a", "内场 VIP A", -190, 260, "vip", 12, 14),
+    makeBlock("ar-vip-b", "内场 VIP B", 190, 260, "vip", 12, 14),
+    makeBlock("ar-101", "101 东看台", -640, 20, "l1", 16, 16, -16),
+    makeBlock("ar-102", "102 西看台", 640, 20, "l1", 16, 16, 16),
+    makeBlock("ar-103", "103 南看台", 0, 620, "l1", 14, 28, 0),
+    makeBlock("ar-104", "104 东南看台", -560, 490, "l1", 14, 16, -28),
+    makeBlock("ar-105", "105 西南看台", 560, 490, "l1", 14, 16, 28),
+  ];
+
+  const floor2Blocks = [
+    makeBlock("ar-201", "201 东上层", -580, 0, "l2", 14, 18, -14),
+    makeBlock("ar-202", "202 西上层", 580, 0, "l2", 14, 18, 14),
+    makeBlock("ar-203", "203 正中上层", 0, 380, "l2", 14, 30, 0),
+    makeBlock("ar-204", "204 东南上层", -520, 360, "l2", 12, 14, -26),
+    makeBlock("ar-205", "205 西南上层", 520, 360, "l2", 12, 14, 26),
+  ];
+
+  return {
+    version: 1,
+    id: "plan-arena",
+    name: "梅赛德斯级体育馆（虚构演示）",
+    metersPerUnit: 0.03,
+    bands,
+    areas: [
+      { id: "ar-f1", name: "内场与一层看台", elevation: 0, blocks: floor1Blocks },
+      { id: "ar-f2", name: "二层高区看台", elevation: 8, blocks: floor2Blocks },
+    ],
+  };
+}
+
 export function createDemoCatalogs(): Map<string, DemoCatalog> {
   const theaterPlan = buildTheaterPlan();
   const stadiumPlan = buildStadiumPlan();
+  const livehousePlan = buildLivehousePlan();
+  const arenaPlan = buildArenaPlan();
 
   const theaterShowA: ShowConfig = {
     id: "demo-a",
@@ -382,6 +533,70 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     show: stadiumShowB2,
     initialStockVersion: 35,
     initialInventory: generateInventoryForPlan(stadiumPlan, 13, new Set(["stand-201"])),
+  });
+  const liveShow: ShowConfig = {
+    id: "demo-live",
+    planId: livehousePlan.id,
+    name: "周五夜 · 20:30",
+    title: "「霓虹脉冲」独立乐队专场 Live",
+    venueName: "糖果 Livehouse（虚构演示）",
+    address: "静安区愚园路 88 号 · 1,200 站立 + 160 卡座",
+    mode: "direct",
+    startsAt: "2027-01-15T20:30:00+08:00",
+    timeZone: "Asia/Shanghai",
+    limit: 6,
+    preventSingles: false,
+    extra: { name: "限定演出帆布袋", priceCents: 4800 },
+    tickets: [
+      { id: "early", name: "早鸟预售", description: "限量早鸟入场", priceCents: 18000, perOrder: 2, quota: 200 },
+      { id: "adult", name: "正价票", description: "标准入场券", priceCents: 26000, perOrder: null, quota: null },
+    ],
+    linksCents: {
+      pit: { early: 18000, adult: 26000 },
+      ga: { adult: 19900 },
+      vip: { adult: 42000 },
+    },
+  };
+
+  const arenaShow: ShowConfig = {
+    id: "demo-arena",
+    planId: arenaPlan.id,
+    name: "跨年场 · 19:30",
+    title: "「光年之外」万人体育馆演唱会",
+    venueName: "梅赛德斯级体育馆（虚构演示）",
+    address: "浦东新区世博大道 1200 号 · 约 3,100 席 + 1,500 站区",
+    mode: "zone-first",
+    startsAt: "2026-12-31T19:30:00+08:00",
+    timeZone: "Asia/Shanghai",
+    limit: 4,
+    preventSingles: true,
+    extra: { name: "跨年场定制应援礼包", priceCents: 16800 },
+    tickets: [
+      { id: "adult", name: "实名正价票", description: "一证一票实名入场", priceCents: 128000, perOrder: null, quota: null },
+      { id: "student", name: "二层学生特惠", description: "仅限二层看台", priceCents: 38000, perOrder: 2, quota: null },
+    ],
+    linksCents: {
+      svip: { adult: 218000 },
+      vip: { adult: 168000 },
+      stand: { adult: 88000 },
+      l1: { adult: 108000 },
+      l2: { adult: 58000, student: 38000 },
+    },
+  };
+
+  map.set("demo-live", {
+    revision: 3,
+    plan: livehousePlan,
+    show: liveShow,
+    initialStockVersion: 1,
+    initialInventory: generateInventoryForPlan(livehousePlan, 17),
+  });
+  map.set("demo-arena", {
+    revision: 5,
+    plan: arenaPlan,
+    show: arenaShow,
+    initialStockVersion: 40,
+    initialInventory: generateInventoryForPlan(arenaPlan, 23, new Set(["ar-205"])),
   });
   map.set(
     "pc-custom",

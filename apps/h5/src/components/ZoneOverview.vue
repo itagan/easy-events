@@ -47,11 +47,17 @@ function zoneColor(zone: ZoneSummary): string {
 }
 
 function zoneViewHint(zone: ZoneSummary): string {
-  if (zone.entityId === "pit-stand") return "近距摇滚区";
-  if (zone.entityId.startsWith("infield")) return "内场正对舞台";
-  if (zone.entityId.endsWith("105") || zone.entityId.endsWith("205")) return "正对舞台中心";
-  if (zone.entityId.endsWith("101") || zone.entityId.endsWith("201")) return "左侧视角";
-  return "右侧视角";
+  if (zone.kind === "standing") return "近距站立摇滚区";
+  const name = zone.name || "";
+  if (name.includes("SVIP") || name.includes("VIP") || name.includes("内场")) {
+    return "内场正对舞台";
+  }
+  if (name.includes("正面") || name.includes("正中") || name.includes("南看台")) {
+    return "正对舞台中心";
+  }
+  if (name.includes("左") || name.includes("东")) return "左侧视角";
+  if (name.includes("右") || name.includes("西")) return "右侧视角";
+  return "看台视野良好";
 }
 
 const bowlShapes = [

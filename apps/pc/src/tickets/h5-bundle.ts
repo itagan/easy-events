@@ -1,5 +1,6 @@
 import {
   findStandingOverlaps as detectStandingOverlaps,
+  summarizeVenueEntities,
   toVenueDocument,
   type Plan,
 } from "@ep/venue-model";
@@ -9,6 +10,48 @@ export interface PcH5Bundle {
   schema: "ep-pc-h5-v1";
   plan: Plan;
   show?: Show;
+}
+
+export interface BundleStats {
+  floors: number;
+  seatCount: number;
+  standingZones: number;
+  standingCapacity: number;
+  bandCount: number;
+  recommendedMode: "direct" | "zone-first";
+  warnings: string[];
+}
+
+export function analyzePlanForH5(plan: Plan, show?: Show): BundleStats {
+  const doc = toVenueDocument(plan);
+  const summaries = summarizeVenueEntities(doc);
+  let standingZones = 0;
+  let standingCapacity = 0;
+  for (const s of summaries) {
+    if (s.kind === "standing") {
+      standingZones++;
+      standingCapacity += s.totalCount;
+    }
+  }
+  const seatCount = doc.seats.length;
+  const warnings = detectStandingOverlaps(doc).map(
+    (issue) => `${issue.message}，建议移开后再导出`,
+  );
+  if (seatCount === 0 && standingCapacity === 0) {
+    warnings.push("当前设计暂无可选座位或站立区，导入 H5 后观众无法下单");
+  }
+  if (show && (!show.tickets || show.tickets.length === 0)) {
+    warnings.push("所选场次尚未配置票种，H5 将使用默认演示票种规则");
+  }
+  return {
+    floors: doc.floors.length,
+    seatCount,
+    standingZones,
+    standingCapacity,
+    bandCount: plan.bands.length,
+    recommendedMode: seatCount >= 1000 ? "zone-first" : "direct",
+    warnings,
+  };
 }
 
 export function findStandingOverlaps(plan: Plan): string[] {
@@ -42,7 +85,9 @@ export async function encodeH5Bundle(bundle: PcH5Bundle): Promise<string> {
 export async function buildH5PreviewUrl(
   bundle: PcH5Bundle,
   h5Origin = "http://localhost:5181",
+  target: "seats" | "detail" = "seats",
 ): Promise<string> {
   const encoded = await encodeH5Bundle(bundle);
-  return `${h5Origin.replace(/\/$/, "")}/#/shows/pc-custom/seats?bundle=${encodeURIComponent(encoded)}`;
+  const route = target === "detail" ? "/#/shows/pc-custom" : "/#/shows/pc-custom/seats";
+  return `${h5Origin.replace(/\/$/, "")}${route}?bundle=${encodeURIComponent(encoded)}`;
 }

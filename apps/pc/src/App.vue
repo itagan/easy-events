@@ -56,8 +56,9 @@ import {
   Keyboard,
 } from "@lucide/vue";
 import {
+  analyzePlanForH5,
   buildH5PreviewUrl,
-  findStandingOverlaps,
+  type BundleStats,
   type PcH5Bundle,
 } from "./tickets/h5-bundle";
 import { newShow, type Show } from "./tickets/sales";
@@ -196,22 +197,49 @@ async function openTickets() {
 const h5Modal = ref(false);
 const h5Shows = ref<Show[]>([]);
 const h5ShowIndex = ref(0);
+const h5Origin = ref("http://localhost:5181");
+const h5Target = ref<"seats" | "detail">("seats");
 const h5Json = ref("");
 const h5Url = ref("");
 const h5Warnings = ref<string[]>([]);
+const h5Stats = ref<BundleStats | null>(null);
+const h5SizeText = ref("");
 const h5Copied = ref("");
 
 async function rebuildH5Bundle() {
   const draft = ed.exportPlan();
-  h5Warnings.value = findStandingOverlaps(draft);
   const selectedShow = h5Shows.value[h5ShowIndex.value];
+  const stats = analyzePlanForH5(draft, selectedShow);
+  h5Stats.value = stats;
+  h5Warnings.value = stats.warnings;
   const bundle: PcH5Bundle = {
     schema: "ep-pc-h5-v1",
     plan: draft,
     show: selectedShow,
   };
   h5Json.value = JSON.stringify(bundle, null, 2);
-  h5Url.value = await buildH5PreviewUrl(bundle);
+  h5Url.value = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
+  const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
+  const urlKb = (h5Url.value.length / 1024).toFixed(1);
+  h5SizeText.value = `JSON ${rawKb} KB · 压缩链接 ${urlKb} KB`;
+  if (h5Url.value.length > 32 * 1024) {
+    h5Warnings.value = [
+      ...h5Warnings.value,
+      "压缩链接超过 32 KB，超大场馆建议下载 JSON 文件或通过后端 HTTP 同步",
+    ];
+  }
+}
+
+function downloadH5Json() {
+  if (!h5Json.value) return;
+  const blob = new Blob([h5Json.value], { type: "application/json;charset=utf-8" });
+  const a = document.createElement("a");
+  const slug = (ed.exportPlan().name || "venue").replace(/[^\w\u4e00-\u9fa5-]+/g, "-");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${slug}-h5-bundle.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  h5Copied.value = `已下载 ${a.download}`;
 }
 
 async function openH5Export() {
@@ -2552,10 +2580,36 @@ function restoreSeats(key?: string) {
   <ElDialog
     v-model="h5Modal"
     title="导出到 H5 观众选座端"
-    width="560px"
+    width="600px"
     append-to-body
   >
     <div style="display: flex; flex-direction: column; gap: 12px">
+      <div
+        v-if="h5Stats"
+        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px"
+      >
+        <div>
+          <div style="color: #64748b">楼层 / 区域</div>
+          <div style="font-size: 16px; font-weight: 700; color: #0f172a">{{ h5Stats.floors }}</div>
+        </div>
+        <div>
+          <div style="color: #64748b">固定座席</div>
+          <div style="font-size: 16px; font-weight: 700; color: #0f172a">{{ h5Stats.seatCount.toLocaleString() }}</div>
+        </div>
+        <div>
+          <div style="color: #64748b">站立区容量</div>
+          <div style="font-size: 16px; font-weight: 700; color: #0f172a">
+            {{ h5Stats.standingCapacity.toLocaleString() }}
+            <span v-if="h5Stats.standingZones" style="font-size: 11px; font-weight: 400; color: #64748b">({{ h5Stats.standingZones }}区)</span>
+          </div>
+        </div>
+        <div>
+          <div style="color: #64748b">推荐 H5 模式</div>
+          <div style="font-size: 13px; font-weight: 700; color: #4f46e5; margin-top: 2px">
+            {{ h5Stats.recommendedMode === "zone-first" ? "看台导览优先" : "直选座位" }}
+          </div>
+        </div>
+      </div>
       <ElAlert
         v-for="(w, idx) in h5Warnings"
         :key="idx"
@@ -2564,7 +2618,7 @@ function restoreSeats(key?: string) {
         :title="w"
       />
       <div style="display: flex; align-items: center; gap: 8px">
-        <span style="font-size: 13px; color: #4b5563">关联场次规则：</span>
+        <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">关联场次规则</span>
         <select
           v-model.number="h5ShowIndex"
           style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6"
@@ -2575,9 +2629,27 @@ function restoreSeats(key?: string) {
           </option>
         </select>
       </div>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">H5 预览地址</span>
+        <input
+          v-model="h5Origin"
+          placeholder="http://localhost:5181"
+          style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
+          @change="rebuildH5Bundle"
+        />
+        <select
+          v-model="h5Target"
+          style="width: 112px; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
+          @change="rebuildH5Bundle"
+        >
+          <option value="seats">直达选座页</option>
+          <option value="detail">演出详情页</option>
+        </select>
+      </div>
       <div>
-        <div style="font-size: 12px; color: #6b7280; margin-bottom: 4px">
-          H5 直达试选链接（含压缩后的完整 Plan + Show 快照）：
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #6b7280; margin-bottom: 4px">
+          <span>H5 直达试选链接（含压缩后的完整 Plan + Show 快照）：</span>
+          <span v-if="h5SizeText" style="color: #475569; font-variant-numeric: tabular-nums">{{ h5SizeText }}</span>
         </div>
         <div style="display: flex; gap: 8px">
           <input
@@ -2601,10 +2673,15 @@ function restoreSeats(key?: string) {
       </div>
       <div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px">
-          <span style="font-size: 12px; color: #6b7280">完整快照 JSON（可粘贴到 H5 导入弹窗）：</span>
-          <ElButton size="small" @click="copyH5Text(h5Json, 'JSON 快照')">
-            复制 JSON
-          </ElButton>
+          <span style="font-size: 12px; color: #6b7280">完整快照 JSON（可粘贴到 H5 导入弹窗或下载存档）：</span>
+          <div style="display: flex; gap: 6px">
+            <ElButton size="small" @click="downloadH5Json">
+              下载 JSON
+            </ElButton>
+            <ElButton size="small" @click="copyH5Text(h5Json, 'JSON 快照')">
+              复制 JSON
+            </ElButton>
+          </div>
         </div>
         <textarea
           :value="h5Json"

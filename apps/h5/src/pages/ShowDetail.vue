@@ -30,6 +30,20 @@ async function handleImportPlan() {
   }
 }
 
+async function handleImportFile(event: Event) {
+  const input = event.target as HTMLInputElement | null;
+  const file = input?.files?.[0];
+  if (!file) return;
+  try {
+    importJsonText.value = await file.text();
+    await handleImportPlan();
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "文件读取失败");
+  } finally {
+    if (input) input.value = "";
+  }
+}
+
 const bandPreviews = computed(() => {
   const doc = store.document;
   const s = store.show;
@@ -101,19 +115,38 @@ function goSeats() {
 <template>
   <div class="h5-page">
     <header class="detail-nav">
-      <div class="nav-left">
-        <div class="nav-title">演出详情</div>
-        <div class="nav-sub">EasyEvents 观众购票端</div>
+      <div class="nav-top">
+        <div class="nav-left">
+          <div class="nav-title">演出详情</div>
+          <div class="nav-sub">EasyEvents 观众购票端</div>
+        </div>
+        <button
+          type="button"
+          class="orders-btn"
+          data-testid="btn-nav-orders"
+          @click="router.push('/orders')"
+        >
+          票夹
+        </button>
       </div>
       <div class="nav-switch">
         <button
           type="button"
           class="mode-pill"
-          :class="{ 'is-active': showIdParam.startsWith('demo-a') }"
+          :class="{ 'is-active': showIdParam.startsWith('demo-a') && showIdParam !== 'demo-arena' }"
           data-testid="switch-demo-a"
           @click="switchDemoVenue('demo-a')"
         >
           小剧院
+        </button>
+        <button
+          type="button"
+          class="mode-pill"
+          :class="{ 'is-active': showIdParam === 'demo-live' }"
+          data-testid="switch-demo-live"
+          @click="switchDemoVenue('demo-live')"
+        >
+          Livehouse
         </button>
         <button
           type="button"
@@ -127,19 +160,20 @@ function goSeats() {
         <button
           type="button"
           class="mode-pill"
+          :class="{ 'is-active': showIdParam === 'demo-arena' }"
+          data-testid="switch-demo-arena"
+          @click="switchDemoVenue('demo-arena')"
+        >
+          万人馆
+        </button>
+        <button
+          type="button"
+          class="mode-pill"
           :class="{ 'is-active': showIdParam === 'pc-custom' }"
           data-testid="switch-pc-custom"
           @click="switchDemoVenue('pc-custom')"
         >
           PC设计图
-        </button>
-        <button
-          type="button"
-          class="mode-pill"
-          data-testid="btn-nav-orders"
-          @click="router.push('/orders')"
-        >
-          票夹
         </button>
       </div>
     </header>
@@ -163,7 +197,17 @@ function goSeats() {
         <div class="hero-row">
           <div class="poster">
             <span class="poster-badge">
-              {{ store.show.mode === "direct" ? "小剧院直选" : "体育场看台" }}
+              {{
+                showIdParam === "demo-live"
+                  ? "Livehouse"
+                  : showIdParam === "demo-arena"
+                    ? "万人体育馆"
+                    : showIdParam === "pc-custom"
+                      ? "PC 设计同步"
+                      : store.show.mode === "direct"
+                        ? "小剧院直选"
+                        : "体育场看台"
+              }}
             </span>
             <div class="poster-name">{{ store.show.title }}</div>
           </div>
@@ -309,6 +353,20 @@ function goSeats() {
           <button type="button" class="notes-close" @click="importOpen = false">✕</button>
         </div>
         <div class="notes-body">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px">
+            <span style="font-size: 12px; color: #64748b">支持粘贴 JSON 或直接上传 PC 导出的 .json 文件</span>
+            <label
+              style="font-size: 12px; color: #4f46e5; font-weight: 600; padding: 4px 10px; border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 999px; cursor: pointer; flex-shrink: 0"
+            >
+              选择文件
+              <input
+                type="file"
+                accept=".json,application/json"
+                style="display: none"
+                @change="handleImportFile"
+              />
+            </label>
+          </div>
           <textarea
             v-model="importJsonText"
             class="import-textarea"
@@ -350,11 +408,28 @@ function goSeats() {
 .detail-nav {
   flex-shrink: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 8px;
   background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
+}
+
+.nav-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.orders-btn {
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  color: #334155;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .nav-title {
@@ -369,16 +444,22 @@ function goSeats() {
 
 .nav-switch {
   display: flex;
-  gap: 4px;
-  background: #f0f2f5;
-  padding: 3px;
-  border-radius: 999px;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.nav-switch::-webkit-scrollbar {
+  display: none;
 }
 
 .mode-pill {
-  border: none;
-  background: transparent;
-  padding: 5px 11px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 12px;
   color: #4b5563;
