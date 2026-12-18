@@ -31,6 +31,7 @@ export interface InventorySnapshot {
   showId: string;
   revision: number;
   stockVersion: number;
+  incremental?: boolean;
   places: PlaceInventory[];
 }
 
@@ -84,7 +85,11 @@ export interface BuyerApi {
   ): () => void;
   listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]>;
   getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot>;
-  getInventory(showId: string, signal?: AbortSignal): Promise<InventorySnapshot>;
+  getInventory(
+    showId: string,
+    signal?: AbortSignal,
+    sinceVersion?: number,
+  ): Promise<InventorySnapshot>;
   createLock(
     showId: string,
     input: {

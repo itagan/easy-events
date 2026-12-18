@@ -98,7 +98,9 @@ export function createOverview() {
     draw,
     invalidate,
     destroy() {
-      if (sprite.texture !== Texture.EMPTY) sprite.texture.destroy(true);
+      if (!sprite.destroyed && sprite.texture !== Texture.EMPTY) {
+        sprite.texture.destroy(true);
+      }
     },
   };
 }

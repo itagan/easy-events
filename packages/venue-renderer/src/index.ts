@@ -13,6 +13,7 @@ import {
 } from "@ep/venue-core";
 import { drawFan } from "./fan";
 import { seatPath, paintShape } from "./render";
+import { createOverview } from "./overview";
 
 export function createScene(ed: Editor) {
   const { ref } = ed.state;
@@ -38,6 +39,8 @@ export function createScene(ed: Editor) {
   const layer = new Container(),
     overlay = new Graphics();
   const painted = createLayer(layer);
+  const overview = createOverview();
+  let overviewVersion = 0;
   let draftNode: Container | undefined;
 
   const input = createInteraction(ed, {
@@ -91,12 +94,16 @@ export function createScene(ed: Editor) {
       clearHover();
     }),
     ed.on("change", () => {
+      overviewVersion++;
+      overview.invalidate();
       input.clearMeasure();
       clearHover();
       redraw();
     }),
     ed.on("selectionChange", redraw),
     ed.on("areaChange", () => {
+      overviewVersion++;
+      overview.invalidate();
       cancel();
       fit();
     }),
@@ -221,15 +228,50 @@ export function createScene(ed: Editor) {
         }
       }
     }
-    painted.draw(
-      app,
-      view,
-      shapes.value,
-      plan.value.bands,
-      selection,
-      detail,
-      sameRing,
-    );
+    let totalSeats = 0;
+    for (const s of shapes.value) totalSeats += s.list.length;
+    const useOverview =
+      !preview.value &&
+      !draft &&
+      totalSeats >= 2000 &&
+      view.scale.x < 0.42;
+    if (useOverview) {
+      const vectorBlocks = selection.size
+        ? shapes.value.filter(
+            (s) =>
+              selection.has(s.b.id) || s.list.some((seat) => selection.has(seat.id)),
+          )
+        : [];
+      const vectorIds = new Set(vectorBlocks.map((s) => s.b.id));
+      overview.draw(
+        shapes.value,
+        plan.value.bands,
+        vectorIds,
+        `ed|${overviewVersion}`,
+      );
+      overview.sprite.visible = true;
+      painted.draw(
+        app,
+        view,
+        vectorBlocks,
+        plan.value.bands,
+        selection,
+        false,
+        sameRing,
+        true,
+      );
+    } else {
+      overview.sprite.visible = false;
+      painted.draw(
+        app,
+        view,
+        shapes.value,
+        plan.value.bands,
+        selection,
+        detail,
+        sameRing,
+      );
+    }
     if (
       draft &&
       ((draft.kind !== "standing" && draft.kind !== "boundary") ||
@@ -340,7 +382,7 @@ export function createScene(ed: Editor) {
       host.appendChild(canvas);
       view = new Viewport({ events: app.renderer.events, passiveWheel: false });
       app.stage.addChild(view);
-      view.addChild(layer, overlay, measureText);
+      view.addChild(overview.sprite, layer, overlay, measureText);
       view
         .wheel({ trackpadPinch: true })
         .clampZoom({ minScale: 0.001, maxScale: 10 });
@@ -384,7 +426,10 @@ export function createScene(ed: Editor) {
       const canvas = app.canvas;
       pointers?.destroy();
       canvas.removeEventListener("pointerleave", clearHover);
+      overview.destroy();
       app.destroy(true, { children: true });
+    } else {
+      overview.destroy();
     }
     painted.clear();
     ready.value = false;

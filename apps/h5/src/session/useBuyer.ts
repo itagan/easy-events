@@ -248,22 +248,31 @@ export const useBuyerStore = defineStore("buyer", () => {
     const seq = sessionSeq;
     const currentId = showId.value;
     try {
-      const inv = await api.getInventory(currentId);
+      const since = stockVersion.value > 0 ? stockVersion.value : undefined;
+      const inv = await api.getInventory(currentId, undefined, since);
       if (seq !== sessionSeq || showId.value !== currentId) return;
       if (inv.revision !== revision.value) {
         await loadShow(currentId, true);
         return;
       }
       if (inv.stockVersion < stockVersion.value) return;
+      if (inv.incremental && inv.places.length === 0 && inv.stockVersion === stockVersion.value) {
+        return;
+      }
       stockVersion.value = inv.stockVersion;
-      const nextMap = new Map(inv.places.map((p) => [p.placeId, p]));
-      inventoryMap.value = nextMap;
+      if (inv.incremental) {
+        const nextMap = new Map(inventoryMap.value);
+        for (const p of inv.places) nextMap.set(p.placeId, p);
+        inventoryMap.value = nextMap;
+      } else {
+        inventoryMap.value = new Map(inv.places.map((p) => [p.placeId, p]));
+      }
       if (places.value && show.value) {
         cart.value = reconcileCartWithInventory(
           cart.value,
           places.value,
           show.value,
-          nextMap,
+          inventoryMap.value,
         );
       }
     } catch {

@@ -161,12 +161,20 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
       );
       return normalizeCatalog(raw, showId);
     },
-    async getInventory(showId, signal): Promise<InventorySnapshot> {
-      const raw = await request<unknown>(
-        `/shows/${encodeURIComponent(showId)}/inventory`,
+    async getInventory(showId, signal, sinceVersion): Promise<InventorySnapshot> {
+      const qs =
+        sinceVersion !== undefined && Number.isInteger(sinceVersion) && sinceVersion >= 0
+          ? `?sinceVersion=${sinceVersion}`
+          : "";
+      const raw = await request<Record<string, unknown>>(
+        `/shows/${encodeURIComponent(showId)}/inventory${qs}`,
         { signal },
       );
-      return normalizeInventory(raw, showId);
+      const snap = normalizeInventory(raw, showId);
+      if (typeof raw?.incremental === "boolean") {
+        snap.incremental = raw.incremental;
+      }
+      return snap;
     },
     async createLock(showId, input, signal) {
       return request<LockReceipt>(

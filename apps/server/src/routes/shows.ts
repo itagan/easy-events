@@ -4,6 +4,7 @@ import type { Plan } from "@ep/venue-sdk";
 import { requireAuth } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
+import { getChangedPlaceIdsSince } from "../events";
 import type { WireShow } from "./plans";
 
 export const showsRoute = new Hono();
@@ -53,6 +54,11 @@ showsRoute.get("/shows/:showId/catalog", async (c) => {
 showsRoute.get("/shows/:showId/inventory", async (c) => {
   requireAuth(c);
   const showId = c.req.param("showId");
+  const sinceRaw = c.req.query("sinceVersion");
+  const sinceVersion =
+    sinceRaw !== undefined && Number.isInteger(Number(sinceRaw)) && Number(sinceRaw) >= 0
+      ? Number(sinceRaw)
+      : null;
 
   const payload = await withTx(async (conn) => {
     const [showRows] = await conn.query<RowDataPacket[]>(
@@ -67,6 +73,7 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
       `SELECT revision, stock_version, show_json FROM shows WHERE show_id = ?`,
       [showId],
     );
+    const currentVersion = Number(verRows[0].stock_version);
     const show = parseJson<WireShow>(verRows[0].show_json);
     const ticketRemaining: Record<string, number> = {};
     for (const t of show.tickets || []) {
@@ -74,16 +81,36 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
         ticketRemaining[t.id] = t.quota;
       }
     }
-    const [places] = await conn.query<RowDataPacket[]>(
-      `SELECT place_id, kind, capacity, held, locked, sold
-       FROM inventory_places
-       WHERE show_id = ?`,
-      [showId],
-    );
+
+    const changedIds =
+      sinceVersion !== null
+        ? getChangedPlaceIdsSince(showId, sinceVersion, currentVersion)
+        : null;
+    const incremental = changedIds !== null;
+
+    let places: RowDataPacket[] = [];
+    if (!incremental) {
+      const [allRows] = await conn.query<RowDataPacket[]>(
+        `SELECT place_id, kind, capacity, held, locked, sold
+         FROM inventory_places
+         WHERE show_id = ?`,
+        [showId],
+      );
+      places = allRows;
+    } else if (changedIds.length > 0) {
+      const [deltaRows] = await conn.query<RowDataPacket[]>(
+        `SELECT place_id, kind, capacity, held, locked, sold
+         FROM inventory_places
+         WHERE show_id = ? AND place_id IN (?)`,
+        [showId, changedIds],
+      );
+      places = deltaRows;
+    }
 
     return {
       revision: Number(verRows[0].revision),
-      stockVersion: Number(verRows[0].stock_version),
+      stockVersion: currentVersion,
+      incremental,
       serverTime: new Date().toISOString(),
       ticketRemaining,
       places: places.map((p) => {
