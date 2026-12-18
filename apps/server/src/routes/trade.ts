@@ -5,6 +5,7 @@ import { toVenueDocument, type Plan } from "@ep/venue-sdk";
 import { requireAuth } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
+import { publishInventoryEvent } from "../events";
 import type { WireShow } from "./plans";
 
 export const tradeRoute = new Hono();
@@ -211,6 +212,12 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
     return receipt;
   });
 
+  publishInventoryEvent(
+    showId,
+    "LOCKED",
+    Number((result as { stockVersion?: number }).stockVersion ?? 0),
+    body.items.map((it) => it.placeId),
+  );
   return c.json(result, 201);
 });
 
@@ -259,17 +266,17 @@ tradeRoute.delete("/shows/:showId/locks/:lockId", async (c) => {
   const showId = c.req.param("showId");
   const lockId = c.req.param("lockId");
 
-  await withTx(async (conn) => {
+  const result = await withTx(async (conn) => {
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM locks WHERE lock_id = ? AND show_id = ? FOR UPDATE`,
       [lockId, showId],
     );
-    if (!rows.length) return;
+    if (!rows.length) return null;
     const lock = rows[0];
     if (String(lock.owner_id) !== user.id && user.role !== "admin") {
       throw new ApiError(403, "FORBIDDEN", "无权释放他人锁座单");
     }
-    if (Number(lock.consumed) === 1) return;
+    if (Number(lock.consumed) === 1) return null;
 
     const items = parseJson<{ placeId: string; qty: number }[]>(lock.items_json);
     const sorted = [...items].sort((a, b) => a.placeId.localeCompare(b.placeId));
@@ -284,8 +291,19 @@ tradeRoute.delete("/shows/:showId/locks/:lockId", async (c) => {
       `UPDATE shows SET stock_version = stock_version + 1 WHERE show_id = ?`,
       [showId],
     );
+    const [verRows] = await conn.query<RowDataPacket[]>(
+      `SELECT stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
+    return {
+      stockVersion: Number(verRows[0]?.stock_version ?? 0),
+      placeIds: sorted.map((it) => it.placeId),
+    };
   });
 
+  if (result) {
+    publishInventoryEvent(showId, "RELEASED", result.stockVersion, result.placeIds);
+  }
   return c.body(null, 204);
 });
 
@@ -403,6 +421,14 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     return ord;
   });
 
+  publishInventoryEvent(
+    showId,
+    "SOLD",
+    0,
+    ((receipt as { items?: { placeId: string }[] }).items ?? []).map(
+      (it) => it.placeId,
+    ),
+  );
   return c.json(receipt, 201);
 });
 

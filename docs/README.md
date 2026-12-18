@@ -12,6 +12,7 @@
 |理解排座、三维参数、定价和库存|[数据字典](model.md)|[Plan](../packages/venue-model/src/index.ts) · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
 |修改模拟接口、接入后端|[PC 数据访问层](data-access.md)|[接口类型](../apps/pc/src/data/types.ts) · [Mock](../apps/pc/src/data/mock/index.ts)|
 |排查保存、抢座、换座问题|[数据流和状态](flows.md)|[库存读写](../apps/pc/src/tickets/useStock.ts)|
+|高并发抢票、SSE 实时刷新与冲突提示|[技术方案](high-concurrency-ticketing.md)|[SSE 推送](../apps/server/src/routes/events.ts) · [H5 选座](../apps/h5/src/pages/Seats.vue)|
 |讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
 |排查与参考产品的差异|[Hi.Events 实测](Hi.Events座位票务实测与对齐.md)|[场景回归](../apps/pc/tests/parity.mjs)|
 |运行独立演示和大场馆测试|[Playground 与交互基准](playground.md)|[示例](../apps/playground/src/main.ts)|

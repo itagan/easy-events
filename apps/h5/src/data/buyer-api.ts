@@ -67,8 +67,21 @@ export interface OrderReceipt {
   simulated: boolean;
 }
 
+export interface InventoryPushEvent {
+  showId: string;
+  stockVersion: number;
+  action: "LOCKED" | "RELEASED" | "SOLD" | "RESET";
+  placeIds: string[];
+  at: string;
+}
+
 export interface BuyerApi {
   readonly mode: "mock" | "http";
+  subscribeInventory?(
+    showId: string,
+    onEvent: (event: InventoryPushEvent) => void,
+    onStatus?: (connected: boolean) => void,
+  ): () => void;
   listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]>;
   getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot>;
   getInventory(showId: string, signal?: AbortSignal): Promise<InventorySnapshot>;

@@ -81,6 +81,16 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
           await sleep(retryDelayMs * 2 ** (attempt - 1));
           continue;
         }
+        if (res.status === 429 || res.status === 503) {
+          const retryAfter = res.headers.get("Retry-After");
+          const waitHint = retryAfter ? `，建议 ${retryAfter} 秒后重试` : "，请稍后重试";
+          throw new BuyerApiError(
+            res.status,
+            res.status === 429 ? "RATE_LIMITED" : "SERVICE_BUSY",
+            `当前抢票人数较多${waitHint}`,
+            { retryable: true },
+          );
+        }
         const errObj =
           typeof body === "object" && body !== null
             ? (body as Record<string, unknown>)
@@ -113,6 +123,30 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
 
   return {
     mode: "http",
+    subscribeInventory(showId, onEvent, onStatus) {
+      if (typeof EventSource === "undefined") {
+        onStatus?.(false);
+        return () => {};
+      }
+      const url = `${base}/shows/${encodeURIComponent(showId)}/events`;
+      const es = new EventSource(url);
+      es.addEventListener("connected", () => onStatus?.(true));
+      es.addEventListener("inventory", (raw) => {
+        try {
+          const payload = JSON.parse((raw as MessageEvent<string>).data);
+          onEvent(payload);
+        } catch {
+          // Ignore malformed event frames
+        }
+      });
+      es.onerror = () => {
+        onStatus?.(false);
+      };
+      return () => {
+        onStatus?.(false);
+        es.close();
+      };
+    },
     async listShows(planId, signal) {
       const res = await request<{ items?: ShowSummary[] }>(
         `/plans/${encodeURIComponent(planId)}/shows`,

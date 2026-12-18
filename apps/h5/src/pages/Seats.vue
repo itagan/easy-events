@@ -68,7 +68,51 @@ watch(
 );
 
 const isOffline = ref(typeof navigator !== "undefined" ? !navigator.onLine : false);
+const sseConnected = ref(false);
 let pollTimer: number | undefined;
+let offSse: (() => void) | undefined;
+let lastKnownStockVersion = 0;
+
+function bindInventoryStream(showId: string) {
+  offSse?.();
+  offSse = undefined;
+  sseConnected.value = false;
+  lastKnownStockVersion = 0;
+  if (!store.api.subscribeInventory) return;
+  offSse = store.api.subscribeInventory(
+    showId,
+    (event) => {
+      const prevVersion = lastKnownStockVersion;
+      if (event.stockVersion > lastKnownStockVersion) {
+        lastKnownStockVersion = event.stockVersion;
+      }
+      const cartIds = new Set(store.cart.map((item) => item.placeId));
+      const hitSelected =
+        (event.action === "LOCKED" || event.action === "SOLD") &&
+        event.placeIds.some((id) => cartIds.has(id));
+      const versionGap = prevVersion > 0 && event.stockVersion > prevVersion + 1;
+      if (hitSelected || versionGap || event.placeIds.length > 0) {
+        void store.refreshInventory().then(() => {
+          if (hitSelected) {
+            showToast("您选中的部分座位刚被他人抢走，请移除或重选");
+          }
+        });
+      }
+    },
+    (connected) => {
+      sseConnected.value = connected;
+    },
+  );
+}
+
+watch(
+  showIdParam,
+  (id) => {
+    bindInventoryStream(id);
+  },
+  { immediate: true },
+);
+
 function handleVisibility() {
   if (document.visibilityState === "visible") {
     void store.refreshInventory();
@@ -77,10 +121,12 @@ function handleVisibility() {
 function handleOnline() {
   isOffline.value = false;
   void store.refreshInventory();
+  bindInventoryStream(showIdParam.value);
   showToast("网络已恢复，已同步最新库存");
 }
 function handleOffline() {
   isOffline.value = true;
+  sseConnected.value = false;
 }
 
 onMounted(() => {
@@ -88,7 +134,11 @@ onMounted(() => {
   window.addEventListener("online", handleOnline);
   window.addEventListener("offline", handleOffline);
   pollTimer = window.setInterval(() => {
-    if (document.visibilityState === "visible" && !isOffline.value) {
+    if (
+      document.visibilityState === "visible" &&
+      !isOffline.value &&
+      !sseConnected.value
+    ) {
       void store.refreshInventory();
     }
   }, 15000);
@@ -98,6 +148,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", handleVisibility);
   window.removeEventListener("online", handleOnline);
   window.removeEventListener("offline", handleOffline);
+  offSse?.();
   if (pollTimer) clearInterval(pollTimer);
 });
 

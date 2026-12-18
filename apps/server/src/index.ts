@@ -6,6 +6,7 @@ import { plansRoute } from "./routes/plans";
 import { showsRoute } from "./routes/shows";
 import { tradeRoute } from "./routes/trade";
 import { controlRoute } from "./routes/control";
+import { eventsRoute } from "./routes/events";
 
 export function createApp() {
   const app = new Hono();
@@ -26,6 +27,7 @@ export function createApp() {
   api.route("/", showsRoute);
   api.route("/", tradeRoute);
   api.route("/", controlRoute);
+  api.route("/", eventsRoute);
 
   app.route("/api/v1", api);
 
