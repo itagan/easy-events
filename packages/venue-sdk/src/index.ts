@@ -7,6 +7,7 @@ export {
   findStandingOverlaps,
   summarizeVenueEntities,
   findContiguousSeats,
+  createSeatStateStore,
   type Plan,
   type Block,
   type VenueDocument,
@@ -16,5 +17,7 @@ export {
   type StandingOverlapIssue,
   type VenueEntitySummary,
   type ContiguousSeatOptions,
+  type SeatVisualState,
+  type SeatStateStore,
 } from "@ep/venue-model";
 export { createViewer } from "@ep/venue-model/viewer";

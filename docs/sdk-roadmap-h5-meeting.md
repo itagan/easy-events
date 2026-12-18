@@ -21,20 +21,24 @@
 
 ---
 
-## 2. 建议后续下沉至 `@ep/venue-sdk/viewer` 的渲染能力（供共享内核维护者评审）
+## 2. 已落地的 `@ep/venue-sdk/viewer` 与包架构升级
 
-以下能力当前由 H5 宿主层绕行实现，建议后续在 `packages/venue-renderer/src/viewer.ts` 原生支持：
+已在 `packages/venue-sdk`、`packages/venue-geometry`、`packages/venue-model`、`packages/venue-renderer` 中落地：
 
-1. **`focusEntity(entityId: string)`**：
-   - **现状**：H5 体育场点击看台后，只能从 `summarizeVenueEntities` 取 `representativePlaceId` 再调用 `focusSeat`。
-   - **建议**：直接按实体包围框适屏缩放，同时覆盖演出看台与会务圆桌/长桌聚焦。
-2. **`onViewportChange(cb: (state: { zoom: number; center: { x: number; z: number } }) => void)`**：
-   - **现状**：`viewer.zoom` 为只读 getter，H5 无法响应式同步缩放比例与分级标签提示。
-3. **宏观区域/看台点击回调 (`onPickEntity`)**：
-   - **现状**：`onPick` 仅命中 `Seat` 与 `standing` 实体；大型体育场俯瞰态下无法直接点击普通看台多边形下钻。
-4. **标准 `onContextLost` 钩子**：
-   - **现状**：H5 在 `apps/h5/src/map/pixi.ts` 外层直接查询 `<canvas>` 并绑定 `webglcontextlost`。
-   - **建议**：由 `createPixiViewer` 统一监听并转发，确保所有宿主（演出 H5 / 会务 H5）一致降级到列表视图。
+1. **依赖外置**：`pixi.js` 与 `pixi-viewport` 改为 `optional peerDependencies` 并标记 `sideEffects: false`，纯数据入口可在无渲染依赖的 Node.js 中直接导入。
+2. **增量状态存储 (`SeatStateStore`)**：[seat-state.ts](../packages/venue-model/src/seat-state.ts) 与几何 `VenueDocument` 解耦，Viewer 通过 `setPalette` / `setSeatStates` / `patchSeatStates` 仅重建受影响实体。
+3. **空间索引 (`createSpatialIndex`)**：[spatial-index.ts](../packages/venue-geometry/src/spatial-index.ts) 提供零依赖二维均匀网格索引，`viewer.pick()` / `pickEntity()` 预筛复杂度显著降低。
+4. **缓存键轻量化**：`layer.ts` 移除每帧 `JSON.stringify` 缓存键。
+5. **Viewer 契约补齐**：原生提供 `focusEntity`、`onViewportChange`、`onPickEntity`、`onContextLost`、`onRenderError`，H5 已移除外层 `querySelector("canvas")` 绕行监听。
+
+### 基准测试结果（Chrome 390×844 headless，`node apps/h5/tests/bench.mjs`）
+
+| 席位规模 | `projectMs` | `mountMs` | `fullStateMs` | `selectMs` | 20× 销毁残留 Canvas |
+| --- | --- | --- | --- | --- | --- |
+| 500 | 1.4 | 56.2 | 2.1 | 0 | 0 |
+| 2,000 | 1.2 | 75.0 | 3.6 | 0 | 0 |
+| 10,000 | 3.8 | 176.9 | 9.7 | 0 | 0 |
+| 30,000 | 11.0 | 438.9 | 23.1 | 0 | 0 |
 
 ---
 

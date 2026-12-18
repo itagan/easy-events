@@ -1,4 +1,4 @@
-import type { VenueDocument } from "@ep/venue-sdk";
+import type { SeatVisualState, VenueDocument } from "@ep/venue-sdk";
 import type { PaintState, SeatMapHandle } from "./port";
 
 export function attachMap(
@@ -11,27 +11,30 @@ export function attachMap(
 ): SeatMapHandle {
   type Viewer = ReturnType<typeof import("@ep/venue-sdk/viewer").createPixiViewer>;
   let viewer: Viewer | undefined;
-  let off: (() => void) | undefined;
-  let canvasEl: HTMLCanvasElement | null = null;
+  let offs: Array<() => void> = [];
   let disposed = false;
   let state = initial;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
+  const entityIds = new Set(doc.entities.map((e) => e.id));
 
-  function handleContextLost(e: Event) {
-    e.preventDefault();
-    if (disposed) return;
-    destroy();
-    onFailure(new Error("WebGL 上下文丢失，已自动切换至列表选座"));
+  function toVisualStates(styles: ReadonlyMap<string, string>) {
+    const next = new Map<string, SeatVisualState>();
+    for (const [id, colorKey] of styles) {
+      next.set(id, { colorKey });
+    }
+    return next;
   }
 
-  function render(stylesChanged: boolean) {
+  function render(paletteChanged: boolean, stylesChanged: boolean) {
     const v = viewer;
     if (!v || disposed) return;
+    if (paletteChanged) {
+      v.setPalette(state.palette);
+    }
     if (stylesChanged) {
-      const { palette, styles } = state;
-      v.setStyles(palette, (id, base) => styles.get(id) ?? base);
+      v.setSeatStates(toVisualStates(state.styles));
     }
     v.select(state.selected.filter((id) => !!v.getSeat(id)));
   }
@@ -39,12 +42,8 @@ export function attachMap(
   function destroy() {
     if (disposed) return;
     disposed = true;
-    if (canvasEl) {
-      canvasEl.removeEventListener("webglcontextlost", handleContextLost);
-      canvasEl = null;
-    }
-    off?.();
-    off = undefined;
+    for (const off of offs) off();
+    offs = [];
     viewer?.destroy();
     viewer = undefined;
   }
@@ -54,21 +53,26 @@ export function attachMap(
     if (disposed) return;
     const current = createPixiViewer(doc);
     viewer = current;
+    offs.push(
+      current.onContextLost(() => {
+        if (disposed) return;
+        destroy();
+        onFailure(new Error("WebGL 上下文丢失，已自动切换至列表选座"));
+      }),
+    );
     await current.mount(host);
     if (disposed) {
       current.destroy();
       return;
     }
-    canvasEl = host.querySelector("canvas");
-    if (canvasEl) {
-      canvasEl.addEventListener("webglcontextlost", handleContextLost);
-    }
-    render(true);
-    off = current.onPick((id) => {
-      if (!disposed && (current.getSeat(id) || standing.has(id))) {
-        onPlace(id);
-      }
-    });
+    render(true, true);
+    offs.push(
+      current.onPick((id) => {
+        if (!disposed && (current.getSeat(id) || standing.has(id))) {
+          onPlace(id);
+        }
+      }),
+    );
     onReady();
   }
 
@@ -80,10 +84,10 @@ export function attachMap(
 
   return {
     update(next: PaintState) {
-      const changed =
-        next.styles !== state.styles || next.palette !== state.palette;
+      const paletteChanged = next.palette !== state.palette;
+      const stylesChanged = next.styles !== state.styles;
       state = next;
-      render(changed);
+      render(paletteChanged, stylesChanged);
     },
     fit() {
       viewer?.fit();
@@ -98,6 +102,8 @@ export function attachMap(
       if (!viewer) return;
       if (viewer.getSeat(placeId)) {
         viewer.focusSeat(placeId);
+      } else if (entityIds.has(placeId)) {
+        viewer.focusEntity(placeId);
       }
     },
     destroy,

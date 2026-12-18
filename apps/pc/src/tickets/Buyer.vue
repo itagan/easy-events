@@ -211,26 +211,27 @@ function refresh() {
         : "#c6d1d0",
   }));
   const palette = { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" };
-  scene.setStyles(
-    [
-      ...bands,
-      ...Object.entries(palette).map(([id, color]) => ({
-        id,
-        name: id,
-        color,
-      })),
-    ],
-    (id, base) => {
-      const p = byId.get(id);
-      return p && blocked(p)
-        ? used.value.sold.has(id)
+  scene.setPalette([
+    ...bands,
+    ...Object.entries(palette).map(([id, color]) => ({
+      id,
+      name: id,
+      color,
+    })),
+  ]);
+  const nextStates = new Map<string, { colorKey: string }>();
+  for (const [id, p] of byId) {
+    if (blocked(p)) {
+      nextStates.set(id, {
+        colorKey: used.value.sold.has(id)
           ? "已售"
           : stock.value.holds[id]
             ? "预留"
-            : "锁座"
-        : base;
-    },
-  );
+            : "锁座",
+      });
+    }
+  }
+  scene.setSeatStates(nextStates);
   syncSelection();
 }
 function syncSelection() {

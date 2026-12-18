@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { realpathSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  realpathSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "vite";
@@ -48,6 +54,10 @@ try {
     "-e",
     'import {sample,toVenueDocument,createViewer} from "@ep/venue-sdk";import {createGestures} from "@ep/venue-sdk/interaction";createGestures({camera(){}}).cancel();import {local,world} from "@ep/venue-sdk/geometry";import {block,seats,splitRows} from "@ep/venue-sdk/layout";const b=block("rows","T",2,3,"a");const pt=seats(b)[0];if(local(b,world(b,pt)).x!==pt.x||splitRows(b,4).length!==2)throw Error("layout");createViewer(toVenueDocument(sample())).destroy()',
   ]);
+  // Simulate a browser host providing optional peerDependencies (pixi.js, pixi-viewport).
+  for (const dep of ["pixi.js", "pixi-viewport"]) {
+    symlinkSync(resolve("node_modules", dep), join(cwd, "node_modules", dep), "dir");
+  }
   writeFileSync(
     join(cwd, "index.html"),
     '<main style="width:640px;height:480px"></main><script type="module" src="/main.ts"></script>',
@@ -119,6 +129,7 @@ try {
     root: cwd,
     server: { host: "127.0.0.1", port: 0 },
     optimizeDeps: {
+      include: ["pixi.js", "pixi-viewport"],
       exclude: [
         "@ep/venue-sdk",
         "@ep/venue-sdk/editor",

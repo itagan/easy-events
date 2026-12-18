@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { block, sample, seats } from "@ep/venue-model";
+import {
+  block,
+  sample,
+  seats,
+  createSeatStateStore,
+  createSpatialIndex,
+} from "@ep/venue-model";
 import {
   splitRows,
   mergeGrids,
@@ -201,3 +207,43 @@ assert.throws(
 console.log(
   "Document independently preserves geometry, labels, zones, seat picking and joined stands",
 );
+
+// SeatStateStore incremental dirty-ID tracking
+{
+  const store = createSeatStateStore({ s1: { colorKey: "sold" } });
+  assert.equal(store.version, 1);
+  assert.deepEqual([...store.patch([["s1", { colorKey: "sold" }]])], []);
+  assert.equal(store.version, 1);
+  const d1 = store.patch([
+    ["s1", { colorKey: "held" }],
+    ["s2", { colorKey: "sold" }],
+  ]);
+  assert.deepEqual([...d1].sort(), ["s1", "s2"]);
+  assert.equal(store.version, 2);
+  const d2 = store.patch([["s1", null]]);
+  assert.deepEqual([...d2], ["s1"]);
+  assert.equal(store.get("s1"), undefined);
+  assert.equal(store.clear().size, 1);
+  assert.equal(store.version, 4);
+}
+
+// SpatialIndex grid lookup parity (100 items triggers grid path)
+{
+  const items = Array.from({ length: 100 }, (_, i) => {
+    const x = (i % 10) * 100;
+    const y = Math.floor(i / 10) * 100;
+    return {
+      bounds: { minX: x, minY: y, maxX: x + 50, maxY: y + 50 },
+      value: i,
+    };
+  });
+  const index = createSpatialIndex(items, 128);
+  assert.deepEqual(index.queryPoint(25, 25), [0]);
+  assert.deepEqual(index.queryPoint(525, 325), [35]);
+  assert.deepEqual(index.queryPoint(9999, 9999), []);
+  assert.deepEqual(
+    index.queryRect({ minX: 0, minY: 0, maxX: 140, maxY: 140 }),
+    [0, 1, 10, 11],
+  );
+}
+console.log("SeatStateStore and SpatialIndex unit assertions passed");

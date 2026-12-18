@@ -1,59 +1,72 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createServer } from "node:http";
-import { readFileSync, existsSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { createServer } from "vite";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const sdkDir = resolve(__dirname, "../../../packages/venue-sdk/dist");
-
-const MIME = {
-  ".js": "application/javascript",
-  ".mjs": "application/javascript",
-  ".html": "text/html",
-  ".css": "text/css",
-};
-
-function startStaticServer() {
-  return new Promise((res) => {
-    const server = createServer((req, reply) => {
-      const urlPath = (req.url || "/").split("?")[0];
-      if (urlPath === "/") {
-        reply.writeHead(200, { "Content-Type": "text/html" });
-        reply.end(`<!doctype html><html><body style="margin:0"><div id="host" style="width:390px;height:620px"></div></body></html>`);
-        return;
-      }
-      const file = resolve(sdkDir, "." + urlPath);
-      if (file.startsWith(sdkDir) && existsSync(file)) {
-        const ext = file.slice(file.lastIndexOf("."));
-        reply.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-        reply.end(readFileSync(file));
-        return;
-      }
-      reply.writeHead(404);
-      reply.end("Not found");
-    });
-    server.listen(0, "127.0.0.1", () => {
-      res({ server, url: `http://127.0.0.1:${server.address().port}` });
-    });
-  });
-}
+const repoRoot = resolve(__dirname, "../../..");
 
 const scaleArg = process.argv.find((a) => a.startsWith("--scale="));
-const scales = scaleArg ? [Number(scaleArg.split("=")[1])] : [500, 2000, 10000];
+const scales = scaleArg
+  ? [Number(scaleArg.split("=")[1])]
+  : [500, 2000, 10000, 30000];
 
-const { server, url } = await startStaticServer();
+const tempDir = realpathSync(mkdtempSync(join(tmpdir(), "h5-bench-")));
+mkdirSync(join(tempDir, "node_modules"), { recursive: true });
+for (const dep of ["pixi.js", "pixi-viewport"]) {
+  symlinkSync(
+    resolve(repoRoot, "node_modules", dep),
+    join(tempDir, "node_modules", dep),
+    "dir",
+  );
+}
+writeFileSync(
+  join(tempDir, "index.html"),
+  `<!doctype html><html><body style="margin:0"><div id="host" style="width:390px;height:620px"></div><script type="module" src="/bench-entry.js"></script></body></html>`,
+);
+writeFileSync(
+  join(tempDir, "bench-entry.js"),
+  `import { toVenueDocument } from "@ep/venue-sdk";
+import { block } from "@ep/venue-sdk/layout";
+import { createPixiViewer } from "@ep/venue-sdk/viewer";
+window.__sdk = { toVenueDocument, block, createPixiViewer };
+`,
+);
+
+const sdkDist = resolve(repoRoot, "packages/venue-sdk/dist");
+const server = await createServer({
+  root: tempDir,
+  resolve: {
+    alias: {
+      "@ep/venue-sdk/layout": join(sdkDist, "layout.js"),
+      "@ep/venue-sdk/viewer": join(sdkDist, "viewer.js"),
+      "@ep/venue-sdk": join(sdkDist, "index.js"),
+    },
+  },
+  server: { host: "127.0.0.1", port: 0, fs: { allow: [repoRoot, tempDir] } },
+  optimizeDeps: { include: ["pixi.js", "pixi-viewport"] },
+});
+await server.listen();
+const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: "chrome" });
 
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto(url);
+  await page.waitForFunction(() => Boolean(window.__sdk), null, { timeout: 15000 });
 
   const results = await page.evaluate(async (targetScales) => {
-    const { toVenueDocument } = await import("/index.js");
-    const { block } = await import("/layout.js");
-    const { createPixiViewer } = await import("/viewer.js");
+    const { toVenueDocument, block, createPixiViewer } = window.__sdk;
 
     function makePlan(targetSeats) {
       const cols = 25;
@@ -102,20 +115,30 @@ try {
         ...(doc.presentation?.palette ?? []),
         { id: "__sold", color: "#d1d5db" },
       ];
-      const styles = new Map();
+      const states = new Map();
       for (let i = 0; i < doc.seats.length; i += 4) {
-        styles.set(doc.seats[i].id, "__sold");
+        states.set(doc.seats[i].id, { colorKey: "__sold" });
       }
-      viewer.setStyles(palette, (id, base) => styles.get(id) ?? base);
+      viewer.setPalette(palette);
+      viewer.setSeatStates(states);
       await new Promise((r) => requestAnimationFrame(r));
-      const styleMs = +(performance.now() - t2).toFixed(1);
+      const fullStateMs = +(performance.now() - t2).toFixed(1);
+
+      const t2b = performance.now();
+      const patch = [];
+      for (let i = 1; i < Math.min(doc.seats.length, 400); i += 4) {
+        patch.push([doc.seats[i].id, { colorKey: "__sold" }]);
+      }
+      viewer.patchSeatStates(patch);
+      await new Promise((r) => requestAnimationFrame(r));
+      const patchMs = +(performance.now() - t2b).toFixed(1);
 
       const t3 = performance.now();
       viewer.select([doc.seats[1].id, doc.seats[2].id]);
       const selectMs = +(performance.now() - t3).toFixed(3);
 
       viewer.destroy();
-      out.push({ seats: doc.seats.length, projectMs, mountMs, styleMs, selectMs });
+      out.push({ seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs });
     }
 
     // 20x rapid mount/destroy resource cleanup check
@@ -136,5 +159,6 @@ try {
   console.log(`20x mount/destroy leftover canvases: ${results.leftoverCanvas}`);
 } finally {
   await browser.close();
-  server.close();
+  await server.close();
+  rmSync(tempDir, { force: true, recursive: true });
 }

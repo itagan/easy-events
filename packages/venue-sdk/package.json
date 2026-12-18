@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "files": [
     "dist"
   ],
@@ -43,6 +44,18 @@
   },
   "scripts": {
     "build": "vite build && rollup -c rollup.types.mjs"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.22.0",
+    "pixi-viewport": "^7.1.0"
+  },
+  "peerDependenciesMeta": {
+    "pixi.js": {
+      "optional": true
+    },
+    "pixi-viewport": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@ep/venue-model": "*",
