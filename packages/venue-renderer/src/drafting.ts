@@ -89,10 +89,30 @@ export function draftingLayer(canvas: HTMLCanvasElement) {
       ctx.lineWidth = size;
       ctx.stroke();
     }
+    const badges: { x: number; y: number; w: number; h: number }[] = [];
     function badge(value: string, p: Point, color: string) {
       const w = ctx.measureText(value).width + 12;
-      const x = Math.max(w / 2, Math.min(p.x, width - w / 2)),
-        y = Math.max(10, Math.min(p.y, height - 10));
+      const anchor = {
+        x: Math.max(
+          w / 2 + (tools.rulers ? 34 : 3),
+          Math.min(p.x, width - w / 2 - 3),
+        ),
+        y: Math.max(tools.rulers ? 34 : 10, Math.min(p.y, height - 10)),
+      };
+      // Keep measurements visible even if the scene is too crowded for every label.
+      const alternatives = [-22, 22, -44, 44, -66, 66].flatMap((d) => [
+        { x: anchor.x, y: anchor.y + d },
+        { x: anchor.x + d, y: anchor.y },
+      ]);
+      const [free] = placeCaptions(
+        [{ ...anchor, text: value, width: w, priority: 0, alternatives }],
+        width,
+        height,
+        1,
+        badges,
+      );
+      const { x, y } = free ?? anchor;
+      badges.push({ x: x - w / 2, y: y - 10, w, h: 20 });
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.roundRect(x - w / 2, y - 9, w, 18, 4);
@@ -128,6 +148,11 @@ export function draftingLayer(canvas: HTMLCanvasElement) {
     }
     const labels: Caption[] = [],
       obstacles = [];
+    if (tools.rulers)
+      obstacles.push(
+        { x: 0, y: 0, w: width, h: 23 },
+        { x: 0, y: 0, w: 30, h: height },
+      );
     for (const { b, list, w, h, cy } of shapes) {
       if (compact && !chosen.has(b.id) && list.length) continue;
       const p = screen(b),
@@ -175,6 +200,11 @@ export function draftingLayer(canvas: HTMLCanvasElement) {
       }
     }
     const placed = placeCaptions(labels, width, height, 512, obstacles);
+    if (marks.line || marks.rect || marks.hint || marks.guides?.length) {
+      badges.push(...obstacles);
+      for (const { x, y, width: w } of placed)
+        badges.push({ x: x - w / 2, y: y - 9, w, h: 18 });
+    }
     canvas.dataset.labels = String(placed.length);
     for (const label of placed) {
       ctx.fillStyle = "#fffffff0";
