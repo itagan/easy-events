@@ -184,6 +184,14 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     }
 
     const catalogSnap = await getCatalog(showId);
+    // Re-check idempotency after async boundary to match atomic DB lock semantics
+    const cachedAfterAwait = idempotency.get(idemKey);
+    if (cachedAfterAwait) {
+      if (cachedAfterAwait.payloadHash !== payloadHash) {
+        throw new BuyerApiError(409, "IDEMPOTENCY_CONFLICT", "幂等键与请求内容不匹配");
+      }
+      return cachedAfterAwait.result as LockReceipt;
+    }
     const places = buildPlaceIndex(catalogSnap.document);
     const inv = inventories.get(showId)!;
 
