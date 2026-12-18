@@ -98,6 +98,12 @@ export class VenueEditor {
   focusSelection() {
     this.scene.focusSelection();
   }
+  get zoom() {
+    return this.scene.zoom.value;
+  }
+  scale(factor: number) {
+    if (Number.isFinite(factor) && factor > 0) this.scene.scale(factor);
+  }
   fit() {
     this.scene.fit();
   }

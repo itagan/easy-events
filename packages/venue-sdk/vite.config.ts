@@ -4,6 +4,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: "src/index.ts",
+        interaction: "../venue-interaction/src/index.ts",
         geometry: "../venue-geometry/src/index.ts",
         layout: "../venue-layout/src/index.ts",
         editor: "../venue-renderer/src/sdk.ts",
@@ -17,7 +18,13 @@ export default defineConfig({
         {
           name: "check-entry-boundaries",
           generateBundle(_, bundle) {
-            for (const name of ["index", "geometry", "layout", "viewer"]) {
+            for (const name of [
+              "index",
+              "interaction",
+              "geometry",
+              "layout",
+              "viewer",
+            ]) {
               const seen = new Set<string>();
               const check = (file: string) => {
                 if (seen.has(file)) return;
@@ -27,9 +34,9 @@ export default defineConfig({
                 for (const id of Object.keys(chunk.modules)) {
                   if (
                     id.includes("/venue-core/src/editor.ts") ||
-                    id.includes("/venue-core/src/interaction.ts") ||
+                    id.includes("/venue-interaction/src/editor.ts") ||
                     (name !== "viewer" && /pixi|venue-renderer/.test(id)) ||
-                    (["geometry", "viewer"].includes(name) &&
+                    (["geometry", "interaction", "viewer"].includes(name) &&
                       /venue-layout|venue-core|venue-model\/src\/(document|index)\.ts/.test(
                         id,
                       )) ||

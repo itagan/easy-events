@@ -1,0 +1,18 @@
+{
+  "name": "@ep/playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5190",
+    "build": "tsc --noEmit && vite build",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "@ep/venue-sdk": "*"
+  },
+  "devDependencies": {
+    "playwright": "^1.51.1",
+    "vite": "^5.4.21",
+    "typescript": "^5.6.3"
+  }
+}

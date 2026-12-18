@@ -46,6 +46,11 @@ flowchart TB
   Buyer --> Document["VenueDocument"]
   Document --> Viewer
   Viewer --> Geometry
+  Viewer --> Gestures["@ep/venue-interaction 手势"]
+  Renderer --> Gestures
+  Core --> Tools["@ep/venue-interaction/editor"]
+  Tools --> Layout
+  Gestures --> Geometry
   Rules --> Model
 ```
 
@@ -56,7 +61,7 @@ flowchart TB
 |修改目标|首个入口|继续阅读|
 |---|---|---|
 |页面工具、快捷键、面板字段|[App.vue](../apps/pc/src/App.vue) 的 key、模板与编辑会话|[editor.ts](../apps/pc/src/editor.ts) 的 editor、open、save 负责 Vue 状态与图库|
-|命中、拖框、控制点、取消|[interaction.ts](../packages/venue-core/src/interaction.ts) 的 hit、down、move、end、cancel|[renderer/index.ts](../packages/venue-renderer/src/index.ts) 注入 InteractionPort，负责视口坐标、输入和相机|
+|命中、拖框、控制点、取消|[editor.ts](../packages/venue-interaction/src/editor.ts) 的 hit、down、move、end、cancel|[renderer/index.ts](../packages/venue-renderer/src/index.ts) 注入 InteractionPort，负责视口坐标、输入和相机|
 |刷区和撤销|[core/editor.ts](../packages/venue-core/src/editor.ts) 的 paint、assignBlock、edit、commit、history|[state.ts](../packages/venue-core/src/state.ts) 与 Vue 适配提供不同状态实现|
 |排数、座号、世界坐标|[Layout](../packages/venue-layout/src/base.ts) 的 rowCount、seats、geometry 和 [Geometry](../packages/venue-geometry/src/index.ts) 的 world|[ellipse.ts](../packages/venue-geometry/src/ellipse.ts) 算弧长与法线，[numbering.ts](../packages/venue-layout/src/numbering.ts) 处理批量排号|
 |看台生成与拼接|[RingBuilder.vue](../apps/pc/src/RingBuilder.vue) → [stadium.ts](../packages/venue-layout/src/stadium.ts)|[stands.ts](../packages/venue-layout/src/stands.ts) 环形与扇区，[join.ts](../packages/venue-layout/src/join.ts) 接缝|

@@ -1,6 +1,7 @@
 import { dts } from "rollup-plugin-dts";
 export default Object.entries({
   index: "src/index.ts",
+  interaction: "../venue-interaction/src/index.ts",
   geometry: "../venue-geometry/src/index.ts",
   layout: "../venue-layout/src/index.ts",
   editor: "../venue-renderer/src/sdk.ts",
@@ -14,6 +15,9 @@ export default Object.entries({
         strict: true,
         baseUrl: process.cwd(),
         paths: {
+          "@ep/venue-interaction/editor": [
+            "../venue-interaction/src/editor.ts",
+          ],
           "@ep/venue-model/viewer": ["../venue-model/src/viewer.ts"],
           "@ep/*": ["../*/src/index.ts"],
         },

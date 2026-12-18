@@ -10,7 +10,12 @@ export default {
       compilerOptions: {
         strict: true,
         baseUrl: process.cwd(),
-        paths: { "@ep/*": ["packages/*/src/index.ts"] },
+        paths: {
+          "@ep/venue-interaction/editor": [
+            "packages/venue-interaction/src/editor.ts",
+          ],
+          "@ep/*": ["packages/*/src/index.ts"],
+        },
       },
     }),
   ],

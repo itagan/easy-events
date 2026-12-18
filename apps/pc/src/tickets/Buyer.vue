@@ -339,13 +339,6 @@ function replaceSeats() {
   warning.value = "已重新选座，请核对票种和金额";
 }
 
-function moved(e: PointerEvent) {
-  if (
-    start &&
-    Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 4
-  )
-    start = undefined;
-}
 function switchArea(index: number) {
   area.value = index;
   scene.switchFloor(props.plan.areas[index].id);
@@ -440,23 +433,10 @@ function remove(i: Item) {
   if (--i.qty <= 0) cart.value.splice(cart.value.indexOf(i), 1);
   warning.value = "";
 }
-let start: PointerEvent | undefined;
-function down(e: PointerEvent) {
-  start = e.button === 0 ? e : undefined;
-}
-function up(e: PointerEvent) {
-  const origin = start;
-  start = undefined;
-  if (
-    !origin ||
-    origin.pointerId !== e.pointerId ||
-    Math.hypot(e.clientX - origin.clientX, e.clientY - origin.clientY) > 4
-  )
-    return;
-  const id = scene.pick(e);
-  const p = id && byId.get(id);
-  if (p) pick(p);
-}
+scene.onPick((id) => {
+  const place = byId.get(id);
+  if (place) pick(place);
+});
 onMounted(async () => {
   refresh();
   try {
@@ -603,14 +583,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="mapFrame" v-show="!list">
-        <div
-          class="mapHost"
-          ref="host"
-          @pointerdown="down"
-          @pointermove="moved"
-          @pointerup="up"
-          @pointercancel="start = undefined"
-        />
+        <div class="mapHost" ref="host" />
         <div class="zoom">
           <button title="缩小选座图" @click="scene.scale(1 / 1.2)">
             <Minus /></button

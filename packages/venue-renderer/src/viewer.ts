@@ -1,3 +1,4 @@
+import { bindPointers } from "./pointers";
 import { Application, Container } from "pixi.js";
 import { Viewport } from "pixi-viewport";
 import { createViewer } from "@ep/venue-model/viewer";
@@ -21,6 +22,8 @@ export function createPixiViewer(data: VenueDocument) {
   const layer = new Container();
   const painted = createLayer(layer);
   const seatAt = createSeatLookup();
+  const picks = new Set<(id: string) => void>();
+  let pointers: ReturnType<typeof bindPointers> | undefined;
   let view: Viewport | undefined,
     host: HTMLElement | undefined,
     observer: ResizeObserver | undefined;
@@ -46,9 +49,10 @@ export function createPixiViewer(data: VenueDocument) {
   function redraw() {
     if (view && !closed && !frame) frame = requestAnimationFrame(draw);
   }
+  let base = 1;
   function fit() {
     if (view) {
-      fitScene(app, view, shapes);
+      base = fitScene(app, view, shapes);
       redraw();
     }
   }
@@ -91,6 +95,8 @@ export function createPixiViewer(data: VenueDocument) {
     closed = true;
     observer?.disconnect();
     cancelAnimationFrame(frame);
+    pointers?.destroy();
+    picks.clear();
     model.destroy();
     painted.clear();
     shapes = [];
@@ -120,10 +126,14 @@ export function createPixiViewer(data: VenueDocument) {
       app.stage.addChild(view);
       view.addChild(layer);
       view
-        .drag()
-        .pinch()
         .wheel({ trackpadPinch: true })
         .clampZoom({ minScale: 0.001, maxScale: 10 });
+      pointers = bindPointers(app.canvas, view, redraw, {
+        tap(e) {
+          const id = api.pick(e);
+          if (id) picks.forEach((fn) => fn(id));
+        },
+      });
       view.on("zoomed", redraw);
       view.on("moved", redraw);
       resize();
@@ -135,7 +145,22 @@ export function createPixiViewer(data: VenueDocument) {
       throw error;
     }
   }
-  return {
+  const api = {
+    onPick(fn: (id: string) => void) {
+      picks.add(fn);
+      return () => {
+        picks.delete(fn);
+      };
+    },
+    get zoom() {
+      return view ? Math.round((view.scale.x / base) * 100) : 100;
+    },
+    panBy(dx: number, dy: number) {
+      if (view && Number.isFinite(dx) && Number.isFinite(dy)) {
+        view.position.set(view.x + dx, view.y + dy);
+        redraw();
+      }
+    },
     mount,
     destroy,
     fit,
@@ -187,4 +212,5 @@ export function createPixiViewer(data: VenueDocument) {
       }
     },
   };
+  return api;
 }

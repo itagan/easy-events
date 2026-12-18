@@ -46,7 +46,7 @@ try {
   run(process.execPath, [
     "--input-type=module",
     "-e",
-    'import {sample,toVenueDocument,createViewer} from "@ep/venue-sdk";import {local,world} from "@ep/venue-sdk/geometry";import {block,seats,splitRows} from "@ep/venue-sdk/layout";const b=block("rows","T",2,3,"a");const pt=seats(b)[0];if(local(b,world(b,pt)).x!==pt.x||splitRows(b,4).length!==2)throw Error("layout");createViewer(toVenueDocument(sample())).destroy()',
+    'import {sample,toVenueDocument,createViewer} from "@ep/venue-sdk";import {createGestures} from "@ep/venue-sdk/interaction";createGestures({camera(){}}).cancel();import {local,world} from "@ep/venue-sdk/geometry";import {block,seats,splitRows} from "@ep/venue-sdk/layout";const b=block("rows","T",2,3,"a");const pt=seats(b)[0];if(local(b,world(b,pt)).x!==pt.x||splitRows(b,4).length!==2)throw Error("layout");createViewer(toVenueDocument(sample())).destroy()',
   ]);
   writeFileSync(
     join(cwd, "index.html"),

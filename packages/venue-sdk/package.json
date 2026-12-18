@@ -27,6 +27,10 @@
     "./layout": {
       "types": "./dist/layout.d.ts",
       "import": "./dist/layout.js"
+    },
+    "./interaction": {
+      "types": "./dist/interaction.d.ts",
+      "import": "./dist/interaction.js"
     }
   },
   "scripts": {
@@ -36,6 +40,7 @@
     "@ep/venue-model": "*",
     "@ep/venue-renderer": "*",
     "@ep/venue-geometry": "*",
-    "@ep/venue-layout": "*"
+    "@ep/venue-layout": "*",
+    "@ep/venue-interaction": "*"
   }
 }

@@ -1,4 +1,14 @@
 import {
+  capacity,
+  fanCenter,
+  placeFan,
+  fanControls,
+  fanTips,
+  type FanGrip,
+  type Shape,
+  type Seat,
+  type Kind,
+  type Block,
   obstacles,
   clearPosition,
   joinTargets,
@@ -6,41 +16,49 @@ import {
   overlapsFan,
 } from "@ep/venue-layout";
 import {
-  capacity,
   createSeatLookup,
   pointDistance,
-  fanCenter,
-  placeFan,
-  fanControls,
-  fanTips,
-  type FanGrip,
   polygonBounds,
   polygonPoints,
   inside,
   world,
   local,
   pointerRotation,
-  type Block,
   type Point,
   transform,
-} from "@ep/venue-model";
-import { align, bounds, type Guide } from "./guides";
-import type { Editor } from "./editor";
-export function box(a: Point, b: Point) {
-  const x = Math.min(a.x, b.x),
-    y = Math.min(a.y, b.y),
-    w = Math.abs(a.x - b.x),
-    h = Math.abs(a.y - b.y);
-  return {
-    x,
-    y,
-    w,
-    h,
-    contains: (p: Point) =>
-      p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h,
-  };
-}
+} from "@ep/venue-geometry";
+import { align, bounds, box, type Guide } from "./guides";
 
+type Value<T> = { value: T };
+// Only the operations needed by editing tools, independent of the editor/store implementation.
+export interface InteractionHost {
+  state: { ref<T>(value: T): Value<T> };
+  tool: Value<Kind | "select" | "seat" | "brush" | "pan" | "measure">;
+  plan: Value<{ metersPerUnit: number; bands: { id: string; name: string }[] }>;
+  shapes: Value<Shape[]>;
+  chosen: Value<Set<string>>;
+  ids: Value<string[]>;
+  area: Value<{ blocks: Block[] }>;
+  selected: Value<Block[]>;
+  picks: Value<{ b: Block; s: Seat }[]>;
+  ringSelection: Value<unknown>;
+  band: Value<string>;
+  brush: Value<string>;
+  snap: Value<boolean>;
+  avoid: Value<boolean>;
+  preview: Value<boolean>;
+  freeRow: Value<boolean>;
+  curveRow: Value<boolean>;
+  seatMove: Value<boolean>;
+  toggleSeats: boolean;
+  notify(message: string): void;
+  make(kind: Kind, p: Point): Block;
+  add(b: Block): void;
+  snapshot(): string;
+  commit(before: string): void;
+  select(ids: string[]): void;
+  paint(ids: Set<string>): void;
+}
 // The host maps screen coordinates to the venue and implements camera/pointer capture.
 export interface PointerInput {
   clientX: number;
@@ -67,7 +85,7 @@ export interface InteractionPort {
   hint: (title: string, cursor: string) => void;
   redraw: () => void;
 }
-export function createInteraction(ed: Editor, port: InteractionPort) {
+export function createInteraction(ed: InteractionHost, port: InteractionPort) {
   const { ref } = ed.state;
   const { tool, preview, shapes, plan, chosen, ids } = ed;
   const { redraw, worldAt: position } = port;

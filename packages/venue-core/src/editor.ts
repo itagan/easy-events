@@ -1,4 +1,4 @@
-import { bounds } from "./guides";
+import { bounds } from "@ep/venue-interaction";
 import {
   synchronizeFills,
   clearPosition,

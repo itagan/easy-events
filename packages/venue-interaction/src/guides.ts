@@ -1,4 +1,25 @@
-import { world, type Shape, type Point } from "@ep/venue-model";
+import { world, type Point } from "@ep/venue-geometry";
+type Shape = {
+  b: Point & { rotation: number };
+  w: number;
+  h: number;
+  cy: number;
+};
+export function box(a: Point, b: Point) {
+  const x = Math.min(a.x, b.x),
+    y = Math.min(a.y, b.y),
+    w = Math.abs(a.x - b.x),
+    h = Math.abs(a.y - b.y);
+  return {
+    x,
+    y,
+    w,
+    h,
+    contains: (p: Point) =>
+      p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h,
+  };
+}
+
 type Axis = "x" | "y";
 type Bounds = { x: [number, number]; y: [number, number] };
 export type Guide = { from: Point; to: Point; gap?: number; seam?: boolean };

@@ -1,3 +1,4 @@
+import { bindPointers } from "./pointers";
 import { createLayer, fitScene } from "./layer";
 import { Application, Container, Graphics, Text } from "pixi.js";
 import { Viewport } from "pixi-viewport";
@@ -48,9 +49,8 @@ export function createScene(ed: Editor) {
       view.position.set(x, y);
       sync();
     },
-    capture(id) {
+    capture() {
       view.plugins.pause("wheel");
-      app.canvas.setPointerCapture(id);
     },
     release() {
       view.plugins.resume("wheel");
@@ -65,7 +65,7 @@ export function createScene(ed: Editor) {
     down,
     move,
     end,
-    cancel,
+    cancel: cancelTool,
     clearHover,
     clearPolygon,
     space,
@@ -78,6 +78,11 @@ export function createScene(ed: Editor) {
     touched,
     guides,
   } = input;
+  let pointers: ReturnType<typeof bindPointers> | undefined;
+  function cancel() {
+    pointers?.cancel();
+    cancelTool();
+  }
   const stop = [
     ed.on("toolChange", () => {
       input.clearCurve();
@@ -342,10 +347,22 @@ export function createScene(ed: Editor) {
       view.on("zoomed", sync);
       view.on("moved", sync);
       canvas.addEventListener("pointerleave", clearHover);
-      canvas.addEventListener("pointerdown", down);
-      canvas.addEventListener("pointermove", move);
-      canvas.addEventListener("pointerup", end);
-      canvas.addEventListener("pointercancel", cancel);
+      let prior: string[] | undefined;
+      pointers = bindPointers(canvas, view, sync, {
+        tools: {
+          down(e) {
+            prior = e.pointerType === "touch" ? [...ed.ids.value] : undefined;
+            down(e);
+          },
+          move,
+          end,
+          cancel() {
+            cancelTool();
+            if (prior) ed.select(prior);
+            prior = undefined;
+          },
+        },
+      });
       ready.value = true;
       resize();
       draw();
@@ -365,10 +382,7 @@ export function createScene(ed: Editor) {
     cancelAnimationFrame(frame);
     if (initialized) {
       const canvas = app.canvas;
-      canvas.removeEventListener("pointerdown", down);
-      canvas.removeEventListener("pointermove", move);
-      canvas.removeEventListener("pointerup", end);
-      canvas.removeEventListener("pointercancel", cancel);
+      pointers?.destroy();
       canvas.removeEventListener("pointerleave", clearHover);
       app.destroy(true, { children: true });
     }

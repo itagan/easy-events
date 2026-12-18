@@ -12,6 +12,7 @@
     "@ep/venue-core": "*",
     "pixi.js": "^8.22.0",
     "pixi-viewport": "^7.1.0",
-    "@ep/venue-geometry": "*"
+    "@ep/venue-geometry": "*",
+    "@ep/venue-interaction": "*"
   }
 }

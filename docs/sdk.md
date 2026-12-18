@@ -11,6 +11,9 @@
 |`@ep/venue-sdk/viewer`|VenueDocument、HTMLElement|createPixiViewer 只读展示、聚焦、缩放、平移、命中和样式映射。没有编辑器、撤销栈或画布写命令。|
 | `@ep/venue-sdk/geometry` |点、轮廓、位姿、视口|纯数学计算、弧长采样、形状包围框、命中索引。|
 | `@ep/venue-sdk/layout` |Block 和布局参数|座位生成、编号、看台、拆分与合并、吸附、避让、边界填充。|
+| `@ep/venue-sdk/interaction` |指针事件、回调|手势状态机、框选、对齐和吸附参考线。无需 DOM 或渲染器。|
+
+[Playground、触摸协议与性能测试](playground.md) · Viewer 的 onPick 订阅返回取消订阅函数。仅在单击命中座位或站区时触发。panBy 接受 CSS 像素偏移，zoom 为相对适屏倍率的百分数。
 
 ## 数据流
 
@@ -35,7 +38,7 @@
 
 ## 构建与验证
 
-- `npm run build:venue-sdk` 生成包含五个入口和声明的 ESM 产物。构建会检查纯入口不引入渲染器，Viewer 不引入编辑器、Plan 投影和布局生成模块。
+- `npm run build:venue-sdk` 生成包含六个入口和声明的 ESM 产物。构建会检查纯入口不引入渲染器，Viewer 不引入编辑器、Plan 投影和布局生成模块。
 - `npm run test:sdk` 跑身份与快照回归，再通过 npm pack、临时离线安装、Node 导入、独立 TS 编译和 Chrome 挂载验证实际包。依赖本机 Chrome。临时目录自动清理。
 - `npm run verify` 包含上述检查、PC、接口和 Vue 2.7 回归。原 `npm run build:sdk` 仍用于 Vue 2.7 编辑器单文件示例。
 - 发布前单独确认包名、访问范围、版本、第三方许可与 Registry。当前不发布，未提供 CJS。
