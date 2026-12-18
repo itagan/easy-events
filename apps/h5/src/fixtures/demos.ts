@@ -55,7 +55,7 @@ function buildStadiumPlan(): Plan {
   });
   standingPit.id = "pit-stand";
 
-  const infieldA = block("rows", "内场 A 区", -115, -15, "vip", {
+  const infieldA = block("rows", "内场 A 区", -165, 65, "vip", {
     rows: 16,
     cols: 14,
     gap: 18,
@@ -65,7 +65,7 @@ function buildStadiumPlan(): Plan {
   infieldA.id = "infield-a";
   infieldA.seatNamespace = "infield-a";
 
-  const infieldB = block("rows", "内场 B 区", 115, -15, "vip", {
+  const infieldB = block("rows", "内场 B 区", 165, 65, "vip", {
     rows: 16,
     cols: 14,
     gap: 18,
@@ -110,7 +110,7 @@ function buildStadiumPlan(): Plan {
   stand102.id = "stand-102";
   stand102.seatNamespace = "stand-102";
 
-  const stand201 = block("rows", "201 高层看台（售罄）", -240, 210, "b2", {
+  const stand201 = block("rows", "201 高层看台（售罄）", -430, 175, "b2", {
     rows: 12,
     cols: 12,
     rotation: -14,
@@ -119,7 +119,7 @@ function buildStadiumPlan(): Plan {
   stand201.id = "stand-201";
   stand201.seatNamespace = "stand-201";
 
-  const stand205 = block("rows", "205 二层正面看台", 0, 285, "b2", {
+  const stand205 = block("rows", "205 二层正面看台", 0, 340, "b2", {
     rows: 12,
     cols: 24,
     curve: 2,
@@ -128,7 +128,7 @@ function buildStadiumPlan(): Plan {
   stand205.id = "stand-205";
   stand205.seatNamespace = "stand-205";
 
-  const stand202 = block("rows", "202 二层右侧看台", 240, 210, "b2", {
+  const stand202 = block("rows", "202 二层右侧看台", 430, 175, "b2", {
     rows: 12,
     cols: 12,
     rotation: 14,

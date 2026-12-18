@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import type { VenueDocument, VenueEntity } from "@ep/venue-sdk";
 import type { ZoneSummary } from "../domain/places";
 import type { PlaceInventory } from "../domain/cart";
 import { formatCents, minBandCents, type ShowConfig } from "../domain/pricing";
 
 const props = defineProps<{
+  document?: VenueDocument | null;
   zones: readonly ZoneSummary[];
   bands: readonly { id: string; color: string; name?: string }[];
   show: ShowConfig;
@@ -19,6 +21,27 @@ const emit = defineEmits<{
 
 const bandMap = computed(() => new Map(props.bands.map((b) => [b.id, b])));
 const zoneById = computed(() => new Map(props.zones.map((z) => [z.entityId, z])));
+
+const activeFloorId = ref<string>("all");
+watch(
+  () => props.document?.id,
+  () => {
+    activeFloorId.value = "all";
+  },
+  { immediate: true },
+);
+
+const floors = computed(() => props.document?.floors ?? []);
+
+const svgFloorId = computed(() => {
+  if (activeFloorId.value !== "all") return activeFloorId.value;
+  return floors.value[0]?.id ?? "all";
+});
+
+const visibleZones = computed(() => {
+  if (activeFloorId.value === "all") return props.zones;
+  return props.zones.filter((z) => z.floorId === activeFloorId.value);
+});
 
 function zoneAvailableCount(zone: ZoneSummary): number {
   if (zone.kind === "standing") {
@@ -47,30 +70,90 @@ function zoneColor(zone: ZoneSummary): string {
 }
 
 function zoneViewHint(zone: ZoneSummary): string {
-  if (zone.kind === "standing") return "近距站立摇滚区";
+  if (zone.kind === "standing") return "近距摇滚";
   const name = zone.name || "";
   if (name.includes("SVIP") || name.includes("VIP") || name.includes("内场")) {
-    return "内场正对舞台";
+    return "内场正对";
   }
   if (name.includes("正面") || name.includes("正中") || name.includes("南看台")) {
-    return "正对舞台中心";
+    return "正对中心";
   }
   if (name.includes("左") || name.includes("东")) return "左侧视角";
   if (name.includes("右") || name.includes("西")) return "右侧视角";
-  return "看台视野良好";
+  return "视野良好";
 }
 
-const bowlShapes = [
-  { id: "pit-stand", x: 112, y: 76, w: 136, h: 42, label: "内场站区" },
-  { id: "infield-a", x: 86, y: 126, w: 88, h: 58, label: "内场 A" },
-  { id: "infield-b", x: 186, y: 126, w: 88, h: 58, label: "内场 B" },
-  { id: "stand-101", x: 24, y: 84, w: 52, h: 98, label: "101" },
-  { id: "stand-102", x: 284, y: 84, w: 52, h: 98, label: "102" },
-  { id: "stand-105", x: 86, y: 194, w: 188, h: 44, label: "105 看台" },
-  { id: "stand-201", x: 24, y: 192, w: 52, h: 88, label: "201" },
-  { id: "stand-205", x: 86, y: 246, w: 188, h: 42, label: "205 二层" },
-  { id: "stand-202", x: 284, y: 192, w: 52, h: 88, label: "202" },
-];
+function shortLabel(name: string): string {
+  if (!name) return "";
+  if (name.includes("主舞台") || name.includes("STAGE")) return "主舞台";
+  if (name.includes("摇滚") || name.includes("站区")) return "站区";
+  const numMatch = name.match(/^(\d{3})/);
+  if (numMatch) return numMatch[1];
+  return name.replace(/^内场\s*/, "").replace(/\s*区$/, "").slice(0, 6);
+}
+
+interface DynamicShape {
+  entity: VenueEntity;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+  label: string;
+  isStage: boolean;
+  zone?: ZoneSummary;
+}
+
+const dynamicMap = computed(() => {
+  const entities = (props.document?.entities ?? []).filter(
+    (e) =>
+      (e.kind === "stage" || e.kind === "standing" || e.kind === "rows") &&
+      (svgFloorId.value === "all" || e.floorId === svgFloorId.value),
+  );
+  if (entities.length === 0) {
+    return { viewBox: "0 0 360 220", shapes: [] as DynamicShape[], fontSize: 10 };
+  }
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  const rawShapes: DynamicShape[] = entities.map((e) => {
+    const cx = e.position.x;
+    const cy = e.position.z;
+    const w = Math.max(e.width || 1.2, 0.8);
+    const h = Math.max(e.depth || 0.8, 0.6);
+    const rad = (e.rotation * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    const bw = w * cos + h * sin;
+    const bh = w * sin + h * cos;
+    minX = Math.min(minX, cx - bw / 2);
+    maxX = Math.max(maxX, cx + bw / 2);
+    minY = Math.min(minY, cy - bh / 2);
+    maxY = Math.max(maxY, cy + bh / 2);
+    return {
+      entity: e,
+      x: cx,
+      y: cy,
+      w,
+      h,
+      rotation: e.rotation,
+      label: shortLabel(e.name || ""),
+      isStage: e.kind === "stage",
+      zone: zoneById.value.get(e.id),
+    };
+  });
+
+  const spanX = Math.max(maxX - minX, 4);
+  const spanY = Math.max(maxY - minY, 3);
+  const padX = spanX * 0.07;
+  const padY = spanY * 0.09;
+  const viewBox = `${(minX - padX).toFixed(2)} ${(minY - padY).toFixed(2)} ${(spanX + padX * 2).toFixed(2)} ${(spanY + padY * 2).toFixed(2)}`;
+  const fontSize = Math.max(spanX, spanY) * 0.029;
+  return { viewBox, shapes: rawShapes, fontSize };
+});
 </script>
 
 <template>
@@ -81,45 +164,59 @@ const bowlShapes = [
         <span class="bowl-sub">点击看台或站区进入选座</span>
       </div>
 
+      <div v-if="floors.length > 1" class="floor-pills">
+        <button
+          type="button"
+          class="floor-pill"
+          :class="{ 'is-active': activeFloorId === 'all' }"
+          @click="activeFloorId = 'all'"
+        >
+          全部楼层
+        </button>
+        <button
+          v-for="f in floors"
+          :key="f.id"
+          type="button"
+          class="floor-pill"
+          :class="{ 'is-active': activeFloorId === f.id }"
+          @click="activeFloorId = f.id"
+        >
+          {{ f.name }}
+        </button>
+      </div>
+
       <svg
         class="bowl-svg"
-        viewBox="0 0 360 302"
+        :viewBox="dynamicMap.viewBox"
+        preserveAspectRatio="xMidYMid meet"
         role="img"
-        aria-label="体育场看台分布图"
+        aria-label="场馆看台分布图"
       >
-        <!-- Main Stage & Thrust -->
-        <rect x="95" y="10" width="170" height="32" rx="8" fill="#1f2937" />
-        <rect x="155" y="42" width="50" height="24" rx="5" fill="#374151" />
-        <text x="180" y="30" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">
-          主舞台 STAGE
-        </text>
-        <text x="180" y="57" text-anchor="middle" fill="#d1d5db" font-size="9">
-          延伸台
-        </text>
-
         <g
-          v-for="shape in bowlShapes"
-          :key="shape.id"
-          class="bowl-zone"
-          :opacity="zoneById.get(shape.id) && isDimmed(zoneById.get(shape.id)!) ? 0.25 : 1"
-          @click="zoneById.get(shape.id) && emit('selectZone', zoneById.get(shape.id)!)"
+          v-for="shape in dynamicMap.shapes"
+          :key="shape.entity.id"
+          :transform="`translate(${shape.x}, ${shape.y}) rotate(${shape.rotation})`"
+          :class="{ 'bowl-zone': !shape.isStage && !!shape.zone }"
+          :opacity="shape.zone && isDimmed(shape.zone) ? 0.25 : 1"
+          @click="shape.zone && emit('selectZone', shape.zone)"
         >
           <rect
-            :x="shape.x"
-            :y="shape.y"
+            :x="-shape.w / 2"
+            :y="-shape.h / 2"
             :width="shape.w"
             :height="shape.h"
-            rx="8"
-            :fill="zoneById.get(shape.id) ? zoneColor(zoneById.get(shape.id)!) : '#e5e7eb'"
+            :rx="Math.min(shape.w, shape.h) * 0.14"
+            :fill="shape.isStage ? '#1f2937' : shape.zone ? zoneColor(shape.zone) : '#e5e7eb'"
             stroke="#ffffff"
-            stroke-width="2"
+            :stroke-width="Math.max(shape.w, shape.h) * 0.02"
           />
           <text
-            :x="shape.x + shape.w / 2"
-            :y="shape.y + shape.h / 2 + 4"
+            v-if="shape.label"
+            x="0"
+            :y="Math.min(dynamicMap.fontSize, shape.w * 0.24, shape.h * 0.42) * 0.35"
             text-anchor="middle"
-            :fill="zoneById.get(shape.id) && zoneAvailableCount(zoneById.get(shape.id)!) === 0 ? '#6b7280' : '#ffffff'"
-            font-size="11"
+            :fill="shape.zone && zoneAvailableCount(shape.zone) === 0 ? '#4b5563' : '#ffffff'"
+            :font-size="Math.min(dynamicMap.fontSize, shape.w * 0.24, shape.h * 0.42)"
             font-weight="700"
           >
             {{ shape.label }}
@@ -130,7 +227,7 @@ const bowlShapes = [
 
     <div class="zone-grid">
       <button
-        v-for="zone in zones"
+        v-for="zone in visibleZones"
         :key="zone.entityId"
         type="button"
         class="zone-card"
@@ -147,7 +244,7 @@ const bowlShapes = [
             :style="{ background: bandMap.get(zone.styleId)?.color || '#10b981' }"
           />
           <span class="zone-floor">{{ zone.floorName }}</span>
-          <span v-if="zone.kind === 'standing'" class="zone-kind-tag">站区</span>
+          <span v-if="zone.kind === 'standing'" class="zone-kind-tag">站区 · {{ zoneViewHint(zone) }}</span>
           <span v-else class="zone-view-tag">{{ zoneViewHint(zone) }}</span>
         </div>
         <div class="zone-name">{{ zone.name }}</div>
@@ -195,6 +292,36 @@ const bowlShapes = [
   font-size: 11px;
   font-weight: 400;
   color: #6b7280;
+}
+
+.floor-pills {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.floor-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.floor-pill {
+  flex-shrink: 0;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.floor-pill.is-active {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
 }
 
 .bowl-svg {
@@ -254,8 +381,16 @@ const bowlShapes = [
   flex-shrink: 0;
 }
 
+.zone-floor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .zone-kind-tag {
   margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: 4px;
   background: #fffbeb;
@@ -265,6 +400,8 @@ const bowlShapes = [
 
 .zone-view-tag {
   margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   color: #6b7280;
 }
 

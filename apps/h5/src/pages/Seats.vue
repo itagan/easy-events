@@ -459,6 +459,7 @@ async function handleSimClaim() {
       <div class="viewport-wrap">
         <ZoneOverview
           v-if="showMacroOverview"
+          :document="store.document"
           :zones="store.zoneSummaries"
           :bands="store.document.presentation?.palette ?? []"
           :show="store.show"
