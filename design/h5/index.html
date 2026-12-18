@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>EasyEvents H5 · 演出选座交互原型 (M0)</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Desktop-only preview toolbar (auto-hidden on mobile <= 520px) -->
+    <header class="preview-toolbar" id="preview-toolbar">
+      <div class="toolbar-brand">
+        <span class="brand-dot"></span>
+        <strong>EasyEvents H5 原型</strong>
+        <span class="badge-m0">M0</span>
+      </div>
+      <div class="toolbar-group" role="group" aria-label="视口宽度">
+        <span class="toolbar-label">宽度:</span>
+        <button class="tb-btn" data-width="360">360px</button>
+        <button class="tb-btn" data-width="375">375px</button>
+        <button class="tb-btn is-active" data-width="390">390px</button>
+        <button class="tb-btn" data-width="430">430px</button>
+      </div>
+      <div class="toolbar-group" role="group" aria-label="场景切换">
+        <span class="toolbar-label">场馆模式:</span>
+        <button class="tb-btn is-active" data-venue="theater">小剧院 (直接选座)</button>
+        <button class="tb-btn" data-venue="stadium">体育场 (先看台后选座)</button>
+      </div>
+      <div class="toolbar-group" role="group" aria-label="快速跳转">
+        <button class="tb-btn" data-route="detail">演出详情</button>
+        <button class="tb-btn" data-route="seats">选座图</button>
+        <button class="tb-btn" data-route="confirm">确认订单</button>
+      </div>
+    </header>
+
+    <main class="preview-stage">
+      <div class="phone-frame" id="phone-frame" style="--frame-width: 390px">
+        <div id="app" class="app-root"></div>
+        <div id="sheet-root"></div>
+        <div id="toast-root" class="toast-root" aria-live="polite"></div>
+      </div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
