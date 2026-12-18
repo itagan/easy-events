@@ -360,7 +360,7 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
   });
   map.set(
     "pc-custom",
-    buildCustomCatalogFromPlan(pcDesignedRaw as unknown as Plan, "pc-custom", 1),
+    buildCustomCatalogFromPlan(pcDesignedRaw as unknown as Plan, "pc-custom", 2),
   );
   return map;
 }
