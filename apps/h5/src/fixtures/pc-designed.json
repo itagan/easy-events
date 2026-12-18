@@ -22,16 +22,16 @@
   ],
   "areas": [
     {
-      "id": "abbe152e-52e2-410d-a206-b9d05b636c7b",
+      "id": "7734be58-78d7-4b8a-87f3-37f25275f7a7",
       "name": "正厅",
       "elevation": 0,
       "blocks": [
         {
-          "id": "28bea6ec-bbee-479d-9c17-7e9ed0cba50b",
+          "id": "21770dd0-8db3-45e2-aba7-94f98c22ecad",
           "kind": "stage",
           "name": "主舞台",
           "x": 0,
-          "y": -245,
+          "y": -295,
           "band": "0",
           "z": 0,
           "height": 0,
@@ -40,7 +40,7 @@
           "rise": 0,
           "rotation": 0,
           "w": 432,
-          "h": 80,
+          "h": 76,
           "rows": 1,
           "cols": 8,
           "gap": 19,
@@ -59,8 +59,8 @@
           "overrides": {}
         },
         {
-          "id": "cab2036d-837a-440c-92c9-20d26b502aaf",
-          "seatNamespace": "499b8489-7ef4-446c-b4f6-a7a9749e3704",
+          "id": "02258362-878d-4b0c-8fa3-1552a06e40d1",
+          "seatNamespace": "718f444f-4440-4314-b940-4529c2e7ae7c",
           "kind": "rows",
           "name": "左区",
           "x": -195,
@@ -92,8 +92,8 @@
           "overrides": {}
         },
         {
-          "id": "be638ae7-ac72-44c4-bb9a-a53f21dda1bd",
-          "seatNamespace": "7477c4f2-6008-4ad2-9e8a-eca7b8264045",
+          "id": "50a3803b-40c9-4618-8969-8592ac28ac15",
+          "seatNamespace": "776f7fc5-37a6-4fef-99dd-e33127e6abfc",
           "kind": "rows",
           "name": "左区",
           "x": -224,
@@ -125,8 +125,8 @@
           "overrides": {}
         },
         {
-          "id": "00addd18-ab0a-41bd-a373-cdd6feab3fa4",
-          "seatNamespace": "288b82b0-6191-43bf-b004-e6a6156509a8",
+          "id": "58158121-5363-40b0-8f62-b6af27590134",
+          "seatNamespace": "7ec01bc1-687e-4380-81f9-05d533f9bccd",
           "kind": "rows",
           "name": "左侧席",
           "x": -406,
@@ -158,7 +158,7 @@
           "overrides": {}
         },
         {
-          "id": "60e29ef6-e319-4da0-bacc-dd42b70f097d",
+          "id": "fe594e51-43a7-4d76-a76c-ffbc2ac3818b",
           "kind": "stage",
           "name": "",
           "x": -306,
@@ -190,8 +190,8 @@
           "overrides": {}
         },
         {
-          "id": "3e0d2ccb-297e-45b8-a352-ed110ad45003",
-          "seatNamespace": "dfee9a4f-d2d4-4f66-91db-8dc94fe67e13",
+          "id": "44b10af7-5971-4035-8569-73e5ba56d609",
+          "seatNamespace": "4f2fd5f0-e45b-4df5-891b-0cb5e0df6221",
           "kind": "rows",
           "name": "中区",
           "x": 0,
@@ -223,8 +223,8 @@
           "overrides": {}
         },
         {
-          "id": "1fb33402-3e7a-4fd2-b2a9-276edd280c3e",
-          "seatNamespace": "ba6b9cc4-44f8-4e76-8439-ad1636ae69a8",
+          "id": "f0cf6b92-0b2d-4209-812c-50e61799677f",
+          "seatNamespace": "b57815ec-eb28-4c4f-8d21-d8cf1886902e",
           "kind": "rows",
           "name": "中区",
           "x": 0,
@@ -256,8 +256,8 @@
           "overrides": {}
         },
         {
-          "id": "bedd0002-a4f0-4eeb-bf70-603ef53e39f2",
-          "seatNamespace": "dd532acc-639f-4c3b-a1ea-04fae0c121bc",
+          "id": "a1ec89c5-e0ee-4c05-a178-9294217daf68",
+          "seatNamespace": "9eb563ca-905c-43ae-9df9-d82d239b1321",
           "kind": "rows",
           "name": "右区",
           "x": 195,
@@ -289,8 +289,8 @@
           "overrides": {}
         },
         {
-          "id": "c2da4a82-c116-4c64-9fcf-2c7b4213f9cb",
-          "seatNamespace": "2ea61bc6-4e7b-42c8-8e7d-874de01f9017",
+          "id": "379bd668-c873-4aab-9804-3c2a8ac5b153",
+          "seatNamespace": "77490b33-afbd-4416-b9c4-4d4065457fac",
           "kind": "rows",
           "name": "右区",
           "x": 224,
@@ -322,8 +322,8 @@
           "overrides": {}
         },
         {
-          "id": "68389c47-264a-4919-a7c4-46c8bbc678f5",
-          "seatNamespace": "fbf6c4e4-ba65-46c2-8f55-dc6acc67d051",
+          "id": "7022a4d0-10df-4755-8afd-36a4131bdc25",
+          "seatNamespace": "162e8828-e18f-45c6-a519-3bb4d43b7da4",
           "kind": "rows",
           "name": "右侧席",
           "x": 406,
@@ -355,7 +355,7 @@
           "overrides": {}
         },
         {
-          "id": "512c9310-6bec-47e4-8229-9af0947d1974",
+          "id": "1fd3cc20-bfbc-4187-bf21-c31a0a705ec6",
           "kind": "stage",
           "name": "",
           "x": 306,
@@ -387,8 +387,8 @@
           "overrides": {}
         },
         {
-          "id": "a1a06e49-27ad-4467-85cd-66b2ef9a4152",
-          "seatNamespace": "e948a338-34e8-48a3-a7ac-2d3280d7fc92",
+          "id": "438ddbd9-65f1-4ae5-ae98-859661dba41a",
+          "seatNamespace": "d1a893d2-089e-4a97-8780-aa39d82cc385",
           "kind": "rows",
           "name": "无障碍席",
           "x": 0,
@@ -439,7 +439,7 @@
           }
         },
         {
-          "id": "5e4a09b8-8c6c-46fe-ba83-397d8a3a2727",
+          "id": "c82579c7-e794-44bf-824e-f85dda2249e6",
           "kind": "text",
           "name": "门厅",
           "x": 0,
@@ -475,7 +475,7 @@
           "kind": "standing",
           "name": "站立区 1",
           "x": 0,
-          "y": -150,
+          "y": -175,
           "band": "1",
           "z": 0,
           "height": 0,
@@ -483,8 +483,8 @@
           "roll": 0,
           "rise": 0,
           "rotation": 0,
-          "w": 163,
-          "h": 105,
+          "w": 220,
+          "h": 72,
           "rows": 1,
           "cols": 8,
           "gap": 19,
@@ -505,12 +505,12 @@
       ]
     },
     {
-      "id": "7c5d847d-6efd-46cc-b9ab-2a572e414fa3",
+      "id": "d1c7fa51-7079-4ba3-8695-50d0922bd2e8",
       "name": "楼座",
       "elevation": 5,
       "blocks": [
         {
-          "id": "8509a2b7-20f3-4d90-b88d-66667aad8909",
+          "id": "5d7888ad-f95d-4276-beda-c354f764d687",
           "kind": "stage",
           "name": "主舞台",
           "x": 0,
@@ -542,8 +542,8 @@
           "overrides": {}
         },
         {
-          "id": "ab09ba21-c4d4-46f2-98e7-c4ac6261d41b",
-          "seatNamespace": "d4f319a2-b3df-434a-ba5d-6b4505b004e6",
+          "id": "6b2229ed-6da5-4df6-95da-4228183e40eb",
+          "seatNamespace": "dc4d8850-8b3d-4797-ad7c-c124d6417c02",
           "kind": "rows",
           "name": "左区",
           "x": -148,
@@ -575,8 +575,8 @@
           "overrides": {}
         },
         {
-          "id": "9cf0f070-d1b8-4e36-bdca-615b1608701d",
-          "seatNamespace": "a85d462b-8b95-4372-9028-cb7341110f20",
+          "id": "d3fc2d3e-3012-4162-891b-6d916ffceda5",
+          "seatNamespace": "93178e4b-b999-47d1-9348-2782f884aa6f",
           "kind": "rows",
           "name": "中区",
           "x": 0,
@@ -608,8 +608,8 @@
           "overrides": {}
         },
         {
-          "id": "9d0dea56-f5a1-45fa-937d-454776386e6a",
-          "seatNamespace": "87973ac9-c906-48ef-8bf5-f548f5da2b53",
+          "id": "936ccfee-4c02-4954-8326-dc15b5ad7be6",
+          "seatNamespace": "8f6dec6b-4130-4f14-aeba-76d70be52eda",
           "kind": "rows",
           "name": "右区",
           "x": 148,
@@ -641,7 +641,7 @@
           "overrides": {}
         },
         {
-          "id": "42445b3e-1160-4247-a596-3ef0756e570a",
+          "id": "8f98379e-fc6c-4f73-97c5-63c7905c87dd",
           "kind": "text",
           "name": "门厅",
           "x": 0,
