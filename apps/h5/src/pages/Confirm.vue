@@ -15,6 +15,7 @@ const lockIdParam = computed(() => String(route.params.lockId || ""));
 const remainingSec = ref(900);
 const expired = ref(false);
 const submitting = ref(false);
+const agreedTerms = ref(true);
 const selectedAttendees = ref<string[]>(["att-1"]);
 const mockAttendees = [
   { id: "att-1", name: "张*明", idNo: "3101**********1234" },
@@ -87,11 +88,13 @@ const countdownText = computed(() => {
   return `${m}:${s}`;
 });
 
-const totalCents = computed(() => {
-  const sub = store.activeLock?.subtotalCents ?? store.subtotalCents;
-  const extraUnit = store.show?.extra?.priceCents ?? 0;
-  return sub + store.lockExtraQty * extraUnit;
-});
+const ticketSubtotalCents = computed(
+  () => store.activeLock?.subtotalCents ?? store.subtotalCents,
+);
+const extraTotalCents = computed(
+  () => store.lockExtraQty * (store.show?.extra?.priceCents ?? 0),
+);
+const totalCents = computed(() => ticketSubtotalCents.value + extraTotalCents.value);
 
 function itemLabel(placeId: string): string {
   const p = store.places?.byId.get(placeId);
@@ -145,7 +148,11 @@ async function handleSubmit() {
       </button>
     </header>
 
-    <div class="countdown-bar" :class="{ 'is-expired': expired }" data-testid="lock-countdown">
+    <div
+      class="countdown-bar"
+      :class="{ 'is-expired': expired, 'is-urgent': !expired && remainingSec <= 120 }"
+      data-testid="lock-countdown"
+    >
       <span>{{ expired ? "锁座已超时，座位已释放" : "座位已锁定，请在倒计时内提交" }}</span>
       <span class="tnum">{{ countdownText }}</span>
     </div>
@@ -208,6 +215,27 @@ async function handleSubmit() {
           />
         </div>
       </section>
+      <section class="card">
+        <div class="card-title">费用明细</div>
+        <div class="fee-row">
+          <span>票品金额</span>
+          <span class="tnum">{{ formatCents(ticketSubtotalCents) }}</span>
+        </div>
+        <div v-if="extraTotalCents > 0" class="fee-row">
+          <span>周边附加项</span>
+          <span class="tnum">{{ formatCents(extraTotalCents) }}</span>
+        </div>
+        <div class="fee-row is-total">
+          <span>模拟应付总额</span>
+          <span class="tnum" style="color: #ff3b5c">{{ formatCents(totalCents) }}</span>
+        </div>
+      </section>
+
+      <div class="terms-row">
+        <van-checkbox v-model="agreedTerms" icon-size="16px">
+          <span class="terms-txt">我已阅读并同意《购票须知》及退改签规则（模拟演示）</span>
+        </van-checkbox>
+      </div>
       <div style="height: 16px" />
     </div>
 
@@ -229,6 +257,7 @@ async function handleSubmit() {
           v-else
           type="primary"
           round
+          :disabled="!agreedTerms"
           :loading="submitting"
           data-testid="btn-submit-order"
           @click="handleSubmit"
@@ -284,10 +313,41 @@ async function handleSubmit() {
   font-weight: 600;
 }
 
+.countdown-bar.is-urgent {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
 .countdown-bar.is-expired {
   background: #fef2f2;
   color: #991b1b;
   border-color: #fecaca;
+}
+
+.fee-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.fee-row.is-total {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  font-weight: 700;
+  color: #111827;
+}
+
+.terms-row {
+  margin: 10px 14px 0;
+}
+
+.terms-txt {
+  font-size: 12px;
+  color: #4b5563;
 }
 
 .sim-banner {

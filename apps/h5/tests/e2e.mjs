@@ -44,9 +44,13 @@ async function run() {
       page.on("pageerror", (e) => errors.push(e.message));
 
       await page.goto(`${BASE_URL}/#/shows/demo-a`);
+      await page.getByTestId("btn-open-notes").click();
+      await page.locator(".notes-sheet").waitFor({ state: "visible" });
+      await page.locator(".notes-close").click();
       await page.getByTestId("btn-enter-seats").click();
       await page.getByTestId("seat-map-host").waitFor({ state: "visible" });
       await page.locator('[data-testid="seat-map-host"] canvas').waitFor({ state: "visible" });
+      await page.getByTestId("stage-floating").waitFor({ state: "visible" });
 
       // Switch to list mode, pick first available seat, verify cart & checkout
       await page.getByTestId("btn-toggle-list").click();
@@ -82,6 +86,7 @@ async function run() {
       await page.getByTestId("zone-card-stand-105").click();
       await page.getByTestId("btn-back-overview").waitFor({ state: "visible" });
       await page.getByTestId("btn-rec-2").click();
+      await page.getByTestId("quick-seat-chips").waitFor({ state: "visible" });
       await page.getByTestId("btn-sim-claim").click();
       await page.locator(".conflict-btn").click();
       await page.getByTestId("btn-back-overview").click();

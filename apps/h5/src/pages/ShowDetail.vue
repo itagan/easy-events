@@ -1,17 +1,37 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Button as VanButton,
   Loading as VanLoading,
+  Popup as VanPopup,
   Tag as VanTag,
 } from "vant";
 import { useBuyerStore } from "../session/useBuyer";
-import { formatCents } from "../domain/pricing";
+import { formatCents, minBandCents } from "../domain/pricing";
 
 const route = useRoute();
 const router = useRouter();
 const store = useBuyerStore();
+const notesOpen = ref(false);
+
+const bandPreviews = computed(() => {
+  const doc = store.document;
+  const s = store.show;
+  if (!doc || !s) return [];
+  const palette = doc.presentation?.palette ?? [];
+  return palette
+    .map((b) => {
+      const min = minBandCents(s, b.id);
+      if (min === null) return null;
+      return {
+        id: b.id,
+        color: b.color,
+        minCents: min,
+      };
+    })
+    .filter((x): x is { id: string; color: string; minCents: number } => !!x);
+});
 
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 
@@ -119,6 +139,25 @@ function goSeats() {
         </div>
       </section>
 
+      <div class="service-strip">
+        <span>✓ 支持在线选座</span>
+        <span>✓ 实名电子票</span>
+        <span>✓ 演出前48h条件退</span>
+      </div>
+
+      <section v-if="bandPreviews.length" class="card">
+        <div class="card-head">
+          <span>票档价格一览</span>
+          <span class="card-tip">含优待/公益联动价</span>
+        </div>
+        <div class="band-grid">
+          <div v-for="b in bandPreviews" :key="b.id" class="band-pill">
+            <span class="band-dot" :style="{ background: b.color }" />
+            <span class="band-price tnum">{{ formatCents(b.minCents) }} 起</span>
+          </div>
+        </div>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <span>选择场次</span>
@@ -158,9 +197,51 @@ function goSeats() {
             每单最多 {{ store.show.limit ?? 6 }} 张；支持跨楼层选座与模拟锁座倒计时。
           </span>
         </div>
+        <button
+          type="button"
+          class="notes-trigger"
+          data-testid="btn-open-notes"
+          @click="notesOpen = true"
+        >
+          <span>查看完整《购票须知与退改规则》</span>
+          <span>›</span>
+        </button>
       </section>
       <div style="height: 16px" />
     </div>
+
+    <van-popup
+      v-model:show="notesOpen"
+      position="bottom"
+      round
+      safe-area-inset-bottom
+      :style="{ maxHeight: '72%' }"
+    >
+      <div class="notes-sheet">
+        <div class="notes-head">
+          <span>购票须知与服务协议</span>
+          <button type="button" class="notes-close" @click="notesOpen = false">✕</button>
+        </div>
+        <div class="notes-body">
+          <div class="note-item">
+            <strong>1. 退换政策</strong>
+            <p>本演出为本地模拟演示。商业票务通常支持开演前 48 小时按阶梯手续费退票，开演前 24 小时内不支持退换。</p>
+          </div>
+          <div class="note-item">
+            <strong>2. 儿童及优待票政策</strong>
+            <p>1.2 米以上儿童凭票入场，1.2 米以下儿童谢绝入场（亲子/儿童专场除外）。学生优待票需核验本人有效学生证。</p>
+          </div>
+          <div class="note-item">
+            <strong>3. 实名制与限购</strong>
+            <p>每笔订单限购 {{ store.show?.limit ?? 6 }} 张，一证一票。轮椅无障碍席位需与陪同席位 1:1 配对购买。</p>
+          </div>
+          <div class="note-item">
+            <strong>4. 入场凭证</strong>
+            <p>开演前凭观演人身份证原件及模拟电子票二维码核验入场。</p>
+          </div>
+        </div>
+      </div>
+    </van-popup>
 
     <footer class="bottom-cta safe-bottom">
       <div class="cta-wrap">
@@ -402,5 +483,101 @@ function goSeats() {
 
 .cta-wrap {
   padding: 10px 14px;
+}
+
+.service-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 9px 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.band-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.band-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+}
+
+.band-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.band-price {
+  font-weight: 600;
+}
+
+.notes-trigger {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 0 2px;
+  border: none;
+  border-top: 1px solid #f1f5f9;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ff3b5c;
+  cursor: pointer;
+}
+
+.notes-sheet {
+  padding-bottom: 16px;
+}
+
+.notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.notes-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: #f0f2f5;
+  cursor: pointer;
+}
+
+.notes-body {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.note-item strong {
+  font-size: 13px;
+  color: #111827;
+}
+
+.note-item p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #4b5563;
+  line-height: 1.5;
 }
 </style>

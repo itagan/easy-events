@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   locate: [placeId: string];
   remove: [placeId: string, ticketId: string];
+  clearAll: [];
   switchTicket: [placeId: string, currentTicketId: string];
   checkout: [];
 }>();
@@ -52,6 +53,32 @@ function canSwitchTicket(item: CartItem): boolean {
 
 <template>
   <div class="cart-bar safe-bottom">
+    <div v-if="cart.length > 0" class="quick-chips" data-testid="quick-seat-chips">
+      <div
+        v-for="item in cart"
+        :key="`chip-${item.placeId}:${item.ticketId}`"
+        class="seat-chip"
+        :class="{ 'is-conflict': !!item.conflictReason }"
+      >
+        <button
+          type="button"
+          class="chip-label"
+          @click="item.kind === 'seat' && emit('locate', item.placeId)"
+        >
+          <span>{{ placeTitle(item) }}</span>
+          <span class="chip-price tnum">{{ linePrice(item) }}</span>
+        </button>
+        <button
+          type="button"
+          class="chip-del"
+          aria-label="移除"
+          @click.stop="emit('remove', item.placeId, item.ticketId)"
+        >
+          ×
+        </button>
+      </div>
+    </div>
+
     <div class="cart-bar-inner">
       <button
         type="button"
@@ -87,7 +114,18 @@ function canSwitchTicket(item: CartItem): boolean {
     >
       <div class="drawer-header">
         <span class="drawer-title">已选明细 ({{ totalQty }} 张)</span>
-        <button type="button" class="drawer-close" @click="drawerOpen = false">✕</button>
+        <div class="drawer-head-actions">
+          <button
+            v-if="cart.length > 0"
+            type="button"
+            class="drawer-clear"
+            data-testid="btn-clear-cart"
+            @click="emit('clearAll')"
+          >
+            清空已选
+          </button>
+          <button type="button" class="drawer-close" @click="drawerOpen = false">✕</button>
+        </div>
       </div>
       <div class="drawer-body">
         <van-empty v-if="cart.length === 0" description="暂未选择任何座位" />
@@ -148,6 +186,74 @@ function canSwitchTicket(item: CartItem): boolean {
   border-top: 1px solid #e5e7eb;
   box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.06);
   z-index: 15;
+}
+
+.quick-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.quick-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.seat-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  overflow: hidden;
+}
+
+.seat-chip.is-conflict {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 4px 8px;
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  color: #111827;
+  cursor: pointer;
+}
+
+.chip-price {
+  color: #e11d48;
+}
+
+.chip-del {
+  padding: 4px 7px 4px 4px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: #9ca3af;
+  cursor: pointer;
+}
+
+.drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-clear {
+  border: none;
+  background: none;
+  color: #6b7280;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .cart-bar-inner {

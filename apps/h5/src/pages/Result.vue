@@ -12,6 +12,16 @@ const store = useBuyerStore();
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 const orderIdParam = computed(() => String(route.params.orderId || ""));
 
+function itemTitle(placeId: string): string {
+  const p = store.places?.byId.get(placeId);
+  if (!p) return placeId;
+  return p.kind === "standing" ? p.sectionName : `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
+}
+
+function ticketName(ticketId: string): string {
+  return store.show?.tickets.find((t) => t.id === ticketId)?.name ?? ticketId;
+}
+
 onMounted(async () => {
   if (!store.show) {
     await store.loadShow(showIdParam.value);
@@ -55,6 +65,14 @@ onMounted(async () => {
         <div class="row">
           <span class="k">场次</span>
           <span class="v">{{ store.show?.name || "" }}</span>
+        </div>
+        <div
+          v-for="item in store.lastOrder.items"
+          :key="`${item.placeId}:${item.ticketId}`"
+          class="row"
+        >
+          <span class="k">{{ itemTitle(item.placeId) }}</span>
+          <span class="v tnum">{{ ticketName(item.ticketId) }} ×{{ item.qty }} · {{ formatCents(item.lineCents) }}</span>
         </div>
         <div class="row">
           <span class="k">实付</span>
