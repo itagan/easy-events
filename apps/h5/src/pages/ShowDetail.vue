@@ -51,8 +51,19 @@ const bandPreviews = computed(() => {
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 
 watch(
-  showIdParam,
-  (id) => {
+  [showIdParam, () => route.query.bundle] as const,
+  async ([id, bundle]) => {
+    if (typeof bundle === "string" && bundle.length > 0) {
+      try {
+        const res = await store.importBundleFromParam(bundle);
+        if (res?.overlapWarnings.length) {
+          showToast(res.overlapWarnings[0]);
+        }
+        return;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "快照链接解析失败");
+      }
+    }
     if (store.showId !== id || !store.show) {
       void store.loadShow(id);
     }

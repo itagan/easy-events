@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
 
@@ -128,6 +129,36 @@ async function run() {
       await page.getByTestId("btn-submit-order").click();
       await page.getByTestId("btn-back-home").waitFor({ state: "visible" });
       assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
+
+    // 5. Direct ?bundle= URL sync from PC { plan, show } bundle
+    {
+      const pcPlan = JSON.parse(
+        readFileSync(new URL("../src/fixtures/pc-designed.json", import.meta.url), "utf8"),
+      );
+      const bundle = {
+        schema: "ep-pc-h5-v1",
+        plan: pcPlan,
+        show: {
+          id: "pc-e2e",
+          name: "PC 直达同步场 · 20:00",
+          limit: 4,
+          preventSingles: true,
+          tickets: [{ id: "adult", name: "全价票", price: 520, perOrder: null, quota: null }],
+          links: { "0": { adult: 780 }, "1": { adult: null } },
+        },
+      };
+      const encoded = "raw_" + Buffer.from(JSON.stringify(bundle)).toString("base64url");
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/#/shows/pc-custom/seats?bundle=${encodeURIComponent(encoded)}`);
+      await page.getByTestId("seat-map-host").waitFor({ state: "visible" });
+      await page.locator(".nav-sub").filter({ hasText: "PC 直达同步场" }).waitFor({ state: "visible" });
+      await page.getByTestId("btn-rec-2").click();
+      await page.getByTestId("btn-checkout").click();
+      await page.getByTestId("btn-submit-order").click();
+      await page.getByTestId("btn-back-home").waitFor({ state: "visible" });
       await context.close();
     }
 

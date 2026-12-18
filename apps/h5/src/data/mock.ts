@@ -18,6 +18,7 @@ import {
   type OrderReceipt,
 } from "./buyer-api";
 import { clearDocumentCache, normalizeCatalog, normalizeInventory } from "./normalize";
+import { findStandingOverlaps, type PcH5Bundle, type PcShowInput } from "./bundle";
 
 interface StoredLock extends LockReceipt {
   expiresAtMs: number;
@@ -38,6 +39,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     title: string;
     seatCount: number;
     standingCount: number;
+    overlapWarnings: string[];
   };
 } {
   const lockTtlMs = options.lockTtlMs ?? 15 * 60 * 1000;
@@ -391,28 +393,43 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       }
     },
     simulateReset: initState,
-    importCustomPlan(planJson: string) {
+    importCustomPlan(rawJson: string) {
       let parsed: unknown;
       try {
-        parsed = JSON.parse(planJson);
+        parsed = JSON.parse(rawJson);
       } catch {
-        throw new Error("JSON 解析失败，请检查粘贴内容是否为合法的 Plan JSON");
+        throw new Error("JSON 解析失败，请检查粘贴内容是否为合法的 JSON");
       }
+
+      let plan: Plan;
+      let pcShow: PcShowInput | undefined;
       if (
-        typeof parsed !== "object" ||
-        parsed === null ||
-        !Array.isArray((parsed as Plan).areas) ||
-        !Array.isArray((parsed as Plan).bands)
+        typeof parsed === "object" &&
+        parsed !== null &&
+        (parsed as PcH5Bundle).schema === "ep-pc-h5-v1" &&
+        (parsed as PcH5Bundle).plan
+      ) {
+        plan = (parsed as PcH5Bundle).plan;
+        pcShow = (parsed as PcH5Bundle).show;
+      } else {
+        plan = parsed as Plan;
+      }
+
+      if (
+        typeof plan !== "object" ||
+        plan === null ||
+        !Array.isArray(plan.areas) ||
+        !Array.isArray(plan.bands)
       ) {
         throw new Error("Plan 结构无效，缺少 areas 或 bands 字段");
       }
-      const plan = parsed as Plan;
       const err = identityError(plan);
       if (err) throw new Error(err);
 
       const doc = toVenueDocument(plan);
+      const overlapWarnings = findStandingOverlaps(plan);
       const prevRev = catalogs.get("pc-custom")?.revision ?? 0;
-      const nextCat = buildCustomCatalogFromPlan(plan, "pc-custom", prevRev + 1);
+      const nextCat = buildCustomCatalogFromPlan(plan, "pc-custom", prevRev + 1, pcShow);
       catalogs.set("pc-custom", nextCat);
       stockVersions.set("pc-custom", nextCat.initialStockVersion);
       inventories.set(
@@ -427,6 +444,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
         standingCount: doc.entities
           .filter((e) => e.kind === "standing")
           .reduce((s, e) => s + (e.capacity ?? 0), 0),
+        overlapWarnings,
       };
     },
   };

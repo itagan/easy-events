@@ -55,6 +55,12 @@ import {
   Eye,
   Keyboard,
 } from "@lucide/vue";
+import {
+  buildH5PreviewUrl,
+  findStandingOverlaps,
+  type PcH5Bundle,
+} from "./tickets/h5-bundle";
+import { newShow, type Show } from "./tickets/sales";
 
 const icons = [
   MousePointer2,
@@ -185,6 +191,51 @@ async function openTickets() {
     notify((e as Error).message);
   } finally {
     opening.value = false;
+  }
+}
+const h5Modal = ref(false);
+const h5Shows = ref<Show[]>([]);
+const h5ShowIndex = ref(0);
+const h5Json = ref("");
+const h5Url = ref("");
+const h5Warnings = ref<string[]>([]);
+const h5Copied = ref("");
+
+async function rebuildH5Bundle() {
+  const draft = ed.exportPlan();
+  h5Warnings.value = findStandingOverlaps(draft);
+  const selectedShow = h5Shows.value[h5ShowIndex.value];
+  const bundle: PcH5Bundle = {
+    schema: "ep-pc-h5-v1",
+    plan: draft,
+    show: selectedShow,
+  };
+  h5Json.value = JSON.stringify(bundle, null, 2);
+  h5Url.value = await buildH5PreviewUrl(bundle);
+}
+
+async function openH5Export() {
+  h5Copied.value = "";
+  const draft = ed.exportPlan();
+  try {
+    const ws = await api.getWorkspace(draft);
+    h5Shows.value = ws.bindings.length
+      ? ws.bindings.map((b) => b.show)
+      : [newShow(draft, 0)];
+  } catch {
+    h5Shows.value = [newShow(draft, 0)];
+  }
+  h5ShowIndex.value = 0;
+  await rebuildH5Bundle();
+  h5Modal.value = true;
+}
+
+async function copyH5Text(text: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    h5Copied.value = `${label}已复制到剪贴板`;
+  } catch {
+    h5Copied.value = "请手动全选文本框复制";
   }
 }
 const sorting = ref<{ kind: "areas" | "bands"; i: number } | null>(null);
@@ -1072,6 +1123,14 @@ function restoreSeats(key?: string) {
       ><i />
       <button v-if="!preview && !snapshot" class="outline" @click="openTickets">
         <Ticket />关联票务
+      </button>
+      <button
+        v-if="!preview && !snapshot"
+        class="outline"
+        data-testid="btn-export-h5"
+        @click="openH5Export"
+      >
+        导出给 H5
       </button>
       <button class="outline" @click="togglePreview">
         <Eye />{{ preview ? "退出预览" : "预览" }}
@@ -2490,6 +2549,76 @@ function restoreSeats(key?: string) {
     :save-workspace="ed.saveWorkspace"
     @close="tickets = undefined"
   />
+  <ElDialog
+    v-model="h5Modal"
+    title="导出到 H5 观众选座端"
+    width="560px"
+    append-to-body
+  >
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <ElAlert
+        v-for="(w, idx) in h5Warnings"
+        :key="idx"
+        type="warning"
+        :closable="false"
+        :title="w"
+      />
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="font-size: 13px; color: #4b5563">关联场次规则：</span>
+        <select
+          v-model.number="h5ShowIndex"
+          style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6"
+          @change="rebuildH5Bundle"
+        >
+          <option v-for="(s, idx) in h5Shows" :key="s.id" :value="idx">
+            {{ s.name }}（{{ s.tickets.map((t) => t.name).join(" / ") }}）
+          </option>
+        </select>
+      </div>
+      <div>
+        <div style="font-size: 12px; color: #6b7280; margin-bottom: 4px">
+          H5 直达试选链接（含压缩后的完整 Plan + Show 快照）：
+        </div>
+        <div style="display: flex; gap: 8px">
+          <input
+            :value="h5Url"
+            readonly
+            data-testid="h5-export-url"
+            style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
+          />
+          <ElButton size="small" @click="copyH5Text(h5Url, '试选链接')">
+            复制链接
+          </ElButton>
+          <a
+            :href="h5Url"
+            target="_blank"
+            rel="noopener"
+            style="text-decoration: none"
+          >
+            <ElButton type="primary" size="small">在 H5 打开</ElButton>
+          </a>
+        </div>
+      </div>
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px">
+          <span style="font-size: 12px; color: #6b7280">完整快照 JSON（可粘贴到 H5 导入弹窗）：</span>
+          <ElButton size="small" @click="copyH5Text(h5Json, 'JSON 快照')">
+            复制 JSON
+          </ElButton>
+        </div>
+        <textarea
+          :value="h5Json"
+          readonly
+          rows="6"
+          data-testid="h5-export-json"
+          style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-family: monospace; font-size: 11px"
+        />
+      </div>
+      <div v-if="h5Copied" style="font-size: 12px; color: #10b981">
+        {{ h5Copied }}
+      </div>
+    </div>
+  </ElDialog>
 </template>
 <style scoped>
 .path-board {

@@ -9,6 +9,8 @@ import {
 } from "../src/domain/cart.ts";
 import { createMockBuyerApi } from "../src/data/mock.ts";
 import { BuyerApiError } from "../src/data/buyer-api.ts";
+import { decodeH5BundleParam, findStandingOverlaps } from "../src/data/bundle.ts";
+import pcDesignedRaw from "../src/fixtures/pc-designed.json" with { type: "json" };
 
 async function run() {
   let fakeNow = 1_700_000_000_000;
@@ -186,6 +188,47 @@ async function run() {
   );
   assert.equal(imported.seatCount, 482);
   assert.equal(imported.standingCount, 100);
+
+  // 6. PcH5Bundle 1:1 yuan-to-cents show sync & overlap detection
+  assert.equal(findStandingOverlaps(pcDesignedRaw).length, 0);
+  const overlappingPlan = structuredClone(pcDesignedRaw);
+  overlappingPlan.areas[0].blocks.push({
+    ...overlappingPlan.areas[0].blocks.find((b) => b.kind === "standing"),
+    id: "overlap-stand",
+    x: 0,
+    y: -80,
+  });
+  assert.ok(findStandingOverlaps(overlappingPlan).length > 0);
+
+  const pcBundle = {
+    schema: "ep-pc-h5-v1",
+    plan: pcDesignedRaw,
+    show: {
+      id: "pc-s1",
+      name: "PC 同步测试场 · 20:00",
+      limit: 4,
+      preventSingles: true,
+      extra: { name: "场刊", price: 35 },
+      tickets: [
+        { id: "t-full", name: "成人票", price: 420, perOrder: null, quota: null },
+        { id: "t-free", name: "赠票", price: 0, perOrder: 1, quota: null },
+      ],
+      links: {
+        "0": { "t-full": 680 },
+        "1": { "t-full": null, "t-free": 0 },
+      },
+    },
+  };
+  const b64 = Buffer.from(JSON.stringify(pcBundle)).toString("base64url");
+  const decoded = await decodeH5BundleParam(`raw_${b64}`);
+  const bundleImport = api.importCustomPlan(decoded);
+  assert.equal(bundleImport.overlapWarnings.length, 0);
+  const syncedCat = await api.getCatalog("pc-custom");
+  assert.equal(syncedCat.show.limit, 4);
+  assert.equal(syncedCat.show.extra?.priceCents, 3500);
+  assert.equal(priceOptions(syncedCat.show, "0")[0].unitCents, 68000);
+  assert.equal(priceOptions(syncedCat.show, "1")[0].unitCents, 42000); // null inherited
+  assert.equal(priceOptions(syncedCat.show, "1")[1].unitCents, 0);
 
   console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
 }

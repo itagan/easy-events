@@ -43,14 +43,25 @@ const sheetInitialQty = ref(1);
 const sheetInitialTicketId = ref<string | undefined>(undefined);
 
 watch(
-  showIdParam,
-  async (id) => {
+  [showIdParam, () => route.query.bundle] as const,
+  async ([id, bundle]) => {
     mapReady.value = false;
     webglError.value =
       route.query.mockFailWebgl === "1"
         ? "WebGL 初始化受限"
         : null;
     store.fallbackListMode = !!webglError.value;
+    if (typeof bundle === "string" && bundle.length > 0) {
+      try {
+        const res = await store.importBundleFromParam(bundle);
+        if (res?.overlapWarnings.length) {
+          showToast(res.overlapWarnings[0]);
+        }
+        return;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "快照链接解析失败");
+      }
+    }
     await store.loadShow(id);
   },
   { immediate: true },
@@ -417,6 +428,10 @@ async function handleSimClaim() {
         </div>
       </div>
 
+      <div v-if="store.overlapWarnings.length" class="overlap-bar" data-testid="overlap-warning">
+        <span>⚠ {{ store.overlapWarnings[0] }}</span>
+      </div>
+
       <div v-if="store.hasConflicts" class="conflict-bar">
         <span>部分已选座位状态已变化，请先移除冲突座位</span>
         <button type="button" class="conflict-btn" @click="store.clearConflicts()">
@@ -731,6 +746,15 @@ async function handleSimClaim() {
   color: #991b1b;
   font-size: 12px;
   border-bottom: 1px solid #fecaca;
+}
+
+.overlap-bar {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  border-bottom: 1px solid #fde68a;
 }
 
 .conflict-btn {

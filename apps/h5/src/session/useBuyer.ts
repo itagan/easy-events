@@ -26,6 +26,7 @@ import {
 } from "../data/buyer-api";
 import { createMockBuyerApi } from "../data/mock";
 import { createHttpBuyerApi } from "../data/http";
+import { decodeH5BundleParam } from "../data/bundle";
 import type { ShowSummary } from "../fixtures/demos";
 
 export const INVENTORY_STYLE_PALETTE = [
@@ -56,6 +57,8 @@ export const useBuyerStore = defineStore("buyer", () => {
 
   const loading = ref(false);
   const errorMessage = ref<string | null>(null);
+  const overlapWarnings = ref<string[]>([]);
+  let lastBundleParam: string | null = null;
   const shows = ref<ShowSummary[]>([]);
   const showId = ref<string>("demo-a");
   const revision = ref<number>(0);
@@ -466,14 +469,23 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
     const mockApi = api as ReturnType<typeof createMockBuyerApi>;
     const res = mockApi.importCustomPlan(planJson);
+    overlapWarnings.value = res.overlapWarnings;
     await loadShow(res.showId, false);
     return res;
+  }
+
+  async function importBundleFromParam(encoded: string) {
+    if (!encoded || encoded === lastBundleParam) return;
+    lastBundleParam = encoded;
+    const json = await decodeH5BundleParam(encoded);
+    return importCustomPlan(json);
   }
 
   return {
     api,
     loading,
     errorMessage,
+    overlapWarnings,
     shows,
     showId,
     revision,
@@ -510,5 +522,6 @@ export const useBuyerStore = defineStore("buyer", () => {
     simulateExpireActiveLock,
     recommendContiguous,
     importCustomPlan,
+    importBundleFromParam,
   };
 });
