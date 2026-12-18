@@ -376,7 +376,17 @@ async function handleSimClaim() {
       </button>
       <div class="nav-center">
         <div class="nav-title">{{ store.show?.title || "选座购票" }}</div>
-        <div class="nav-sub">{{ store.show?.name || "" }}</div>
+        <div class="nav-sub">
+          <span>{{ store.show?.name || "" }}</span>
+          <span
+            class="live-badge"
+            :class="{ 'is-live': sseConnected && !isOffline }"
+            data-testid="live-sync-status"
+          >
+            <i class="live-dot" />
+            {{ isOffline ? "离线" : sseConnected ? "实时" : "同步中" }}
+          </span>
+        </div>
       </div>
       <div class="nav-right">
         <button
@@ -677,6 +687,35 @@ async function handleSimClaim() {
 .nav-sub {
   font-size: 11px;
   color: #6b7280;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 15px;
+}
+
+.live-badge.is-live {
+  color: #047857;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .nav-right {

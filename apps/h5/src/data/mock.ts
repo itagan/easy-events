@@ -12,6 +12,7 @@ import {
   BuyerApiError,
   type BuyerApi,
   type CatalogSnapshot,
+  type InventoryPushEvent,
   type InventorySnapshot,
   type LockItem,
   type LockReceipt,
@@ -51,6 +52,25 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
   let locks = new Map<string, StoredLock>();
   let orders = new Map<string, OrderReceipt>();
   let idempotency = new Map<string, { payloadHash: string; result: unknown }>();
+  const eventListeners = new Map<string, Set<(event: InventoryPushEvent) => void>>();
+
+  function emitInventory(
+    showId: string,
+    action: InventoryPushEvent["action"],
+    stockVersion: number,
+    placeIds: string[],
+  ) {
+    const set = eventListeners.get(showId);
+    if (!set || set.size === 0) return;
+    const ev: InventoryPushEvent = {
+      showId,
+      stockVersion,
+      action,
+      placeIds,
+      at: new Date(now()).toISOString(),
+    };
+    for (const fn of set) fn(ev);
+  }
 
   function initState() {
     catalogs = createDemoCatalogs();
@@ -392,7 +412,26 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
         const p = inv.get(id);
         if (p) p.status = "SOLD";
       }
-      stockVersions.set(showId, (stockVersions.get(showId) ?? 1) + 1);
+      const nextVer = (stockVersions.get(showId) ?? 1) + 1;
+      stockVersions.set(showId, nextVer);
+      emitInventory(showId, "SOLD", nextVer, placeIds);
+    },
+    subscribeInventory(showId, onEvent, onStatus) {
+      let set = eventListeners.get(showId);
+      if (!set) {
+        set = new Set();
+        eventListeners.set(showId, set);
+      }
+      set.add(onEvent);
+      onStatus?.(true);
+      return () => {
+        const current = eventListeners.get(showId);
+        if (current) {
+          current.delete(onEvent);
+          if (current.size === 0) eventListeners.delete(showId);
+        }
+        onStatus?.(false);
+      };
     },
     simulateExpireLock(lockId: string) {
       const lock = locks.get(lockId);
