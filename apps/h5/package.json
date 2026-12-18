@@ -1,0 +1,31 @@
+{
+  "name": "@ep/h5",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "tsx tests/unit.mjs && node tests/e2e.mjs",
+    "prebuild": "npm --prefix ../.. run api:types",
+    "pretypecheck": "npm --prefix ../.. run api:types",
+    "predev": "npm --prefix ../.. run api:types"
+  },
+  "dependencies": {
+    "@ep/venue-sdk": "*",
+    "openapi-fetch": "^0.14.0",
+    "pinia": "^3.0.2",
+    "vant": "^4.9.16",
+    "vue": "3.5.44",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "5.2.4",
+    "playwright": "^1.51.1",
+    "tsx": "^4.23.15",
+    "typescript": "5.6.3",
+    "vite": "^5.4.11",
+    "vue-tsc": "2.2.12"
+  }
+}

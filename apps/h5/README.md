@@ -1,5 +1,30 @@
-# H5 观众端（预留）
+# EasyEvents H5 观众选座端 (`@ep/h5`)
 
-计划在此独立初始化 Vue 3 + Vant 4 + Vite 应用，使用自己的依赖、构建配置与入口。通过本地 @ep/venue-sdk 接入只读 Viewer，应用层负责选座和交易。本阶段未安装移动端依赖。
+基于 **Vue 3 + TypeScript（严格模式）+ Vite + Vant 4 + Pinia + Vue Router 4** 构建的独立移动端观众选座应用，底层通过 `@ep/venue-sdk` 与 `@ep/venue-sdk/viewer` 复用共享座位图渲染与触摸手势能力。
 
-请先阅读 [H5 技术架构与开发交接](../../docs/h5-handoff.md)，包含可交给开发 AI 的任务、SDK 适配示例、Mock 与 HTTP 边界、分阶段验收清单。
+详细架构与接口约定见 [H5 技术架构与开发交接](../../docs/h5-handoff.md)。
+
+## 本地启动与预览
+
+在仓库根目录执行：
+
+```sh
+npm run dev:h5
+```
+
+打开内置浏览器或移动端调试工具访问：
+- **小剧院（直接选座模式）**：`http://localhost:5181/#/shows/demo-a/seats`
+- **大型体育场（先看台后选座模式）**：`http://localhost:5181/#/shows/demo-b/seats`
+- **WebGL 降级列表模式演示**：`http://localhost:5181/#/shows/demo-a/seats?mockFailWebgl=1`
+
+## 环境变量
+
+- `VITE_DATA_SOURCE`：`mock`（默认）或 `http`
+- `VITE_API_BASE_URL`：HTTP 适配器基址，默认 `/api/v1`
+
+## 验证命令
+
+```sh
+npm run build:h5   # 构建共享 SDK、生成 OpenAPI 类型并执行 vue-tsc + vite build
+npm run test:h5    # 运行领域规则/Mock 交易单测与 Playwright 移动端回归 (360/390/430px)
+```

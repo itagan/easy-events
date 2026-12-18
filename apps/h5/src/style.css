@@ -1,0 +1,60 @@
+:root {
+  --ep-brand: #ff3b5c;
+  --ep-brand-dark: #e11d48;
+  --ep-indigo: #4f46e5;
+  --ep-emerald: #10b981;
+  --ep-amber: #f59e0b;
+  --ep-sky: #0ea5e9;
+  --ep-ink: #111827;
+  --ep-muted: #6b7280;
+  --ep-bg: #f5f6f8;
+  --ep-card: #ffffff;
+  --ep-border: #e5e7eb;
+  --van-primary-color: #ff3b5c;
+  --van-button-primary-background: #ff3b5c;
+  --van-button-primary-border-color: #ff3b5c;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text",
+    "Helvetica Neue", Arial, sans-serif;
+  background: var(--ep-bg);
+  color: var(--ep-ink);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.h5-page {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ep-bg);
+  overflow: hidden;
+}
+
+.h5-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

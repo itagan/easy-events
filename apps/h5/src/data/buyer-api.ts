@@ -1,0 +1,96 @@
+import type { VenueDocument } from "@ep/venue-sdk";
+import type { PlaceInventory } from "../domain/cart";
+import type { ShowConfig } from "../domain/pricing";
+import type { ShowSummary } from "../fixtures/demos";
+
+export class BuyerApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: {
+      placeIds?: string[];
+      currentRevision?: number;
+      retryable?: boolean;
+      requestId?: string;
+    },
+  ) {
+    super(message);
+    this.name = "BuyerApiError";
+  }
+}
+
+export interface CatalogSnapshot {
+  showId: string;
+  revision: number;
+  document: VenueDocument;
+  show: ShowConfig;
+}
+
+export interface InventorySnapshot {
+  showId: string;
+  revision: number;
+  stockVersion: number;
+  places: PlaceInventory[];
+}
+
+export interface LockItem {
+  placeId: string;
+  ticketId: string;
+  qty: number;
+  unitCents: number;
+  lineCents: number;
+}
+
+export interface LockReceipt {
+  lockId: string;
+  showId: string;
+  revision: number;
+  stockVersion: number;
+  items: LockItem[];
+  subtotalCents: number;
+  serverTime: string;
+  expiresAt: string;
+}
+
+export interface OrderReceipt {
+  orderId: string;
+  showId: string;
+  lockId: string;
+  revision: number;
+  version: number;
+  items: LockItem[];
+  extraQty: number;
+  extraCents: number;
+  totalCents: number;
+  createdAt: string;
+  simulated: boolean;
+}
+
+export interface BuyerApi {
+  readonly mode: "mock" | "http";
+  listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]>;
+  getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot>;
+  getInventory(showId: string, signal?: AbortSignal): Promise<InventorySnapshot>;
+  createLock(
+    showId: string,
+    input: {
+      revision: number;
+      items: { placeId: string; ticketId: string; qty: number }[];
+      idempotencyKey: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<LockReceipt>;
+  getLock(showId: string, lockId: string, signal?: AbortSignal): Promise<LockReceipt>;
+  releaseLock(showId: string, lockId: string): Promise<void>;
+  createOrder(
+    showId: string,
+    input: {
+      lockId: string;
+      extraQty: number;
+      idempotencyKey: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<OrderReceipt>;
+  getOrder(showId: string, orderId: string, signal?: AbortSignal): Promise<OrderReceipt>;
+}

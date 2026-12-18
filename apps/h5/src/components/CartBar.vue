@@ -1,0 +1,282 @@
+<script setup lang="ts">
+import { ref } from "vue";
+import { Button as VanButton, Popup as VanPopup, Empty as VanEmpty } from "vant";
+import type { CartItem } from "../domain/cart";
+import type { PlaceIndex } from "../domain/places";
+import { formatCents, resolveUnitCents, type ShowConfig } from "../domain/pricing";
+
+const props = defineProps<{
+  cart: readonly CartItem[];
+  places: PlaceIndex;
+  show: ShowConfig;
+  totalQty: number;
+  subtotalCents: number;
+  hasConflicts: boolean;
+  submitting: boolean;
+}>();
+
+const emit = defineEmits<{
+  locate: [placeId: string];
+  remove: [placeId: string, ticketId: string];
+  switchTicket: [placeId: string, currentTicketId: string];
+  checkout: [];
+}>();
+
+const drawerOpen = ref(false);
+
+function placeTitle(item: CartItem): string {
+  const p = props.places.byId.get(item.placeId);
+  if (!p) return item.placeId;
+  if (p.kind === "standing") return `${p.sectionName}（站区 ×${item.qty}）`;
+  return `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
+}
+
+function ticketName(ticketId: string): string {
+  return props.show.tickets.find((t) => t.id === ticketId)?.name ?? ticketId;
+}
+
+function linePrice(item: CartItem): string {
+  const p = props.places.byId.get(item.placeId);
+  if (!p) return "¥0";
+  const unit = resolveUnitCents(props.show, p.styleId, item.ticketId) ?? 0;
+  return formatCents(unit * item.qty);
+}
+
+function canSwitchTicket(item: CartItem): boolean {
+  const p = props.places.byId.get(item.placeId);
+  if (!p) return false;
+  const links = props.show.linksCents[p.styleId];
+  return links ? Object.keys(links).length > 1 : false;
+}
+</script>
+
+<template>
+  <div class="cart-bar safe-bottom">
+    <div class="cart-bar-inner">
+      <button
+        type="button"
+        class="cart-summary-trigger"
+        data-testid="cart-drawer-trigger"
+        @click="drawerOpen = true"
+      >
+        <div class="cart-count">
+          {{ totalQty > 0 ? `已选 ${totalQty} 张 · 查看明细 ⌃` : "未选座位 · 请在图区点选" }}
+        </div>
+        <div class="cart-total tnum">{{ formatCents(subtotalCents) }}</div>
+      </button>
+
+      <van-button
+        type="primary"
+        round
+        class="checkout-btn"
+        :disabled="totalQty === 0 || hasConflicts"
+        :loading="submitting"
+        data-testid="btn-checkout"
+        @click="emit('checkout')"
+      >
+        确认选座
+      </van-button>
+    </div>
+
+    <van-popup
+      v-model:show="drawerOpen"
+      position="bottom"
+      round
+      safe-area-inset-bottom
+      :style="{ maxHeight: '72%' }"
+    >
+      <div class="drawer-header">
+        <span class="drawer-title">已选明细 ({{ totalQty }} 张)</span>
+        <button type="button" class="drawer-close" @click="drawerOpen = false">✕</button>
+      </div>
+      <div class="drawer-body">
+        <van-empty v-if="cart.length === 0" description="暂未选择任何座位" />
+        <div
+          v-for="item in cart"
+          :key="`${item.placeId}:${item.ticketId}`"
+          class="drawer-item"
+          :class="{ 'is-conflict': !!item.conflictReason }"
+        >
+          <div class="drawer-item-info">
+            <div class="drawer-item-title">{{ placeTitle(item) }}</div>
+            <div class="drawer-item-sub">
+              <span class="tnum">{{ linePrice(item) }}</span>
+              <button
+                v-if="canSwitchTicket(item)"
+                type="button"
+                class="ticket-chip"
+                @click="emit('switchTicket', item.placeId, item.ticketId)"
+              >
+                {{ ticketName(item.ticketId) }} ▾
+              </button>
+              <span v-else>{{ ticketName(item.ticketId) }}</span>
+              <span v-if="item.conflictReason" class="conflict-text">
+                {{ item.conflictReason }}
+              </span>
+            </div>
+          </div>
+          <div class="drawer-item-actions">
+            <button
+              v-if="item.kind === 'seat'"
+              type="button"
+              class="mini-action"
+              @click="
+                drawerOpen = false;
+                emit('locate', item.placeId);
+              "
+            >
+              定位
+            </button>
+            <button
+              type="button"
+              class="mini-action"
+              @click="emit('remove', item.placeId, item.ticketId)"
+            >
+              移除
+            </button>
+          </div>
+        </div>
+      </div>
+    </van-popup>
+  </div>
+</template>
+
+<style scoped>
+.cart-bar {
+  flex-shrink: 0;
+  background: #ffffff;
+  border-top: 1px solid #e5e7eb;
+  box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.06);
+  z-index: 15;
+}
+
+.cart-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.cart-summary-trigger {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.cart-count {
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.cart-total {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.checkout-btn {
+  min-width: 112px;
+  height: 44px;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.drawer-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.drawer-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: #f0f2f5;
+  cursor: pointer;
+}
+
+.drawer-body {
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.drawer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f5f6f8;
+  border: 1px solid #e5e7eb;
+}
+
+.drawer-item.is-conflict {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.drawer-item-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.drawer-item-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.ticket-chip {
+  border: none;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #eef2ff;
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conflict-text {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.drawer-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mini-action {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+</style>

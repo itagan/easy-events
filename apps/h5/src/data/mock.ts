@@ -1,0 +1,383 @@
+import { buildPlaceIndex } from "../domain/places";
+import { resolveUnitCents } from "../domain/pricing";
+import { countAccessible, type PlaceInventory } from "../domain/cart";
+import { createDemoCatalogs, type DemoCatalog, type ShowSummary } from "../fixtures/demos";
+import {
+  BuyerApiError,
+  type BuyerApi,
+  type CatalogSnapshot,
+  type InventorySnapshot,
+  type LockItem,
+  type LockReceipt,
+  type OrderReceipt,
+} from "./buyer-api";
+import { normalizeCatalog, normalizeInventory } from "./normalize";
+
+interface StoredLock extends LockReceipt {
+  expiresAtMs: number;
+  consumed: boolean;
+}
+
+export interface MockOptions {
+  lockTtlMs?: number;
+  now?: () => number;
+}
+
+export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
+  simulateClaimSeats(showId: string, placeIds: string[]): void;
+  simulateExpireLock(lockId: string): void;
+  simulateReset(): void;
+} {
+  const lockTtlMs = options.lockTtlMs ?? 15 * 60 * 1000;
+  const now = options.now ?? (() => Date.now());
+
+  let catalogs = createDemoCatalogs();
+  let stockVersions = new Map<string, number>();
+  let inventories = new Map<string, Map<string, PlaceInventory>>();
+  let locks = new Map<string, StoredLock>();
+  let orders = new Map<string, OrderReceipt>();
+  let idempotency = new Map<string, { payloadHash: string; result: unknown }>();
+
+  function initState() {
+    catalogs = createDemoCatalogs();
+    stockVersions = new Map();
+    inventories = new Map();
+    locks = new Map();
+    orders = new Map();
+    idempotency = new Map();
+    for (const [showId, cat] of catalogs.entries()) {
+      stockVersions.set(showId, cat.initialStockVersion);
+      inventories.set(
+        showId,
+        new Map(cat.initialInventory.map((p) => [p.placeId, { ...p }])),
+      );
+    }
+  }
+  initState();
+
+  function sweepExpiredLocks() {
+    const t = now();
+    for (const lock of locks.values()) {
+      if (!lock.consumed && lock.expiresAtMs <= t) {
+        releaseLockInternal(lock);
+      }
+    }
+  }
+
+  function releaseLockInternal(lock: StoredLock) {
+    const inv = inventories.get(lock.showId);
+    if (!inv) return;
+    let changed = false;
+    for (const item of lock.items) {
+      const p = inv.get(item.placeId);
+      if (!p) continue;
+      if (p.remaining !== undefined) {
+        p.remaining += item.qty;
+        changed = true;
+      } else if (p.status === "LOCKED") {
+        p.status = "AVAILABLE";
+        changed = true;
+      }
+    }
+    if (changed) {
+      stockVersions.set(lock.showId, (stockVersions.get(lock.showId) ?? 1) + 1);
+    }
+    locks.delete(lock.lockId);
+  }
+
+  function getCatalogOrThrow(showId: string): DemoCatalog {
+    const cat = catalogs.get(showId);
+    if (!cat) {
+      throw new BuyerApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
+    return cat;
+  }
+
+  async function listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const list: ShowSummary[] = [];
+    for (const cat of catalogs.values()) {
+      if (planId && cat.show.planId !== planId) continue;
+      list.push({
+        id: cat.show.id,
+        planId: cat.show.planId,
+        name: cat.show.name,
+        title: cat.show.title,
+        venueName: cat.show.venueName,
+        startsAt: cat.show.startsAt,
+        timeZone: cat.show.timeZone,
+        statusLabel: cat.show.id.endsWith("-2") ? "仅剩少量" : "热卖中",
+        revision: cat.revision,
+      });
+    }
+    return list;
+  }
+
+  async function getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const cat = getCatalogOrThrow(showId);
+    return normalizeCatalog(
+      { revision: cat.revision, map: cat.plan, show: cat.show },
+      showId,
+    );
+  }
+
+  async function getInventory(showId: string, signal?: AbortSignal): Promise<InventorySnapshot> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    sweepExpiredLocks();
+    const cat = getCatalogOrThrow(showId);
+    const inv = inventories.get(showId)!;
+    return normalizeInventory(
+      {
+        revision: cat.revision,
+        stockVersion: stockVersions.get(showId) ?? cat.initialStockVersion,
+        places: Array.from(inv.values()).map((p) => ({ ...p })),
+      },
+      showId,
+    );
+  }
+
+  async function createLock(
+    showId: string,
+    input: {
+      revision: number;
+      items: { placeId: string; ticketId: string; qty: number }[];
+      idempotencyKey: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<LockReceipt> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    sweepExpiredLocks();
+
+    const idemKey = `lock:${showId}:${input.idempotencyKey}`;
+    const payloadHash = JSON.stringify({ revision: input.revision, items: input.items });
+    const cached = idempotency.get(idemKey);
+    if (cached) {
+      if (cached.payloadHash !== payloadHash) {
+        throw new BuyerApiError(409, "IDEMPOTENCY_CONFLICT", "幂等键与请求内容不匹配");
+      }
+      return cached.result as LockReceipt;
+    }
+
+    const cat = getCatalogOrThrow(showId);
+    if (input.revision !== cat.revision) {
+      throw new BuyerApiError(409, "REVISION_CONFLICT", "场次座位配置已更新，请重新核对", {
+        currentRevision: cat.revision,
+      });
+    }
+    if (!input.items.length) {
+      throw new BuyerApiError(422, "VALIDATION_FAILED", "请至少选择一个座位");
+    }
+
+    const catalogSnap = await getCatalog(showId);
+    const places = buildPlaceIndex(catalogSnap.document);
+    const inv = inventories.get(showId)!;
+
+    // Validate limits & accessible pairing
+    const totalQty = input.items.reduce((s, it) => s + it.qty, 0);
+    if (cat.show.limit !== null && totalQty > cat.show.limit) {
+      throw new BuyerApiError(422, "LIMIT_EXCEEDED", `每单最多限购 ${cat.show.limit} 张`);
+    }
+
+    const { wheelchair, companion } = countAccessible(
+      input.items.map((it) => ({
+        placeId: it.placeId,
+        kind: places.byId.get(it.placeId)?.kind ?? "seat",
+        ticketId: it.ticketId,
+        qty: it.qty,
+      })),
+      places,
+    );
+    if (companion > wheelchair) {
+      throw new BuyerApiError(422, "COMPANION_REQUIRED", "陪同座数量不能超过轮椅席位");
+    }
+
+    const conflictIds: string[] = [];
+    const lockItems: LockItem[] = [];
+    let subtotalCents = 0;
+
+    for (const reqItem of input.items) {
+      const place = places.byId.get(reqItem.placeId);
+      const pInv = inv.get(reqItem.placeId);
+      if (!place || !pInv || pInv.status !== "AVAILABLE") {
+        conflictIds.push(reqItem.placeId);
+        continue;
+      }
+      if (place.kind === "standing") {
+        const rem = pInv.remaining ?? place.capacity;
+        if (reqItem.qty > rem) {
+          conflictIds.push(reqItem.placeId);
+          continue;
+        }
+      } else if (reqItem.qty !== 1) {
+        throw new BuyerApiError(422, "VALIDATION_FAILED", "指定座数量必须为 1");
+      }
+      const unitCents = resolveUnitCents(cat.show, place.styleId, reqItem.ticketId);
+      if (unitCents === null) {
+        throw new BuyerApiError(422, "VALIDATION_FAILED", "所选票种无效");
+      }
+      const lineCents = unitCents * reqItem.qty;
+      subtotalCents += lineCents;
+      lockItems.push({
+        placeId: reqItem.placeId,
+        ticketId: reqItem.ticketId,
+        qty: reqItem.qty,
+        unitCents,
+        lineCents,
+      });
+    }
+
+    if (conflictIds.length > 0) {
+      throw new BuyerApiError(409, "SEAT_UNAVAILABLE", "部分座位已被抢占或余票不足", {
+        placeIds: conflictIds,
+      });
+    }
+
+    // Apply lock mutations atomically
+    for (const li of lockItems) {
+      const pInv = inv.get(li.placeId)!;
+      if (pInv.remaining !== undefined) {
+        pInv.remaining -= li.qty;
+      } else {
+        pInv.status = "LOCKED";
+      }
+    }
+
+    const nextVer = (stockVersions.get(showId) ?? 1) + 1;
+    stockVersions.set(showId, nextVer);
+
+    const t = now();
+    const expiresAtMs = t + lockTtlMs;
+    const lockId = `lk-${Math.random().toString(36).slice(2, 8)}`;
+    const receipt: StoredLock = {
+      lockId,
+      showId,
+      revision: cat.revision,
+      stockVersion: nextVer,
+      items: lockItems,
+      subtotalCents,
+      serverTime: new Date(t).toISOString(),
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      expiresAtMs,
+      consumed: false,
+    };
+    locks.set(lockId, receipt);
+    idempotency.set(idemKey, { payloadHash, result: receipt });
+    return receipt;
+  }
+
+  async function getLock(showId: string, lockId: string): Promise<LockReceipt> {
+    sweepExpiredLocks();
+    const lock = locks.get(lockId);
+    if (!lock || lock.showId !== showId) {
+      throw new BuyerApiError(410, "LOCK_EXPIRED", "锁座已过期或已释放");
+    }
+    if (lock.consumed) {
+      throw new BuyerApiError(409, "LOCK_CONSUMED", "该锁座单已提交生成订单");
+    }
+    return {
+      ...lock,
+      serverTime: new Date(now()).toISOString(),
+    };
+  }
+
+  async function releaseLock(showId: string, lockId: string): Promise<void> {
+    const lock = locks.get(lockId);
+    if (!lock || lock.showId !== showId || lock.consumed) return;
+    releaseLockInternal(lock);
+  }
+
+  async function createOrder(
+    showId: string,
+    input: { lockId: string; extraQty: number; idempotencyKey: string },
+    signal?: AbortSignal,
+  ): Promise<OrderReceipt> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    sweepExpiredLocks();
+
+    const idemKey = `order:${showId}:${input.idempotencyKey}`;
+    const payloadHash = JSON.stringify({ lockId: input.lockId, extraQty: input.extraQty });
+    const cached = idempotency.get(idemKey);
+    if (cached) {
+      if (cached.payloadHash !== payloadHash) {
+        throw new BuyerApiError(409, "IDEMPOTENCY_CONFLICT", "订单幂等键冲突");
+      }
+      return cached.result as OrderReceipt;
+    }
+
+    const lock = locks.get(input.lockId);
+    if (!lock || lock.showId !== showId) {
+      throw new BuyerApiError(410, "LOCK_EXPIRED", "锁座已过期，请重新选座");
+    }
+    if (lock.consumed) {
+      throw new BuyerApiError(409, "LOCK_CONSUMED", "该锁座单已下单，请勿重复提交");
+    }
+
+    const cat = getCatalogOrThrow(showId);
+    const inv = inventories.get(showId)!;
+    for (const item of lock.items) {
+      const pInv = inv.get(item.placeId);
+      if (pInv && pInv.remaining === undefined) {
+        pInv.status = "SOLD";
+      }
+    }
+    lock.consumed = true;
+    stockVersions.set(showId, (stockVersions.get(showId) ?? 1) + 1);
+
+    const extraUnit = cat.show.extra?.priceCents ?? 0;
+    const extraCents = Math.max(0, input.extraQty) * extraUnit;
+    const orderId = `ORD-SIM-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const receipt: OrderReceipt = {
+      orderId,
+      showId,
+      lockId: lock.lockId,
+      revision: lock.revision,
+      version: 1,
+      items: lock.items,
+      extraQty: input.extraQty,
+      extraCents,
+      totalCents: lock.subtotalCents + extraCents,
+      createdAt: new Date(now()).toISOString(),
+      simulated: true,
+    };
+    orders.set(orderId, receipt);
+    idempotency.set(idemKey, { payloadHash, result: receipt });
+    return receipt;
+  }
+
+  async function getOrder(showId: string, orderId: string): Promise<OrderReceipt> {
+    const ord = orders.get(orderId);
+    if (!ord || ord.showId !== showId) {
+      throw new BuyerApiError(404, "NOT_FOUND", "模拟订单不存在");
+    }
+    return ord;
+  }
+
+  return {
+    mode: "mock",
+    listShows,
+    getCatalog,
+    getInventory,
+    createLock,
+    getLock,
+    releaseLock,
+    createOrder,
+    getOrder,
+    simulateClaimSeats(showId: string, placeIds: string[]) {
+      const inv = inventories.get(showId);
+      if (!inv) return;
+      for (const id of placeIds) {
+        const p = inv.get(id);
+        if (p) p.status = "SOLD";
+      }
+      stockVersions.set(showId, (stockVersions.get(showId) ?? 1) + 1);
+    },
+    simulateExpireLock(lockId: string) {
+      const lock = locks.get(lockId);
+      if (lock && !lock.consumed) {
+        releaseLockInternal(lock);
+      }
+    },
+    simulateReset: initState,
+  };
+}

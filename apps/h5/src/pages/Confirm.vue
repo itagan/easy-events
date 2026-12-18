@@ -1,0 +1,324 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { Button as VanButton, Checkbox as VanCheckbox, showToast } from "vant";
+import { useBuyerStore } from "../session/useBuyer";
+import { formatCents } from "../domain/pricing";
+
+const route = useRoute();
+const router = useRouter();
+const store = useBuyerStore();
+
+const showIdParam = computed(() => String(route.params.showId || "demo-a"));
+const lockIdParam = computed(() => String(route.params.lockId || ""));
+
+const remainingSec = ref(900);
+const expired = ref(false);
+const submitting = ref(false);
+
+let timer: number | undefined;
+let baseRemainingMs = 900_000;
+let baseMonoMs = performance.now();
+
+function updateClock() {
+  const elapsed = performance.now() - baseMonoMs;
+  const leftMs = Math.max(0, baseRemainingMs - elapsed);
+  remainingSec.value = Math.ceil(leftMs / 1000);
+  if (leftMs <= 0) {
+    expired.value = true;
+    if (timer) clearInterval(timer);
+  }
+}
+
+async function hydrateLock() {
+  if (!store.show) {
+    await store.loadShow(showIdParam.value);
+  }
+  try {
+    const lock = await store.syncLock(lockIdParam.value);
+    const serverMs = Date.parse(lock.serverTime);
+    const expMs = Date.parse(lock.expiresAt);
+    baseRemainingMs = Math.max(0, expMs - serverMs);
+    baseMonoMs = performance.now();
+    expired.value = baseRemainingMs <= 0;
+    updateClock();
+  } catch (err) {
+    expired.value = true;
+    remainingSec.value = 0;
+    showToast(err instanceof Error ? err.message : "锁座已失效");
+  }
+}
+
+onMounted(() => {
+  void hydrateLock();
+  timer = window.setInterval(updateClock, 500);
+});
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer);
+});
+
+const countdownText = computed(() => {
+  const m = String(Math.floor(remainingSec.value / 60)).padStart(2, "0");
+  const s = String(remainingSec.value % 60).padStart(2, "0");
+  return `${m}:${s}`;
+});
+
+const totalCents = computed(() => {
+  const sub = store.activeLock?.subtotalCents ?? store.subtotalCents;
+  const extraUnit = store.show?.extra?.priceCents ?? 0;
+  return sub + store.lockExtraQty * extraUnit;
+});
+
+function itemLabel(placeId: string): string {
+  const p = store.places?.byId.get(placeId);
+  if (!p) return placeId;
+  if (p.kind === "standing") return p.sectionName;
+  return `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
+}
+
+function ticketLabel(ticketId: string): string {
+  return store.show?.tickets.find((t) => t.id === ticketId)?.name ?? ticketId;
+}
+
+async function handleBackToSeats() {
+  await store.cancelLock();
+  void router.replace(`/shows/${showIdParam.value}/seats`);
+}
+
+async function handleSubmit() {
+  if (submitting.value || expired.value) return;
+  submitting.value = true;
+  try {
+    const order = await store.submitOrder();
+    await router.replace(`/shows/${showIdParam.value}/orders/${order.orderId}`);
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "提交失败，请重试");
+    if (err instanceof Error && err.message.includes("过期")) {
+      expired.value = true;
+    }
+  } finally {
+    submitting.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="h5-page">
+    <header class="confirm-nav">
+      <button type="button" class="back-btn" @click="handleBackToSeats">←</button>
+      <div class="nav-mid">
+        <div class="nav-t">确认订单</div>
+        <div class="nav-s">锁座单号 {{ lockIdParam }}</div>
+      </div>
+    </header>
+
+    <div class="countdown-bar" :class="{ 'is-expired': expired }" data-testid="lock-countdown">
+      <span>{{ expired ? "锁座已超时，座位已释放" : "座位已锁定，请在倒计时内提交" }}</span>
+      <span class="tnum">{{ countdownText }}</span>
+    </div>
+
+    <div class="h5-scroll">
+      <div class="sim-banner">
+        本地模拟核单演示：不连接真实支付通道，不产生真实扣款。
+      </div>
+
+      <section v-if="store.show" class="card">
+        <div class="card-title">{{ store.show.title }}</div>
+        <div class="meta-line">{{ store.show.name }} · {{ store.show.venueName }}</div>
+      </section>
+
+      <section v-if="store.activeLock" class="card">
+        <div class="card-title">已锁明细 ({{ store.activeLock.items.length }} 项)</div>
+        <div
+          v-for="item in store.activeLock.items"
+          :key="`${item.placeId}:${item.ticketId}`"
+          class="lock-row"
+        >
+          <div>
+            <div class="lr-name">{{ itemLabel(item.placeId) }} ×{{ item.qty }}</div>
+            <div class="lr-ticket">{{ ticketLabel(item.ticketId) }}</div>
+          </div>
+          <div class="tnum lr-price">{{ formatCents(item.lineCents) }}</div>
+        </div>
+      </section>
+
+      <section v-if="store.show?.extra" class="card">
+        <div class="card-title">可选附加项</div>
+        <div class="extra-row">
+          <div>
+            <div class="lr-name">{{ store.show.extra.name }}</div>
+            <div class="lr-ticket tnum">{{ formatCents(store.show.extra.priceCents) }}</div>
+          </div>
+          <van-checkbox
+            :model-value="store.lockExtraQty > 0"
+            @update:model-value="(v) => (store.lockExtraQty = v ? 1 : 0)"
+          />
+        </div>
+      </section>
+      <div style="height: 16px" />
+    </div>
+
+    <footer class="confirm-bar safe-bottom">
+      <div class="bar-inner">
+        <div>
+          <div class="bar-label">模拟应付总额</div>
+          <div class="bar-price tnum">{{ formatCents(totalCents) }}</div>
+        </div>
+        <van-button
+          v-if="expired"
+          type="primary"
+          round
+          @click="handleBackToSeats"
+        >
+          返回重新选座
+        </van-button>
+        <van-button
+          v-else
+          type="primary"
+          round
+          :loading="submitting"
+          data-testid="btn-submit-order"
+          @click="handleSubmit"
+        >
+          提交模拟订单
+        </van-button>
+      </div>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.confirm-nav {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 6px 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.back-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.nav-t {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.nav-s {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.countdown-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: #fffbeb;
+  color: #92400e;
+  border-bottom: 1px solid #fde68a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.countdown-bar.is-expired {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.sim-banner {
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-size: 12px;
+  border: 1px solid #bae6fd;
+}
+
+.card {
+  margin: 10px 12px 0;
+  padding: 14px;
+  background: #ffffff;
+  border-radius: 12px;
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.meta-line {
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.lock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.lock-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.lr-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lr-ticket {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.lr-price {
+  font-weight: 700;
+}
+
+.extra-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.confirm-bar {
+  flex-shrink: 0;
+  background: #ffffff;
+  border-top: 1px solid #e5e7eb;
+}
+
+.bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.bar-label {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.bar-price {
+  font-size: 18px;
+  font-weight: 700;
+}
+</style>

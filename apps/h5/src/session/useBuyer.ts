@@ -1,0 +1,444 @@
+import { defineStore } from "pinia";
+import { computed, ref, shallowRef } from "vue";
+import type { VenueDocument } from "@ep/venue-sdk";
+import {
+  buildPlaceIndex,
+  listZoneSummaries,
+  type PlaceIndex,
+  type ZoneSummary,
+} from "../domain/places";
+import {
+  cartSubtotalCents,
+  cartTotalQty,
+  reconcileCartWithInventory,
+  validateAddOrUpdate,
+  validateCheckoutPairing,
+  type CartItem,
+  type PlaceInventory,
+} from "../domain/cart";
+import type { ShowConfig } from "../domain/pricing";
+import {
+  BuyerApiError,
+  type BuyerApi,
+  type LockReceipt,
+  type OrderReceipt,
+} from "../data/buyer-api";
+import { createMockBuyerApi } from "../data/mock";
+import { createHttpBuyerApi } from "../data/http";
+import type { ShowSummary } from "../fixtures/demos";
+
+export const INVENTORY_STYLE_PALETTE = [
+  { id: "__sold", color: "#d1d5db" },
+  { id: "__locked", color: "#fca5a5" },
+  { id: "__reserved", color: "#9ca3af" },
+  { id: "__dimmed", color: "#e5e7eb" },
+  { id: "__conflict", color: "#ef4444" },
+  { id: "__standing_picked", color: "#ff3b5c" },
+] as const;
+
+function createApi(): BuyerApi {
+  const source = import.meta.env.VITE_DATA_SOURCE;
+  if (source === "http") {
+    return createHttpBuyerApi({
+      baseUrl: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+    });
+  }
+  return createMockBuyerApi();
+}
+
+export const useBuyerStore = defineStore("buyer", () => {
+  const api = createApi();
+
+  // Session concurrency guard (A->B->A stale response protection)
+  let sessionSeq = 0;
+  let activeAbort: AbortController | null = null;
+
+  const loading = ref(false);
+  const errorMessage = ref<string | null>(null);
+  const shows = ref<ShowSummary[]>([]);
+  const showId = ref<string>("demo-a");
+  const revision = ref<number>(0);
+  const stockVersion = ref<number>(0);
+
+  // Heavy geometry & indexes kept in shallowRef
+  const document = shallowRef<VenueDocument | null>(null);
+  const show = shallowRef<ShowConfig | null>(null);
+  const places = shallowRef<PlaceIndex | null>(null);
+  const inventoryMap = shallowRef<ReadonlyMap<string, PlaceInventory>>(new Map());
+
+  const activeFloorId = ref<string>("");
+  const activeZoneId = ref<string | null>(null);
+  const priceFilter = ref<string>("all");
+  const fallbackListMode = ref(false);
+
+  const cart = ref<CartItem[]>([]);
+  const activeLock = ref<LockReceipt | null>(null);
+  const lockExtraQty = ref(0);
+  const lastOrder = ref<OrderReceipt | null>(null);
+  const pendingOrderIdempotencyKey = ref<string | null>(null);
+  const pendingLockIdempotencyKey = ref<string | null>(null);
+
+  const zoneSummaries = computed<ZoneSummary[]>(() => {
+    if (!document.value || !places.value) return [];
+    return listZoneSummaries(document.value, places.value);
+  });
+
+  const totalQty = computed(() => cartTotalQty(cart.value));
+  const subtotalCents = computed(() => {
+    if (!places.value || !show.value) return 0;
+    return cartSubtotalCents(cart.value, places.value, show.value);
+  });
+  const hasConflicts = computed(() => cart.value.some((c) => !!c.conflictReason));
+  const selectedSeatIds = computed(() =>
+    cart.value.filter((c) => c.kind === "seat").map((c) => c.placeId),
+  );
+
+  const mapPalette = computed(() => {
+    const base = document.value?.presentation?.palette ?? [];
+    return [...base, ...INVENTORY_STYLE_PALETTE];
+  });
+
+  const mapStyles = computed<ReadonlyMap<string, string>>(() => {
+    const styles = new Map<string, string>();
+    const idx = places.value;
+    if (!idx) return styles;
+    const conflictSet = new Set(
+      cart.value.filter((c) => !!c.conflictReason).map((c) => c.placeId),
+    );
+    const standingPicked = new Set(
+      cart.value.filter((c) => c.kind === "standing").map((c) => c.placeId),
+    );
+    const selectedSet = new Set(cart.value.map((c) => c.placeId));
+
+    for (const [id, place] of idx.byId.entries()) {
+      if (conflictSet.has(id)) {
+        styles.set(id, "__conflict");
+        continue;
+      }
+      const inv = inventoryMap.value.get(id);
+      if (!inv || inv.status === "SOLD") {
+        styles.set(id, "__sold");
+        continue;
+      }
+      if (inv.status === "LOCKED") {
+        styles.set(id, "__locked");
+        continue;
+      }
+      if (inv.status === "RESERVED" || inv.status === "UNAVAILABLE") {
+        styles.set(id, "__reserved");
+        continue;
+      }
+      if (place.kind === "standing" && standingPicked.has(id)) {
+        styles.set(id, "__standing_picked");
+        continue;
+      }
+      if (
+        priceFilter.value !== "all" &&
+        !selectedSet.has(id) &&
+        place.styleId !== priceFilter.value
+      ) {
+        styles.set(id, "__dimmed");
+      }
+    }
+    return styles;
+  });
+
+  async function loadShow(nextShowId: string, preserveCartIfSameShow = false) {
+    const seq = ++sessionSeq;
+    activeAbort?.abort();
+    activeAbort = new AbortController();
+    const signal = activeAbort.signal;
+
+    loading.value = true;
+    errorMessage.value = null;
+
+    if (!preserveCartIfSameShow || showId.value !== nextShowId) {
+      cart.value = [];
+      activeLock.value = null;
+      lockExtraQty.value = 0;
+      activeZoneId.value = null;
+      priceFilter.value = "all";
+      pendingLockIdempotencyKey.value = null;
+      pendingOrderIdempotencyKey.value = null;
+    }
+    showId.value = nextShowId;
+
+    try {
+      const [cat, inv] = await Promise.all([
+        api.getCatalog(nextShowId, signal),
+        api.getInventory(nextShowId, signal),
+      ]);
+      if (seq !== sessionSeq) return;
+
+      // Bounded re-read if revision mismatch
+      let finalCat = cat;
+      let finalInv = inv;
+      if (finalCat.revision !== finalInv.revision) {
+        finalCat = await api.getCatalog(nextShowId, signal);
+        finalInv = await api.getInventory(nextShowId, signal);
+        if (seq !== sessionSeq) return;
+        if (finalCat.revision !== finalInv.revision) {
+          throw new Error("场次配置与库存版本不一致，请重试");
+        }
+      }
+
+      const idx = buildPlaceIndex(finalCat.document);
+      const nextInvMap = new Map(finalInv.places.map((p) => [p.placeId, p]));
+
+      revision.value = finalCat.revision;
+      stockVersion.value = finalInv.stockVersion;
+      document.value = finalCat.document;
+      show.value = finalCat.show;
+      places.value = idx;
+      inventoryMap.value = nextInvMap;
+      activeFloorId.value = finalCat.document.floors[0]?.id ?? "";
+
+      const list = await api.listShows(finalCat.show.planId, signal);
+      if (seq === sessionSeq) {
+        shows.value = list;
+      }
+    } catch (err) {
+      if (seq !== sessionSeq) return;
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      errorMessage.value =
+        err instanceof Error ? err.message : "加载场次数据失败，请重试";
+    } finally {
+      if (seq === sessionSeq) loading.value = false;
+    }
+  }
+
+  async function refreshInventory() {
+    const seq = sessionSeq;
+    const currentId = showId.value;
+    try {
+      const inv = await api.getInventory(currentId);
+      if (seq !== sessionSeq || showId.value !== currentId) return;
+      if (inv.revision !== revision.value) {
+        await loadShow(currentId, true);
+        return;
+      }
+      if (inv.stockVersion < stockVersion.value) return;
+      stockVersion.value = inv.stockVersion;
+      const nextMap = new Map(inv.places.map((p) => [p.placeId, p]));
+      inventoryMap.value = nextMap;
+      if (places.value && show.value) {
+        cart.value = reconcileCartWithInventory(
+          cart.value,
+          places.value,
+          show.value,
+          nextMap,
+        );
+      }
+    } catch {
+      // Non-fatal background refresh failure
+    }
+  }
+
+  function addOrUpdateItem(
+    placeId: string,
+    ticketId: string,
+    qty = 1,
+  ): { ok: boolean; reason?: string; warning?: string } {
+    if (!places.value || !show.value) {
+      return { ok: false, reason: "场次尚未加载完成" };
+    }
+    const place = places.value.byId.get(placeId);
+    if (!place) return { ok: false, reason: "未找到对应位置" };
+
+    const res = validateAddOrUpdate(
+      cart.value,
+      place,
+      ticketId,
+      qty,
+      places.value,
+      show.value,
+      inventoryMap.value,
+    );
+    if (!res.ok) return res;
+
+    const existingIdx =
+      place.kind === "seat"
+        ? cart.value.findIndex((c) => c.placeId === placeId)
+        : cart.value.findIndex(
+            (c) => c.placeId === placeId && c.ticketId === ticketId,
+          );
+
+    const nextItem: CartItem = {
+      placeId,
+      kind: place.kind,
+      ticketId,
+      qty,
+    };
+
+    if (existingIdx >= 0) {
+      const copy = [...cart.value];
+      copy[existingIdx] = nextItem;
+      cart.value = copy;
+    } else {
+      cart.value = [...cart.value, nextItem];
+    }
+
+    return { ok: true, warning: res.warning };
+  }
+
+  function removeItem(placeId: string, ticketId?: string): string | null {
+    cart.value = cart.value.filter((c) =>
+      ticketId
+        ? !(c.placeId === placeId && c.ticketId === ticketId)
+        : c.placeId !== placeId,
+    );
+    if (places.value) {
+      return validateCheckoutPairing(cart.value, places.value);
+    }
+    return null;
+  }
+
+  function clearConflicts() {
+    cart.value = cart.value.filter((c) => !c.conflictReason);
+  }
+
+  async function checkoutLock(): Promise<LockReceipt> {
+    if (!places.value || !show.value) {
+      throw new Error("场次未加载");
+    }
+    const pairingErr = validateCheckoutPairing(cart.value, places.value);
+    if (pairingErr) throw new Error(pairingErr);
+
+    if (!pendingLockIdempotencyKey.value) {
+      pendingLockIdempotencyKey.value = crypto.randomUUID();
+    }
+
+    try {
+      const lock = await api.createLock(showId.value, {
+        revision: revision.value,
+        items: cart.value.map((c) => ({
+          placeId: c.placeId,
+          ticketId: c.ticketId,
+          qty: c.qty,
+        })),
+        idempotencyKey: pendingLockIdempotencyKey.value,
+      });
+      pendingLockIdempotencyKey.value = null;
+      activeLock.value = lock;
+      pendingOrderIdempotencyKey.value = null;
+      await refreshInventory();
+      return lock;
+    } catch (err) {
+      if (err instanceof BuyerApiError) {
+        if (err.status === 409 && err.code === "SEAT_UNAVAILABLE") {
+          pendingLockIdempotencyKey.value = null;
+          await refreshInventory();
+        } else if (err.status === 409 && err.code === "REVISION_CONFLICT") {
+          pendingLockIdempotencyKey.value = null;
+          await loadShow(showId.value, true);
+        } else if (err.status === 422) {
+          pendingLockIdempotencyKey.value = null;
+        }
+      }
+      throw err;
+    }
+  }
+
+  async function syncLock(lockId: string): Promise<LockReceipt> {
+    const lock = await api.getLock(showId.value, lockId);
+    activeLock.value = lock;
+    return lock;
+  }
+
+  async function cancelLock(): Promise<void> {
+    const lock = activeLock.value;
+    activeLock.value = null;
+    pendingOrderIdempotencyKey.value = null;
+    if (lock) {
+      await api.releaseLock(lock.showId, lock.lockId);
+      await refreshInventory();
+    }
+  }
+
+  async function submitOrder(): Promise<OrderReceipt> {
+    const lock = activeLock.value;
+    if (!lock) throw new Error("锁座已失效，请重新选座");
+
+    if (!pendingOrderIdempotencyKey.value) {
+      pendingOrderIdempotencyKey.value = crypto.randomUUID();
+    }
+
+    try {
+      const order = await api.createOrder(showId.value, {
+        lockId: lock.lockId,
+        extraQty: lockExtraQty.value,
+        idempotencyKey: pendingOrderIdempotencyKey.value,
+      });
+      pendingOrderIdempotencyKey.value = null;
+      lastOrder.value = order;
+      activeLock.value = null;
+      cart.value = [];
+      lockExtraQty.value = 0;
+      await refreshInventory();
+      return order;
+    } catch (err) {
+      if (err instanceof BuyerApiError && err.status === 410) {
+        pendingOrderIdempotencyKey.value = null;
+        activeLock.value = null;
+        await refreshInventory();
+      }
+      throw err;
+    }
+  }
+
+  function simulateClaimSelectedSeat() {
+    if (api.mode !== "mock") return false;
+    const target = cart.value.find((c) => c.kind === "seat");
+    if (!target) return false;
+    const mockApi = api as ReturnType<typeof createMockBuyerApi>;
+    mockApi.simulateClaimSeats(showId.value, [target.placeId]);
+    return true;
+  }
+
+  function simulateExpireActiveLock() {
+    if (api.mode !== "mock" || !activeLock.value) return false;
+    const mockApi = api as ReturnType<typeof createMockBuyerApi>;
+    mockApi.simulateExpireLock(activeLock.value.lockId);
+    return true;
+  }
+
+  return {
+    api,
+    loading,
+    errorMessage,
+    shows,
+    showId,
+    revision,
+    stockVersion,
+    document,
+    show,
+    places,
+    inventoryMap,
+    zoneSummaries,
+    activeFloorId,
+    activeZoneId,
+    priceFilter,
+    fallbackListMode,
+    cart,
+    totalQty,
+    subtotalCents,
+    hasConflicts,
+    selectedSeatIds,
+    mapPalette,
+    mapStyles,
+    activeLock,
+    lockExtraQty,
+    lastOrder,
+    loadShow,
+    refreshInventory,
+    addOrUpdateItem,
+    removeItem,
+    clearConflicts,
+    checkoutLock,
+    syncLock,
+    cancelLock,
+    submitOrder,
+    simulateClaimSelectedSeat,
+    simulateExpireActiveLock,
+  };
+});

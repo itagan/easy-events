@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
+import { formatCents, priceOptions } from "../src/domain/pricing.ts";
+import {
+  reconcileCartWithInventory,
+  validateAddOrUpdate,
+  validateCheckoutPairing,
+} from "../src/domain/cart.ts";
+import { createMockBuyerApi } from "../src/data/mock.ts";
+import { BuyerApiError } from "../src/data/buyer-api.ts";
+
+async function run() {
+  let fakeNow = 1_700_000_000_000;
+  const api = createMockBuyerApi({
+    lockTtlMs: 60_000,
+    now: () => fakeNow,
+  });
+
+  // 1. Catalog & Pricing rules (inherited null, free 0, unlinked)
+  const catA = await api.getCatalog("demo-a");
+  const invA = await api.getInventory("demo-a");
+  assert.equal(catA.revision, invA.revision);
+
+  const vipOpts = priceOptions(catA.show, "0");
+  assert.equal(vipOpts.length, 1);
+  assert.equal(vipOpts[0].unitCents, 88000);
+
+  const stdOpts = priceOptions(catA.show, "1");
+  assert.equal(stdOpts.length, 2);
+  assert.equal(stdOpts.find((o) => o.id === "adult")?.unitCents, 58000); // null inherited
+  assert.equal(stdOpts.find((o) => o.id === "student")?.unitCents, 38000); // null inherited
+
+  const ecoOpts = priceOptions(catA.show, "2");
+  assert.equal(ecoOpts.find((o) => o.id === "welfare")?.unitCents, 0); // free
+  assert.equal(formatCents(126000), "¥1,260");
+
+  // 2. Place index & Stadium zone summaries
+  const catB = await api.getCatalog("demo-b");
+  const placesB = buildPlaceIndex(catB.document);
+  const zonesB = listZoneSummaries(catB.document, placesB);
+  assert.ok(zonesB.some((z) => z.kind === "standing" && z.entityId === "pit-stand"));
+  assert.ok(zonesB.some((z) => z.kind === "stand" && z.entityId === "stand-105"));
+
+  // 3. Accessible pairing, limits & conflict reconciliation
+  const placesA = buildPlaceIndex(catA.document);
+  const invMapA = new Map(invA.places.map((p) => [p.placeId, p]));
+  const wheelchairPlace = Array.from(placesA.byId.values()).find((p) => p.accessible);
+  const companionPlace = Array.from(placesA.byId.values()).find((p) => p.companion);
+  assert.ok(wheelchairPlace && companionPlace);
+
+  // Companion without wheelchair is blocked
+  const noPair = validateAddOrUpdate(
+    [],
+    companionPlace,
+    "adult",
+    1,
+    placesA,
+    catA.show,
+    invMapA,
+  );
+  assert.equal(noPair.ok, false);
+
+  // Wheelchair + companion succeeds
+  const withWheelchair = [
+    { placeId: wheelchairPlace.placeId, kind: "seat", ticketId: "adult", qty: 1 },
+  ];
+  const pairOk = validateAddOrUpdate(
+    withWheelchair,
+    companionPlace,
+    "adult",
+    1,
+    placesA,
+    catA.show,
+    invMapA,
+  );
+  assert.equal(pairOk.ok, true);
+
+  // Removing wheelchair while companion remains fails checkout pairing
+  const brokenPairing = validateCheckoutPairing(
+    [{ placeId: companionPlace.placeId, kind: "seat", ticketId: "adult", qty: 1 }],
+    placesA,
+  );
+  assert.ok(brokenPairing);
+
+  // Per-ticket limit (student max 2)
+  const stdSeats = Array.from(placesA.byId.values()).filter(
+    (p) => p.kind === "seat" && p.styleId === "1" && invMapA.get(p.placeId)?.status === "AVAILABLE",
+  );
+  const studentCart = [
+    { placeId: stdSeats[0].placeId, kind: "seat", ticketId: "student", qty: 1 },
+    { placeId: stdSeats[1].placeId, kind: "seat", ticketId: "student", qty: 1 },
+  ];
+  const overStudent = validateAddOrUpdate(
+    studentCart,
+    stdSeats[2],
+    "student",
+    1,
+    placesA,
+    catA.show,
+    invMapA,
+  );
+  assert.equal(overStudent.ok, false);
+
+  // Conflict reconciliation preserves cart & marks conflictReason
+  api.simulateClaimSeats("demo-a", [stdSeats[0].placeId]);
+  const invA2 = await api.getInventory("demo-a");
+  const invMapA2 = new Map(invA2.places.map((p) => [p.placeId, p]));
+  const reconciled = reconcileCartWithInventory(studentCart, placesA, catA.show, invMapA2);
+  assert.ok(reconciled[0].conflictReason);
+  assert.equal(reconciled[1].conflictReason, undefined);
+
+  // 4. Lock, Idempotency, Expiry (410), and Order (201)
+  const targetSeat = stdSeats[3].placeId;
+  const lock1 = await api.createLock("demo-a", {
+    revision: catA.revision,
+    items: [{ placeId: targetSeat, ticketId: "adult", qty: 1 }],
+    idempotencyKey: "k-lock-1",
+  });
+  // Idempotent replay
+  const lock1Replay = await api.createLock("demo-a", {
+    revision: catA.revision,
+    items: [{ placeId: targetSeat, ticketId: "adult", qty: 1 }],
+    idempotencyKey: "k-lock-1",
+  });
+  assert.equal(lock1Replay.lockId, lock1.lockId);
+
+  // Advance clock past TTL -> lock expires
+  fakeNow += 61_000;
+  await assert.rejects(
+    () => api.getLock("demo-a", lock1.lockId),
+    (err) => err instanceof BuyerApiError && err.status === 410,
+  );
+
+  // Seat is available again -> re-lock & submit order idempotently
+  const lock2 = await api.createLock("demo-a", {
+    revision: catA.revision,
+    items: [{ placeId: targetSeat, ticketId: "adult", qty: 1 }],
+    idempotencyKey: "k-lock-2",
+  });
+  const ord1 = await api.createOrder("demo-a", {
+    lockId: lock2.lockId,
+    extraQty: 1,
+    idempotencyKey: "k-ord-1",
+  });
+  const ord1Replay = await api.createOrder("demo-a", {
+    lockId: lock2.lockId,
+    extraQty: 1,
+    idempotencyKey: "k-ord-1",
+  });
+  assert.equal(ord1Replay.orderId, ord1.orderId);
+  assert.equal(ord1.totalCents, 58000 + 3000);
+
+  // Second order on consumed lock fails with 409 LOCK_CONSUMED
+  await assert.rejects(
+    () =>
+      api.createOrder("demo-a", {
+        lockId: lock2.lockId,
+        extraQty: 0,
+        idempotencyKey: "k-ord-2",
+      }),
+    (err) => err instanceof BuyerApiError && err.status === 409,
+  );
+
+  console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
+}
+
+await run();

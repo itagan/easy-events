@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { chromium } from "playwright";
+
+const PORT = 5183;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+function startPreviewServer() {
+  const proc = spawn(
+    "npx",
+    ["vite", "preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"],
+    {
+      cwd: new URL("..", import.meta.url).pathname,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Preview server timeout")), 15000);
+    proc.stdout.on("data", (chunk) => {
+      if (chunk.toString().includes(String(PORT))) {
+        clearTimeout(timer);
+        resolve(proc);
+      }
+    });
+    proc.stderr.on("data", (chunk) => {
+      const text = chunk.toString();
+      if (text.includes("Error")) {
+        clearTimeout(timer);
+        reject(new Error(text));
+      }
+    });
+  });
+}
+
+async function run() {
+  const server = await startPreviewServer();
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    // 1. Small Theater (demo-a) at 390x844
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+
+      await page.goto(`${BASE_URL}/#/shows/demo-a`);
+      await page.getByTestId("btn-enter-seats").click();
+      await page.getByTestId("seat-map-host").waitFor({ state: "visible" });
+      await page.locator('[data-testid="seat-map-host"] canvas').waitFor({ state: "visible" });
+
+      // Switch to list mode, pick first available seat, verify cart & checkout
+      await page.getByTestId("btn-toggle-list").click();
+      await page.getByTestId("fallback-list").waitFor({ state: "visible" });
+      const availRow = page.locator('[data-testid^="list-place-"]:not(.is-disabled)').first();
+      await availRow.click();
+
+      // If multi-ticket popup opens, pick first ticket
+      const ticketOpt = page.locator('[data-testid^="ticket-opt-"]').first();
+      if (await ticketOpt.isVisible().catch(() => false)) {
+        await ticketOpt.click();
+      }
+
+      await page.getByTestId("btn-checkout").click();
+      await page.getByTestId("lock-countdown").waitFor({ state: "visible" });
+      await page.getByTestId("btn-submit-order").click();
+      await page.getByTestId("btn-back-home").waitFor({ state: "visible" });
+      assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
+
+    // 2. Large Stadium (demo-b) at 360x800: macro zone overview -> stand -> overview -> standing pit -> order
+    {
+      const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+
+      await page.goto(`${BASE_URL}/#/shows/demo-b/seats`);
+      await page.getByTestId("zone-overview").waitFor({ state: "visible" });
+
+      // Drill down into 105 stand
+      await page.getByTestId("zone-card-stand-105").click();
+      await page.getByTestId("btn-back-overview").waitFor({ state: "visible" });
+      await page.getByTestId("btn-back-overview").click();
+      await page.getByTestId("zone-overview").waitFor({ state: "visible" });
+
+      // Select standing pit
+      await page.getByTestId("zone-card-pit-stand").click();
+      await page.getByTestId("btn-confirm-standing").click();
+
+      await page.getByTestId("btn-checkout").click();
+      await page.getByTestId("btn-submit-order").click();
+      await page.getByTestId("btn-back-home").waitFor({ state: "visible" });
+      assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
+
+    // 3. WebGL failure fallback at 430x932
+    {
+      const context = await browser.newContext({ viewport: { width: 430, height: 932 } });
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/#/shows/demo-a/seats?mockFailWebgl=1`);
+      await page.getByTestId("fallback-list").waitFor({ state: "visible" });
+      await context.close();
+    }
+
+    console.log("H5 Playwright mobile E2E tests passed (360px, 390px, 430px)");
+  } finally {
+    await browser.close();
+    server.kill("SIGTERM");
+  }
+}
+
+await run();

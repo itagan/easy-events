@@ -1,0 +1,714 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import {
+  ActionSheet as VanActionSheet,
+  Button as VanButton,
+  Loading as VanLoading,
+  showConfirmDialog,
+  showToast,
+} from "vant";
+import { useBuyerStore } from "../session/useBuyer";
+import type { PlaceRecord, ZoneSummary } from "../domain/places";
+import {
+  formatCents,
+  minBandCents,
+  priceOptions,
+  type ResolvedTicketOption,
+} from "../domain/pricing";
+import SeatMap from "../components/SeatMap.vue";
+import ZoneOverview from "../components/ZoneOverview.vue";
+import FallbackList from "../components/FallbackList.vue";
+import CartBar from "../components/CartBar.vue";
+import TicketSheet from "../components/TicketSheet.vue";
+
+const route = useRoute();
+const router = useRouter();
+const store = useBuyerStore();
+
+const showIdParam = computed(() => String(route.params.showId || "demo-a"));
+const seatMapRef = ref<InstanceType<typeof SeatMap> | null>(null);
+const mapReady = ref(false);
+const webglError = ref<string | null>(null);
+const pendingFocusSeatId = ref<string | null>(null);
+const sessionSheetOpen = ref(false);
+const checkingOut = ref(false);
+
+// Ticket / standing bottom sheet state
+const sheetOpen = ref(false);
+const sheetPlace = ref<PlaceRecord | null>(null);
+const sheetOptions = ref<ResolvedTicketOption[]>([]);
+const sheetInitialQty = ref(1);
+const sheetInitialTicketId = ref<string | undefined>(undefined);
+
+watch(
+  showIdParam,
+  async (id) => {
+    mapReady.value = false;
+    webglError.value =
+      route.query.mockFailWebgl === "1"
+        ? "WebGL 初始化受限"
+        : null;
+    store.fallbackListMode = !!webglError.value;
+    await store.loadShow(id);
+  },
+  { immediate: true },
+);
+
+let pollTimer: number | undefined;
+function handleVisibility() {
+  if (document.visibilityState === "visible") {
+    void store.refreshInventory();
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("visibilitychange", handleVisibility);
+  pollTimer = window.setInterval(() => {
+    if (document.visibilityState === "visible") {
+      void store.refreshInventory();
+    }
+  }, 15000);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", handleVisibility);
+  if (pollTimer) clearInterval(pollTimer);
+});
+
+const showMacroOverview = computed(
+  () =>
+    store.show?.mode === "zone-first" &&
+    !store.activeZoneId &&
+    !store.fallbackListMode,
+);
+
+const bandsWithMinPrice = computed(() => {
+  const doc = store.document;
+  const s = store.show;
+  if (!doc || !s) return [];
+  const palette = doc.presentation?.palette ?? [];
+  return palette
+    .map((b) => {
+      const min = minBandCents(s, b.id);
+      return { id: b.id, name: b.id, color: b.color, minCents: min };
+    })
+    .filter((b) => b.minCents !== null);
+});
+
+const sessionActions = computed(() =>
+  store.shows.map((s) => ({
+    name: `${s.name} · ${s.statusLabel}`,
+    subname: s.id === store.showId ? "当前场次" : undefined,
+    showId: s.id,
+  })),
+);
+
+function handlePlacePick(placeId: string) {
+  if (!store.places || !store.show) return;
+  const place = store.places.byId.get(placeId);
+  if (!place) return;
+
+  // Toggle off if already selected seat
+  const existing = store.cart.find((c) => c.placeId === placeId);
+  if (existing && place.kind === "seat") {
+    const warn = store.removeItem(placeId);
+    if (warn) showToast(warn);
+    return;
+  }
+
+  const inv = store.inventoryMap.get(placeId);
+  if (!inv || inv.status !== "AVAILABLE") {
+    const msg =
+      inv?.status === "SOLD"
+        ? "该位置已售出"
+        : inv?.status === "LOCKED"
+          ? "该位置正被他人锁定"
+          : "该位置暂不可售";
+    showToast(msg);
+    return;
+  }
+
+  const opts = priceOptions(store.show, place.styleId);
+  if (!opts.length) {
+    showToast("该价位区暂未关联可售票种");
+    return;
+  }
+
+  if (place.kind === "standing" || opts.length > 1) {
+    sheetPlace.value = place;
+    sheetOptions.value = opts;
+    sheetInitialQty.value = existing?.qty ?? 1;
+    sheetInitialTicketId.value = existing?.ticketId ?? opts[0].id;
+    sheetOpen.value = true;
+    return;
+  }
+
+  const res = store.addOrUpdateItem(placeId, opts[0].id, 1);
+  if (!res.ok) {
+    showToast(res.reason || "无法选择该座位");
+  } else if (res.warning) {
+    showToast(res.warning);
+  }
+}
+
+function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
+  const res = store.addOrUpdateItem(placeId, ticketId, qty);
+  if (!res.ok) {
+    showToast(res.reason || "操作失败");
+  } else if (res.warning) {
+    showToast(res.warning);
+  }
+}
+
+function handleSwitchTicket(placeId: string, currentTicketId: string) {
+  if (!store.places || !store.show) return;
+  const place = store.places.byId.get(placeId);
+  if (!place) return;
+  sheetPlace.value = place;
+  sheetOptions.value = priceOptions(store.show, place.styleId);
+  sheetInitialQty.value = 1;
+  sheetInitialTicketId.value = currentTicketId;
+  sheetOpen.value = true;
+}
+
+function handleZoneSelect(zone: ZoneSummary) {
+  if (zone.kind === "standing") {
+    handlePlacePick(zone.entityId);
+    return;
+  }
+  store.activeFloorId = zone.floorId;
+  store.activeZoneId = zone.entityId;
+  pendingFocusSeatId.value = zone.representativePlaceId;
+  if (mapReady.value) {
+    seatMapRef.value?.focus(zone.representativePlaceId);
+    pendingFocusSeatId.value = null;
+  }
+}
+
+function handleMapReady() {
+  mapReady.value = true;
+  if (pendingFocusSeatId.value) {
+    seatMapRef.value?.focus(pendingFocusSeatId.value);
+    pendingFocusSeatId.value = null;
+  }
+}
+
+function handleMapFailure(err: unknown) {
+  webglError.value =
+    err instanceof Error ? err.message : "渲染器不可用，已切换列表模式";
+  store.fallbackListMode = true;
+}
+
+function handleLocateSeat(placeId: string) {
+  const place = store.places?.byId.get(placeId);
+  if (!place) return;
+  store.activeFloorId = place.floorId;
+  if (store.show?.mode === "zone-first") {
+    store.activeZoneId = place.entityId;
+  }
+  store.fallbackListMode = false;
+  pendingFocusSeatId.value = placeId;
+  if (mapReady.value) {
+    seatMapRef.value?.focus(placeId);
+    pendingFocusSeatId.value = null;
+  }
+}
+
+async function handleSelectSession(item: { showId?: string }) {
+  sessionSheetOpen.value = false;
+  if (!item.showId || item.showId === store.showId) return;
+  if (store.totalQty > 0) {
+    try {
+      await showConfirmDialog({
+        title: "切换场次",
+        message: "切换场次将清空当前已选座位，是否继续？",
+      });
+    } catch {
+      return;
+    }
+  }
+  await router.replace(`/shows/${item.showId}/seats`);
+}
+
+async function handleCheckout() {
+  if (checkingOut.value) return;
+  checkingOut.value = true;
+  try {
+    const lock = await store.checkoutLock();
+    await router.push(`/shows/${store.showId}/confirm/${lock.lockId}`);
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "锁座失败，请重试");
+  } finally {
+    checkingOut.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="h5-page">
+    <header class="seats-nav">
+      <button
+        type="button"
+        class="nav-icon-btn"
+        aria-label="返回"
+        @click="router.push(`/shows/${store.showId}`)"
+      >
+        ←
+      </button>
+      <div class="nav-center">
+        <div class="nav-title">{{ store.show?.title || "选座购票" }}</div>
+        <div class="nav-sub">{{ store.show?.name || "" }}</div>
+      </div>
+      <div class="nav-right">
+        <button
+          type="button"
+          class="pill-btn"
+          data-testid="btn-switch-session"
+          @click="sessionSheetOpen = true"
+        >
+          切场
+        </button>
+        <button
+          type="button"
+          class="pill-btn"
+          data-testid="btn-toggle-list"
+          @click="store.fallbackListMode = !store.fallbackListMode"
+        >
+          {{ store.fallbackListMode ? "图面" : "列表" }}
+        </button>
+      </div>
+    </header>
+
+    <div v-if="store.loading && !store.document" class="center-state">
+      <van-loading size="28" vertical>正在载入座位图...</van-loading>
+    </div>
+
+    <div v-else-if="store.errorMessage" class="center-state">
+      <p>{{ store.errorMessage }}</p>
+      <van-button type="primary" round size="small" @click="store.loadShow(showIdParam)">
+        重新加载
+      </van-button>
+    </div>
+
+    <template v-else-if="store.document && store.show && store.places">
+      <div class="controls-bar">
+        <div class="floor-tabs">
+          <button
+            v-if="store.show.mode === 'zone-first'"
+            type="button"
+            class="floor-tab"
+            :class="{ 'is-active': !store.activeZoneId && !store.fallbackListMode }"
+            data-testid="btn-zone-overview"
+            @click="
+              store.activeZoneId = null;
+              store.fallbackListMode = false;
+            "
+          >
+            全场概览
+          </button>
+          <button
+            v-for="f in store.document.floors"
+            :key="f.id"
+            type="button"
+            class="floor-tab"
+            :class="{
+              'is-active':
+                store.activeFloorId === f.id &&
+                (store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode),
+            }"
+            @click="
+              store.activeFloorId = f.id;
+              if (store.show.mode === 'zone-first' && !store.activeZoneId) {
+                store.activeZoneId = store.zoneSummaries.find((z) => z.floorId === f.id)?.entityId ?? null;
+              }
+            "
+          >
+            {{ f.name }}
+          </button>
+        </div>
+
+        <div class="price-chips">
+          <button
+            type="button"
+            class="p-chip"
+            :class="{ 'is-active': store.priceFilter === 'all' }"
+            @click="store.priceFilter = 'all'"
+          >
+            全部价位
+          </button>
+          <button
+            v-for="b in bandsWithMinPrice"
+            :key="b.id"
+            type="button"
+            class="p-chip"
+            :class="{ 'is-active': store.priceFilter === b.id }"
+            @click="store.priceFilter = b.id"
+          >
+            <span class="dot" :style="{ background: b.color }" />
+            <span class="tnum">{{ b.name }} {{ formatCents(b.minCents!) }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="store.hasConflicts" class="conflict-bar">
+        <span>部分已选座位状态已变化，请先移除冲突座位</span>
+        <button type="button" class="conflict-btn" @click="store.clearConflicts()">
+          一键移除
+        </button>
+      </div>
+
+      <div class="viewport-wrap">
+        <ZoneOverview
+          v-if="showMacroOverview"
+          :zones="store.zoneSummaries"
+          :bands="store.document.presentation?.palette ?? []"
+          :show="store.show"
+          :inventory-map="store.inventoryMap"
+          :price-filter="store.priceFilter"
+          :seats-by-entity="store.places.seatsByEntity"
+          @select-zone="handleZoneSelect"
+        />
+
+        <FallbackList
+          v-else-if="store.fallbackListMode"
+          :places="store.places"
+          :show="store.show"
+          :floor-id="store.activeFloorId"
+          :price-filter="store.priceFilter"
+          :inventory-map="store.inventoryMap"
+          :cart="store.cart"
+          :reason="webglError || undefined"
+          @place="handlePlacePick"
+        />
+
+        <template v-else>
+          <SeatMap
+            ref="seatMapRef"
+            :document="store.document"
+            :snapshot-key="`${store.showId}@${store.revision}`"
+            :palette="store.mapPalette"
+            :styles="store.mapStyles"
+            :selected="store.selectedSeatIds"
+            :floor-id="store.activeFloorId"
+            @place="handlePlacePick"
+            @ready="handleMapReady"
+            @failure="handleMapFailure"
+          />
+
+          <button
+            v-if="store.show.mode === 'zone-first' && store.activeZoneId"
+            type="button"
+            class="back-overview-pill"
+            data-testid="btn-back-overview"
+            @click="store.activeZoneId = null"
+          >
+            ← 返回全场看台
+          </button>
+
+          <div class="camera-pad">
+            <button
+              type="button"
+              class="cam-btn"
+              :disabled="!mapReady"
+              aria-label="放大"
+              @click="seatMapRef?.zoomBy(1.3)"
+            >
+              ＋
+            </button>
+            <button
+              type="button"
+              class="cam-btn"
+              :disabled="!mapReady"
+              aria-label="缩小"
+              @click="seatMapRef?.zoomBy(0.75)"
+            >
+              －
+            </button>
+            <button
+              type="button"
+              class="cam-btn is-txt"
+              :disabled="!mapReady"
+              @click="seatMapRef?.fit()"
+            >
+              全图
+            </button>
+          </div>
+        </template>
+      </div>
+
+      <div class="legend-strip">
+        <span class="leg"><i style="background: #10b981" />可选</span>
+        <span class="leg"><i style="background: #ff3b5c" />已选</span>
+        <span class="leg"><i style="background: #d1d5db" />已售</span>
+        <span class="leg"><i style="background: #9ca3af" />不可售</span>
+      </div>
+
+      <CartBar
+        :cart="store.cart"
+        :places="store.places"
+        :show="store.show"
+        :total-qty="store.totalQty"
+        :subtotal-cents="store.subtotalCents"
+        :has-conflicts="store.hasConflicts"
+        :submitting="checkingOut"
+        @locate="handleLocateSeat"
+        @remove="(id, tId) => store.removeItem(id, tId)"
+        @switch-ticket="handleSwitchTicket"
+        @checkout="handleCheckout"
+      />
+
+      <TicketSheet
+        v-model:open="sheetOpen"
+        :place="sheetPlace"
+        :options="sheetOptions"
+        :initial-qty="sheetInitialQty"
+        :initial-ticket-id="sheetInitialTicketId"
+        :max-limit="store.show.limit ?? 6"
+        @confirm="handleTicketConfirm"
+      />
+
+      <van-action-sheet
+        v-model:show="sessionSheetOpen"
+        :actions="sessionActions"
+        cancel-text="取消"
+        close-on-click-action
+        @select="handleSelectSession"
+      />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.seats-nav {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 6px 10px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.nav-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.nav-center {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-title {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-sub {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.nav-right {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pill-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: #f0f2f5;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.center-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+}
+
+.controls-bar {
+  flex-shrink: 0;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 6px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.floor-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.floor-tab {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: none;
+  background: #f0f2f5;
+  font-size: 12px;
+  font-weight: 500;
+  color: #4b5563;
+  cursor: pointer;
+}
+
+.floor-tab.is-active {
+  background: #111827;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.price-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.p-chip {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.p-chip.is-active {
+  border-color: #111827;
+  background: #111827;
+  color: #ffffff;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.conflict-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12px;
+  border-bottom: 1px solid #fecaca;
+}
+
+.conflict-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewport-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  overflow: hidden;
+}
+
+.back-overview-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: none;
+  background: #111827;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+
+.camera-pad {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cam-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: rgba(255, 255, 255, 0.94);
+  font-size: 17px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+}
+
+.cam-btn.is-txt {
+  font-size: 11px;
+}
+
+.legend-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 6px 10px;
+  background: #ffffff;
+  border-top: 1px solid #e5e7eb;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leg i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+</style>
