@@ -1,10 +1,18 @@
-import { type Plan, type Block, type Seat, seats } from "@ep/venue-model";
+import {
+  identityError,
+  type Plan,
+  type Block,
+  type Seat,
+  seats,
+} from "@ep/venue-model";
 export function validate(p: Plan) {
   if (!p.name.trim() || [...p.areas, ...p.bands].some((i) => !i.name.trim()))
     return "请填写图名、区域和价位区名称";
   for (const group of [p.areas, p.bands])
     if (new Set(group.map((i) => i.name.trim())).size !== group.length)
       return "区域或价位区名称重复";
+  const error = identityError(p);
+  if (error) return error;
   for (const a of p.areas) {
     const conflict = numberConflict(a.name, areaSeats(a.blocks));
     if (conflict) return "座号重复，请调整分区或起始编号 · " + conflict.label;

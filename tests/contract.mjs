@@ -194,3 +194,11 @@ for (const numbering of ["中心奇偶", "中分", "跨排"])
       overrides: { "0-1": { removed: true } },
     }),
   );
+
+const withIds = block("rows", "历史排块", 0, 0, "1", {
+  seatNamespace: "new-slots",
+  seatIds: { "0-0": "original/0-2" },
+});
+check("Block", withIds);
+check("Block", { ...withIds, seatIds: { "0-0": "" } }, false);
+check("Block", { ...withIds, seatNamespace: "" }, false);

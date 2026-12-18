@@ -1,15 +1,8 @@
+import { createLayer, fitScene } from "./layer";
 import { Application, Container, Graphics, Text } from "pixi.js";
 import { Viewport } from "pixi-viewport";
+import { geometry, ovalRow, world, focusViewport } from "@ep/venue-model";
 import {
-  geometry,
-  ovalRow,
-  world,
-  fitViewport,
-  focusViewport,
-  type Shape,
-} from "@ep/venue-model";
-import {
-  sameRing,
   bounds as groupBounds,
   createInteraction,
   box,
@@ -41,10 +34,7 @@ export function createScene(ed: Editor) {
   const { shapes, preview, chosen, plan } = ed;
   const layer = new Container(),
     overlay = new Graphics();
-  const cache = new Map<
-    string,
-    { shape: Shape; key: string; node: Container }
-  >();
+  const painted = createLayer(layer);
   let draftNode: Container | undefined;
 
   const input = createInteraction(ed, {
@@ -192,25 +182,7 @@ export function createScene(ed: Editor) {
       );
     }
     const selection = preview.value ? new Set<string>() : chosen.value;
-    const palette = plan.value.bands.map((b) => b.id + b.color).join(",");
-    const blocks = shapes.value;
-    const live = new Set(blocks.map((o) => o.b.id));
-    for (const [id, entry] of cache)
-      if (!live.has(id)) {
-        entry.node.destroy({ children: true });
-        cache.delete(id);
-      }
-    // Quantized overscan keeps cached labels stable during small pans.
-    const unitSize = 192 / view.scale.x;
-    const edge = (px: number) => Math.floor(px / 192) * unitSize;
-    const visible = {
-      x: edge(-view.x) - unitSize,
-      y: edge(-view.y) - unitSize,
-      right: edge(app.screen.width - view.x) + 2 * unitSize,
-      bottom: edge(app.screen.height - view.y) + 2 * unitSize,
-    };
-    blocks.forEach((o, index) => {
-      const b = o.b;
+    for (const { b } of shapes.value) {
       if (b.layout === "扇形" && selection.has(b.id))
         drawFan(
           overlay,
@@ -241,74 +213,8 @@ export function createScene(ed: Editor) {
             .stroke({ color: y < 0 ? "#08776d" : "white", width: 2 * unit });
         }
       }
-      const extent = Math.hypot(o.w, o.h) / 2 + Math.abs(o.cy) + 40;
-      if (
-        b.x + extent < visible.x ||
-        b.y + extent < visible.y ||
-        b.x - extent > visible.right ||
-        b.y - extent > visible.bottom
-      ) {
-        const hidden = cache.get(b.id);
-        if (hidden) hidden.node.visible = false;
-        return;
-      }
-      const clip =
-        o.list.length >= 1000 &&
-        (detail ||
-          extent * view.scale.x > Math.max(app.screen.width, app.screen.height))
-          ? visible
-          : undefined;
-      const marked = selection.has(b.id)
-        ? "block"
-        : selection.size
-          ? o.list
-              .filter((s) => selection.has(s.id))
-              .map((s) => s.key)
-              .join(",")
-          : "";
-      const joined =
-        b.layout === "扇形" &&
-        blocks.some(({ b: other }) => other !== b && sameRing(b, other));
-      const key = JSON.stringify([
-        joined,
-        clip,
-        clip && [b.x, b.y, b.rotation],
-        (b.stadiumId || b.layout === "扇形") &&
-          Math.cos((b.rotation * Math.PI) / 180) < 0,
-        b.layout === "扇形" && selection.size === 1 && marked === "block",
-        palette,
-        detail,
-        marked,
-        b.name,
-        b.color,
-        b.capacity,
-        b.objectType,
-        b.tableShape,
-        b.fontSize,
-        b.section,
-        b.polygon,
-        b.mirrored,
-        b.band,
-      ]);
-      let entry = cache.get(b.id);
-      if (!entry || entry.shape !== o || entry.key !== key) {
-        entry?.node.destroy({ children: true });
-        const node = paintShape(
-          o,
-          plan.value.bands,
-          selection,
-          detail,
-          joined,
-          clip,
-        );
-        layer.addChildAt(node, Math.min(index, layer.children.length));
-        entry = { node, shape: o, key };
-        cache.set(b.id, entry);
-      }
-      entry.node.visible = true;
-      entry.node.position.set(b.x, b.y);
-      entry.node.angle = b.rotation;
-    });
+    }
+    painted.draw(app, view, shapes.value, plan.value.bands, selection, detail);
     if (
       draft &&
       ((draft.kind !== "standing" && draft.kind !== "boundary") ||
@@ -347,36 +253,7 @@ export function createScene(ed: Editor) {
   }
   function fit() {
     if (!ready.value) return;
-    let minX = Infinity,
-      maxX = -Infinity,
-      minY = Infinity,
-      maxY = -Infinity;
-    for (const { b, w, h, cy } of shapes.value) {
-      for (const x of [-w / 2, w / 2])
-        for (const y of [cy - h / 2, cy + h / 2]) {
-          const p = world(b, { x, y });
-          minX = Math.min(minX, p.x);
-          maxX = Math.max(maxX, p.x);
-          minY = Math.min(minY, p.y);
-          maxY = Math.max(maxY, p.y);
-        }
-    }
-    const { width, height } = app.screen;
-    const bounds = fitViewport(
-      Math.max(400, maxX - minX),
-      Math.max(300, maxY - minY),
-    );
-    base = Math.min(
-      1.5,
-      (width - 32) / bounds.width,
-      (height - 74) / bounds.depth,
-    );
-    base = Math.max(0.001, base);
-    view.setZoom(base, false);
-    view.moveCenter(
-      isFinite(minX) ? (minX + maxX) / 2 : 0,
-      isFinite(minY) ? (minY + maxY) / 2 : 0,
-    );
+    base = fitScene(app, view, shapes.value);
     sync();
   }
   function focusSelection() {
@@ -485,7 +362,7 @@ export function createScene(ed: Editor) {
       canvas.removeEventListener("pointerleave", clearHover);
       app.destroy(true, { children: true });
     }
-    cache.clear();
+    painted.clear();
     ready.value = false;
     host = undefined;
   }

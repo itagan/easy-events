@@ -1,5 +1,6 @@
 import {
   uid,
+  seatId,
   seats,
   fanCenter,
   placeFan,
@@ -48,6 +49,15 @@ function mapOverrides(b: Block, from: number, to: number, shift: number) {
   }
   return mapped;
 }
+// Include hidden positions. A fresh namespace prevents future expansion from
+// reusing the IDs moved into the other segment.
+function gridIds(b: Block, from: number, to: number, shift: number) {
+  const ids: Record<string, string> = {};
+  for (let r = 0; r < b.rows; r++)
+    for (let c = from; c < to; c++)
+      ids[r + "-" + (c + shift)] = seatId(b, r + "-" + c);
+  return ids;
+}
 export function splitGrid(b: Block, after: number): Block[] {
   if (
     !canSplitGrid(b) ||
@@ -71,6 +81,8 @@ export function splitGrid(b: Block, after: number): Block[] {
         .map((x) => x - from)
         .join(","),
       rowBands: b.rowBands ? { ...b.rowBands } : undefined,
+      seatNamespace: uid(),
+      seatIds: gridIds(b, from, to, -from),
       overrides: mapOverrides(b, from, to, -from),
     };
     const offset = ((i ? 1 : -1) * (span(b) - span(part))) / 2;
@@ -139,6 +151,11 @@ export function mergeGrids(a: Block, b: Block): Block {
     ...left,
     name: left.name.replace(/ · 前段$/, ""),
     cols,
+    seatNamespace: uid(),
+    seatIds: {
+      ...gridIds(left, 0, left.cols, 0),
+      ...gridIds(right, 0, right.cols, left.cols),
+    },
     first: Math.min(a.first, b.first),
     aisles: cuts.join(","),
     overrides,
@@ -227,6 +244,8 @@ export function splitRows(b: Block, after: number): Block[] {
       rowWidths: split.map((n, r) => (back ? widths[r] - n : n)),
       first: starts[0],
       rowOffsets: starts.map((n) => n - starts[0]),
+      seatNamespace: uid(),
+      seatIds: {},
       overrides: {},
       rowBands: { ...b.rowBands },
       aisles: cuts
@@ -279,6 +298,7 @@ export function splitRows(b: Block, after: number): Block[] {
           );
           next.offset = { x: sign * delta.x, y: delta.y };
         }
+        part.seatIds![s.key] = old.id;
         part.overrides[s.key] = next;
       }
       base += widths[r];
@@ -337,6 +357,8 @@ export function mergeCurved(a: Block, b: Block): Block {
     first: lead.first,
     rowOffsets: lead.rowOffsets?.slice(),
     rowWidths: widths,
+    seatNamespace: uid(),
+    seatIds: {},
     overrides: {},
   };
   const mismatch = () => {
@@ -444,6 +466,7 @@ export function mergeCurved(a: Block, b: Block): Block {
           next.offset = { x: sign * p.x, y: p.y };
         }
         if (!meta.band && old.band !== s.band) next.band = old.band;
+        merged.seatIds![s.key] = old.id;
         if (Object.keys(next).length) merged.overrides[s.key] = next;
       }
     }

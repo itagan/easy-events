@@ -915,6 +915,16 @@ components:
           minimum: 0
         color:
           type: string
+        seatNamespace:
+          type: string
+          minLength: 1
+          description: 新物理位置的独立身份命名空间。旧图缺省沿用原排块 ID。
+        seatIds:
+          type: object
+          description: 物理位置到稳定座位 ID 的映射，拆分合并时随座迁移，包括已移除的位置。
+          additionalProperties:
+            type: string
+            minLength: 1
         overrides:
           type: object
           additionalProperties:

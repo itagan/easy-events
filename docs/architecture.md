@@ -2,6 +2,8 @@
 
 [开发手册](README.md) · [交互](interactions.md) · [数据流](flows.md)
 
+[独立 SDK、数据契约和验证](sdk.md)
+
 ## 运行边界
 
 npm workspaces 管理依赖。PC 使用 Vue 3.5 单文件组件、script setup、TypeScript、Vite 和 Element Plus。页面切换由组件状态驱动。独立设计稿在 [design](../design/README.md)，[H5](../apps/h5/README.md) 预留 Vue 3、Vant 4、Vite。当前“观众试选”仍运行在 PC。仓库名 easy-events，现有包导入名仍为 `@ep/*`。
@@ -13,7 +15,12 @@ flowchart TB
   PC["App.vue 编辑器"] --> Adapter["editor.ts / scene.ts"]
   PC --> Studio["TicketStudio.vue"]
   Studio --> PC2["App.vue snapshot 本场副本"]
-  Studio --> Sales["Buyer / Control"]
+  Studio --> Sales["Control"]
+  Studio --> Buyer["Buyer"]
+  Buyer --> Viewer["独立 Pixi Viewer"]
+  Buyer --> Rules
+  Viewer --> Layer["共享绘制层"]
+  Renderer --> Layer
   Adapter --> Core["@ep/venue-core"]
   Adapter --> Renderer["@ep/venue-renderer"]
   Sales --> Renderer

@@ -61,6 +61,9 @@ export interface Block {
   capacity: number;
   color: string;
   rowBands?: Record<string, string>;
+  // New slots share a compact allocation namespace. Reparented slots carry their original IDs.
+  seatNamespace?: string;
+  seatIds?: Record<string, string>;
   overrides: Record<string, Override>;
 }
 export interface Plan {
@@ -82,6 +85,7 @@ export function block(
 ): Block {
   return {
     id: uid(),
+    ...(kind === "rows" || kind === "table" ? { seatNamespace: uid() } : {}),
     kind,
     name,
     x,
@@ -224,6 +228,13 @@ export function seatNumber(
       return b.first + i + (b.rowOffsets?.[r] ?? 0);
   }
 }
+export function seatId(b: Block, key: string) {
+  return b.seatIds?.[key] ?? (b.seatNamespace ?? b.id) + "/" + key;
+}
+export function resetSeatIds(b: Block) {
+  delete b.seatIds;
+  if (b.kind === "rows" || b.kind === "table") b.seatNamespace = uid();
+}
 export function seats(b: Block) {
   const list = [];
   const table = b.kind === "table";
@@ -306,7 +317,7 @@ export function seats(b: Block) {
         rowIndex: r,
         columnIndex: c,
         aisleBefore: meta.fit?.aisleBefore ?? gaps.includes(c),
-        id: b.id + "/" + key,
+        id: seatId(b, key),
         key,
         x:
           direction * (projectedX + (meta.fit?.x ?? 0) + (meta.offset?.x ?? 0)),
@@ -569,3 +580,5 @@ export const fanTips: Record<FanGrip, string> = {
   outer: "调整排数 · 内圈固定",
   turn: "绕圆心旋转 · Shift 吸附 15°",
 };
+export * from "./document";
+export * from "./hit";

@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./viewer": "./src/viewer.ts"
+  },
   "dependencies": {
     "@ep/venue-model": "*",
     "@ep/venue-core": "*",

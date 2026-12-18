@@ -11,8 +11,7 @@ import {
   List,
   Armchair,
 } from "@lucide/vue";
-import { createEditor } from "@ep/venue-core";
-import { createScene } from "@ep/venue-renderer";
+import { createPixiViewer } from "@ep/venue-renderer/viewer";
 import { type Plan } from "@ep/venue-model";
 import {
   type Place,
@@ -37,7 +36,7 @@ const orders = ref(false),
   expanded = ref(false),
   extra = ref(0);
 import { conflicts, usage, orphanRule } from "./stock";
-import { useStock, paintStock } from "./useStock";
+import { useStock } from "./useStock";
 const props = defineProps<{
   plan: Plan;
   show: Show;
@@ -94,9 +93,7 @@ const cart = ref<Item[]>([]),
   review = ref(false);
 const places = inventory(props.plan);
 const byId = new Map(places.map((p) => [p.id, p]));
-const ed = createEditor(props.plan);
-ed.choose("pan");
-const scene = createScene(ed);
+const scene = createPixiViewer(props.plan);
 const visible = computed(() =>
   places.filter(
     (p) => p.index === area.value && (!filter.value || filter.value === p.band),
@@ -206,18 +203,24 @@ const available = (id: string) => Number.isFinite(lowest.value.get(id));
 const bandName = (id: string) =>
   props.plan.bands.find((b) => b.id === id)?.name;
 function refresh() {
-  ed.plan.value.bands = props.plan.bands.map((b) => ({
+  const bands = props.plan.bands.map((b) => ({
     ...b,
     color:
       available(b.id) && (!filter.value || filter.value === b.id)
         ? b.color
         : "#c6d1d0",
   }));
-  const display = { ...props.plan, bands: ed.plan.value.bands };
-  paintStock(
-    ed,
-    display,
-    (id) => {
+  const palette = { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" };
+  scene.setStyles(
+    [
+      ...bands,
+      ...Object.entries(palette).map(([id, color]) => ({
+        id,
+        name: id,
+        color,
+      })),
+    ],
+    (id, base) => {
       const p = byId.get(id);
       return p && blocked(p)
         ? used.value.sold.has(id)
@@ -225,14 +228,13 @@ function refresh() {
           : stock.value.holds[id]
             ? "预留"
             : "锁座"
-        : "";
+        : base;
     },
-    { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" },
   );
   syncSelection();
 }
 function syncSelection() {
-  ed.select(
+  scene.select(
     cart.value
       .filter((i) => !i.place.standing && !blocked(i.place))
       .map((i) => i.place.id),
@@ -346,8 +348,7 @@ function moved(e: PointerEvent) {
 }
 function switchArea(index: number) {
   area.value = index;
-  ed.switchArea(index);
-  ed.choose("pan");
+  scene.switchFloor(props.plan.areas[index].id);
   refresh();
   warning.value = "";
 }
@@ -458,14 +459,16 @@ function up(e: PointerEvent) {
 }
 onMounted(async () => {
   refresh();
-  await scene.mount(host.value!);
-  if (!scene.ready.value) warning.value = scene.tooltip.value;
+  try {
+    await scene.mount(host.value!);
+  } catch {
+    warning.value = "画布初始化失败，请确认浏览器已启用 WebGL 后刷新";
+  }
 });
 onBeforeUnmount(() => {
   disposed = true;
   void release().catch(() => {});
   scene.destroy();
-  ed.destroy();
 });
 </script>
 <template>

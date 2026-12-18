@@ -9,6 +9,7 @@ import {
 } from "./stands";
 import {
   uid,
+  resetSeatIds,
   seats,
   inside,
   local,
@@ -178,6 +179,8 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       b.band,
       b.z,
       b.rise,
+      b.seatNamespace,
+      b.seatIds,
       b.rowBands,
       b.overrides,
     ]);
@@ -369,6 +372,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       const ids = new Map(a.blocks.map((b) => [b.id, uid()]));
       for (const b of a.blocks) {
         b.id = ids.get(b.id)!;
+        resetSeatIds(b);
         if (b.boundaryId) b.boundaryId = ids.get(b.boundaryId);
       }
       plan.value.areas.push(a);
@@ -504,6 +508,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       const next = selected.value.map((b) => {
         const n = clone(b);
         n.id = uid();
+        resetSeatIds(n);
         delete n.stadiumId;
         delete n.boundaryId;
         if (mirror) {

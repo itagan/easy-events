@@ -1,5 +1,5 @@
 import { createEditor, type Tool, validate } from "@ep/venue-core";
-import { type Plan, type Layout } from "@ep/venue-model";
+import { toVenueDocument, type Plan, type Layout } from "@ep/venue-model";
 import { createScene } from "./index";
 export { sample } from "@ep/venue-model";
 export type { Plan, Layout, Tool };
@@ -30,6 +30,9 @@ export class VenueEditor {
     fn: () => void,
   ) {
     return this.core.on(event, fn);
+  }
+  exportDocument() {
+    return toVenueDocument(this.core.plan.value);
   }
   exportPlan() {
     return this.core.exportPlan();
