@@ -21,12 +21,13 @@ const emit = defineEmits<{
 
 const PAGE_SIZE = 60;
 const selectedSection = ref<string>("all");
+const sortMode = ref<"default" | "price" | "row">("default");
 const onlyAvailable = ref(false);
 const onlyAccessible = ref(false);
 const visibleLimit = ref(PAGE_SIZE);
 
 watch(
-  () => [props.floorId, selectedSection.value, props.priceFilter, onlyAvailable.value, onlyAccessible.value] as const,
+  () => [props.floorId, selectedSection.value, props.priceFilter, sortMode.value, onlyAvailable.value, onlyAccessible.value] as const,
   () => {
     visibleLimit.value = PAGE_SIZE;
   },
@@ -64,6 +65,21 @@ const matchedPlaces = computed<PlaceRecord[]>(() => {
     }
     list.push(p);
   }
+  if (sortMode.value === "price") {
+    list.sort((a, b) => {
+      const pa = minBandCents(props.show, a.styleId) ?? Number.MAX_SAFE_INTEGER;
+      const pb = minBandCents(props.show, b.styleId) ?? Number.MAX_SAFE_INTEGER;
+      return pa - pb;
+    });
+  } else if (sortMode.value === "row") {
+    list.sort((a, b) => {
+      const s = a.sectionName.localeCompare(b.sectionName, "zh-CN");
+      if (s !== 0) return s;
+      const r = a.rowLabel.localeCompare(b.rowLabel, "zh-CN", { numeric: true });
+      if (r !== 0) return r;
+      return a.seatLabel.localeCompare(b.seatLabel, "zh-CN", { numeric: true });
+    });
+  }
   return list;
 });
 
@@ -97,6 +113,24 @@ function priceText(p: PlaceRecord): string {
     </div>
 
     <div class="entity-filter">
+      <button
+        type="button"
+        class="ef-chip"
+        :class="{ 'is-active': sortMode === 'price' }"
+        data-testid="sort-price"
+        @click="sortMode = sortMode === 'price' ? 'default' : 'price'"
+      >
+        价格↑
+      </button>
+      <button
+        type="button"
+        class="ef-chip"
+        :class="{ 'is-active': sortMode === 'row' }"
+        data-testid="sort-row"
+        @click="sortMode = sortMode === 'row' ? 'default' : 'row'"
+      >
+        排座号
+      </button>
       <button
         type="button"
         class="ef-chip"

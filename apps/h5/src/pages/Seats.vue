@@ -42,6 +42,7 @@ const sheetPlace = ref<PlaceRecord | null>(null);
 const sheetOptions = ref<ResolvedTicketOption[]>([]);
 const sheetInitialQty = ref(1);
 const sheetInitialTicketId = ref<string | undefined>(undefined);
+const lastTicketId = ref<string | undefined>(undefined);
 
 watch(
   [showIdParam, () => route.query.bundle] as const,
@@ -224,7 +225,11 @@ function handlePlacePick(placeId: string) {
     sheetPlace.value = place;
     sheetOptions.value = opts;
     sheetInitialQty.value = existing?.qty ?? 1;
-    sheetInitialTicketId.value = existing?.ticketId ?? opts[0].id;
+    const preferred =
+      lastTicketId.value && opts.some((o) => o.id === lastTicketId.value)
+        ? lastTicketId.value
+        : opts[0].id;
+    sheetInitialTicketId.value = existing?.ticketId ?? preferred;
     sheetOpen.value = true;
     return;
   }
@@ -238,6 +243,7 @@ function handlePlacePick(placeId: string) {
 }
 
 function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
+  lastTicketId.value = ticketId;
   const res = store.addOrUpdateItem(placeId, ticketId, qty);
   if (!res.ok) {
     showToast(res.reason || "操作失败");
