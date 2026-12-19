@@ -20,8 +20,13 @@ export default defineConfig({
         {
           name: "check-entry-boundaries",
           moduleParsed({ id }) {
-            if (id.replaceAll("\\", "/").includes("/apps/"))
-              this.error("SDK cannot import application modules: " + id);
+            const normalized = id.replaceAll("\\", "/");
+            if (
+              normalized.includes("/apps/") ||
+              normalized.includes("/@ep/scenarios/") ||
+              /\/node_modules\/(vue|element-plus|vant)\//.test(normalized)
+            )
+              this.error("SDK cannot import application or UI framework modules: " + id);
           },
           generateBundle(_, bundle) {
             for (const name of [

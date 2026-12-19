@@ -118,7 +118,7 @@ export function inventory(plan: Plan) {
   return plan.areas.flatMap((area, index) => {
     const scale = plan.metersPerUnit;
     const distanceToStage = stageMetric(area.blocks.map(b => ({
-      name: b.name, kind: b.kind, objectType: b.objectType,
+      id: b.id, name: b.name, kind: b.kind, objectType: b.objectType,
       x: b.x * scale, z: b.y * scale,
     })));
     return area.blocks.flatMap((b) => {

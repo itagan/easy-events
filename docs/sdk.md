@@ -38,7 +38,7 @@
 
 ## 构建与验证
 
-- `npm run build:venue-sdk` 生成包含六个入口和声明的 ESM 产物。构建会检查纯入口不引入渲染器，Viewer 不引入编辑器、Plan 投影和布局生成模块。
+- `npm run build:venue-sdk` 生成包含七个入口和声明的 ESM 产物。构建会检查 SDK 不引入应用源码、`@ep/scenarios` 或 UI 框架（`vue`、`element-plus`、`vant`），纯入口不引入渲染器，Viewer 与 Objects 不引入编辑器、Plan 投影和布局生成模块。
 - `npm run test:sdk` 跑身份与快照回归，再通过 npm pack、临时离线安装、Node 导入、独立 TS 编译和 Chrome 挂载验证实际包。依赖本机 Chrome。临时目录自动清理。
 - `npm run verify` 包含上述检查、PC、接口和 Vue 2.7 回归。原 `npm run build:sdk` 仍用于 Vue 2.7 编辑器单文件示例。
 - 发布前单独确认包名、访问范围、版本、第三方许可与 Registry。当前不发布，未提供 CJS。
@@ -78,7 +78,7 @@
 
 ## 演出规则
 
-从 `@ep/scenarios/performance` 按需引入 bestRun 和 orphanChecker。输入须按物理行列排序并过滤已占用、不可售及特殊配对席。连座不跨块、物理排、价区、缺列和过道。空间快照仅提供物理排 rowIndex、局部横坐标 localX 和排距 rowSpacing。应用层按楼层计算 stageDistance，即同层最近舞台中心的水平距离（米），无舞台时按排块局部中心与排深计算。同分按首座 ID 排序。孤座校验仅拦截本次新产生且同层同价区存在替代排法的孤座。
+从 `@ep/scenarios/performance` 按需引入 bestRun 和 orphanChecker。输入须按物理行列排序并过滤已占用、不可售及特殊配对席。连座不跨块、物理排、价区、缺列和过道。空间快照仅提供物理排 rowIndex、局部横坐标 localX 和排距 rowSpacing。应用层按楼层计算 stageDistance，即同层最近舞台中心的水平距离（米），stageMetric 可选传入 targetIds 指定舞台对象 ID（未匹配时回退至同层全部舞台），无舞台时按排块局部中心与排深计算。同分按首座 ID 排序。孤座校验仅拦截本次新产生且同层同价区存在替代排法的孤座。
 
 ### 导入和保存的校验边界
 

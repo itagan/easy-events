@@ -184,21 +184,30 @@ export function wholeSeatIds(groups: readonly SaleGroup[] | undefined) {
   return new Set(groups?.flatMap((g) => (g.mode === "whole" ? g.members : [])));
 }
 
-/** Build once per floor. All coordinates are in metres. */
+/** Build once per floor. All coordinates are in metres.
+ * Optional targetIds restricts distance calculation to matching stage objects
+ * on this floor, falling back to all floor stages when none match. */
 export function stageMetric(
   objects: readonly {
+    id?: string;
     kind: string;
     name: string;
     objectType?: string;
     x: number;
     z: number;
   }[],
+  targetIds?: readonly string[],
 ) {
-  const stages = objects.filter(
+  const allStages = objects.filter(
     (b) =>
       b.kind === "stage" &&
       (b.objectType === "舞台" || (!b.objectType && b.name.includes("舞台"))),
   );
+  const targets =
+    targetIds && targetIds.length
+      ? allStages.filter((b) => b.id !== undefined && targetIds.includes(b.id))
+      : [];
+  const stages = targets.length ? targets : allStages;
   return (x: number, z: number, localX: number, depth: number) => {
     let squared = stages.length ? Infinity : localX * localX + depth * depth;
     for (const t of stages) {

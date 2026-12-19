@@ -54,6 +54,7 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
     if (entity.kind === "stage") {
       const list = targets.get(entity.floorId) ?? [];
       list.push({
+        id: entity.id,
         name: entity.name,
         kind: entity.kind,
         objectType: entity.appearance?.objectType,

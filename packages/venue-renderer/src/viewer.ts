@@ -73,31 +73,26 @@ export function createPixiViewer(data: VenueDocument) {
   const stateStore = createSeatStateStore();
 
   // Map seatId / standing entityId -> owning { floorId, entityId } for dirty-block patching
+  // and keep original immutable base band per seat/standing so clearing state restores colorKey.
   const placeOwner = new Map<string, { floorId: string; entityId: string }>();
   const entityIndex = new Map<string, EntityRef>();
   const floorSpatial = new Map<string, SpatialIndex<number>>();
+  const baseBand = new Map<string, string>();
 
   for (const [floorId, list] of floors) {
     const entries = list.map((shape, index) => {
       entityIndex.set(shape.b.id, { floorId, index, shape });
       if (shape.b.kind === "standing") {
         placeOwner.set(shape.b.id, { floorId, entityId: shape.b.id });
+        baseBand.set(shape.b.id, shape.b.band);
       }
       for (const s of shape.list) {
         placeOwner.set(s.id, { floorId, entityId: shape.b.id });
+        baseBand.set(s.id, s.band);
       }
       return { bounds: shapeWorldBounds(shape), value: index };
     });
     floorSpatial.set(floorId, createSpatialIndex(entries));
-  }
-
-  // Keep original immutable base band per seat/standing so clearing state restores original colorKey
-  const baseBand = new Map<string, string>();
-  for (const list of floors.values()) {
-    for (const shape of list) {
-      if (shape.b.kind === "standing") baseBand.set(shape.b.id, shape.b.band);
-      for (const s of shape.list) baseBand.set(s.id, s.band);
-    }
   }
 
   const app = new Application();

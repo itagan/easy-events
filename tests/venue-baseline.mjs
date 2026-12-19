@@ -136,6 +136,7 @@ import {
   groupIssue,
   incompleteGroup,
   wholeSeatIds,
+  stageMetric,
 } from "@ep/scenarios/performance";
 const members = ["a", "b", "c", "d", "e", "f"];
 const group = { name: "卡座", mode: "whole", members };
@@ -197,4 +198,18 @@ assert.equal(incompleteGroup([{ ...group, mode: "mixed" }], ["a"]), undefined);
   const across = {name:"跨层",mode:"mixed",members:[ids[0],upper.id,"gone"]};
   assert.deepEqual(inspectShow(plan,{...show,saleGroups:[across]}).filter(i=>i.blocking)
     .map(i=>[i.floor,i.ids]), [[0,[ids[0]]],[1,[upper.id]]]);
+}
+
+// stageMetric supports optional target stage IDs with safe fallback.
+{
+  const stages = [
+    { id: "main", kind: "stage", name: "主舞台", x: 0, z: 0 },
+    { id: "side", kind: "stage", name: "副舞台", x: 10, z: 0 },
+    { id: "pillar", kind: "stage", name: "立柱", x: 9, z: 0 },
+  ];
+  assert.equal(stageMetric(stages)(9, 0, 9, 0), 1);
+  assert.equal(stageMetric(stages, ["main"])(9, 0, 9, 0), 9);
+  assert.equal(stageMetric(stages, ["side"])(2, 0, 2, 0), 8);
+  assert.equal(stageMetric(stages, ["missing"])(9, 0, 9, 0), 1);
+  assert.equal(stageMetric([])(3, 4, 3, 4), 5);
 }
