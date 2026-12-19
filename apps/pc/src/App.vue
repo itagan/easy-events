@@ -1164,19 +1164,21 @@ function restoreSeats(key?: string) {
       <span class="total">{{ dirty ? "未保存" : "座位图编辑器" }}</span>
       <div class="space" />
       <button
+        v-if="!preview"
         title="撤销"
-        :disabled="!past.length || preview"
+        :disabled="!past.length"
         @click="history()"
       >
         <Undo2 />
       </button>
       <button
+        v-if="!preview"
         title="重做"
-        :disabled="!future.length || preview"
+        :disabled="!future.length"
         @click="history(true)"
       >
         <Redo2 /></button
-      ><i />
+      ><i v-if="!preview" />
       <button v-if="!preview && !snapshot" class="outline" @click="openTickets">
         <Ticket />关联票务
       </button>
@@ -1199,7 +1201,7 @@ function restoreSeats(key?: string) {
       >
         另存为新图
       </button>
-      <button v-else class="primary" :disabled="preview" @click="save">
+      <button v-else-if="!preview" class="primary" @click="save">
         <Save />{{ snapshot ? "应用到本场" : "保存" }}
       </button>
     </header>

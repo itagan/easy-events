@@ -55,11 +55,12 @@ const bandPreviews = computed(() => {
       if (min === null) return null;
       return {
         id: b.id,
+        name: s.bandNames?.[b.id] || b.id,
         color: b.color,
         minCents: min,
       };
     })
-    .filter((x): x is { id: string; color: string; minCents: number } => !!x);
+    .filter((x): x is { id: string; name: string; color: string; minCents: number } => !!x);
 });
 
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
@@ -240,6 +241,7 @@ function goSeats() {
         <div class="band-grid">
           <div v-for="b in bandPreviews" :key="b.id" class="band-pill">
             <span class="band-dot" :style="{ background: b.color }" />
+            <span class="band-name">{{ b.name }}</span>
             <span class="band-price tnum">{{ formatCents(b.minCents) }} 起</span>
           </div>
         </div>

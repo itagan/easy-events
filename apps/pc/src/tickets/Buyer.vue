@@ -529,7 +529,7 @@ onBeforeUnmount(() => {
       :now="now"
       @close="orders = false"
     />
-    <Sheet v-if="prices" title="全部价格" @close="prices = false">
+    <Sheet v-if="prices" title="价目表" @close="prices = false">
       <table>
         <thead>
           <tr>
@@ -609,7 +609,7 @@ onBeforeUnmount(() => {
           <option>靠近舞台</option>
           <option>票价从低到高</option>
         </select>
-        <button @click="prices = true">全部价格</button>
+        <button @click="prices = true">价目表</button>
         <button v-if="shared" @click="orders = true">
           {{ remote ? "订单" : "模拟订单" }}
         </button>
