@@ -40,14 +40,18 @@ export async function withTx<T>(fn: (conn: PoolConnection) => Promise<T>): Promi
   }
 }
 
-export async function initSchema(): Promise<void> {
+export function schemaStatements(): string[] {
   const sql = readFileSync(resolve(__dirname, "../schema.sql"), "utf8");
-  const statements = sql
+  return sql
+    .replace(/^[ \t]*--(?:[ \t].*)?$/gm, "")
     .split(";")
     .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !s.startsWith("--"));
+    .filter((s) => s.length > 0);
+}
+
+export async function initSchema(): Promise<void> {
   const p = getPool();
-  for (const stmt of statements) {
+  for (const stmt of schemaStatements()) {
     await p.query(stmt);
   }
 }

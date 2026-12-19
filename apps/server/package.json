@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "init:db": "tsx src/init-db.ts",
     "seed": "tsx src/seed.ts",
-    "test": "tsx tests/smoke.mjs"
+    "test": "tsx tests/schema.mjs && tsx tests/smoke.mjs"
   },
   "dependencies": {
     "@ep/venue-sdk": "*",

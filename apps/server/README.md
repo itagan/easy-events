@@ -43,3 +43,5 @@ npm run dev:h5:http
 | `dev-pc` | `admin` | PC 端保存场馆、`control`、`holds` |
 | `dev-buyer-1` | `buyer` | H5 观众 A 选座、锁座、下单 |
 | `dev-buyer-2` | `buyer` | H5 观众 B 并发抢座演练 |
+
+初始化脚本按分号分隔建表语句，忽略单独成行的 SQL 注释。执行两次 init:db 后仍应存在全部六张表，包括 workspaces。仅在隔离的空库使用 seed 验证示例数据。
