@@ -109,6 +109,26 @@ export interface VenueEntity {
     caption?: string;
   };
 }
+export interface VenueRoomBounds {
+  width: number;
+  depth: number;
+  height?: number;
+  origin?: "center" | "northwest-floor";
+}
+export interface VenueSpatialFeature {
+  id: string;
+  floorId: string;
+  role: "boundary" | "zone" | "obstacle" | "corridor" | "entrance" | "exit";
+  name: string;
+  position: Position3;
+  rotation: number;
+  width: number;
+  depth: number;
+  height?: number;
+  locked?: boolean;
+  edgeOnly?: boolean;
+  wallBound?: boolean;
+}
 export interface VenueDocument {
   schemaVersion: 1;
   id: string;
@@ -123,6 +143,8 @@ export interface VenueDocument {
     metersPerUnit: number;
     palette: { id: string; color: string }[];
   };
+  room?: VenueRoomBounds;
+  features?: VenueSpatialFeature[];
   floors: { id: string; name: string; elevation: number }[];
   entities: VenueEntity[];
   seats: VenueSeat[];

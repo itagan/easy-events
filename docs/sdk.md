@@ -38,7 +38,13 @@
 
 ## 构建与验证
 
-- `npm run build:venue-sdk` 生成包含七个入口和声明的 ESM 产物。构建会检查 SDK 不引入应用源码、`@ep/scenarios` 或 UI 框架（`vue`、`element-plus`、`vant`），纯入口不引入渲染器，Viewer 与 Objects 不引入编辑器、Plan 投影和布局生成模块。
+- `npm run build:venue-sdk` 生成包含七个入口和声明的 ESM 产物。构建会检查 SDK 不引入应用源码、`@ep/scenarios` 或 UI/JS 框架（`vue`、`react`、`element-plus`、`vant`），纯入口不引入渲染器，Viewer 与 Objects 不引入编辑器、Plan 投影和布局生成模块。
+- **双编辑入口选型**：
+  - `@ep/venue-sdk/objects`（`mountObjectEditor`）：无状态受控适配器，只发出 `ObjectIntent` / `DraftEvent`，历史与裁决由宿主或服务端掌握，**推荐所有新业务与多端协作场景使用**。
+  - `@ep/venue-sdk/editor`（`VenueEditor`）：有状态离线编辑器（内置工具与撤销栈），供 PC 及 Vue 2.7 等本地编辑宿主封装使用。
+- **通用空间扩展与旋转换算**：`VenueDocument` 支持可选的 `room?: VenueRoomBounds`（场地边界与原点声明）与 `features?: VenueSpatialFeature[]`（`boundary`/`zone`/`obstacle`/`corridor`/`entrance`/`exit` 通用空间语义）。右手系 Y 轴向上偏航角（弧度）与平面顺时针角度（度）之间的换算统一使用 `@ep/venue-sdk/geometry` 导出的 `clockwiseDegToYawRad` / `yawRadToClockwiseDeg`。
+- **静态样式与动态状态分离**：`styleId` 仅用于表达静态分类（如价位区、桌型/席位样式）；运行期动态状态（已售、锁定、已分配、停用等）应通过 `viewer.patchSeatStates` / `createSeatStateStore` 增量着色，避免改写文档或滥用 `styleId`。
+- **外部宿主从 `/meeting` 迁移**：将 `meetingColors`、`meetingDocument`、`meetingLayout` 迁入宿主自身适配器目录，仅依赖 `@ep/venue-sdk` 类型、`@ep/venue-sdk/geometry`、`@ep/venue-sdk/viewer` 与 `@ep/venue-sdk/objects`；动态四态改为通过 `viewer.patchSeatStates` 驱动。
 - `npm run test:sdk` 跑身份与快照回归，再通过 npm pack、临时离线安装、Node 导入、独立 TS 编译和 Chrome 挂载验证实际包。依赖本机 Chrome。临时目录自动清理。
 - `npm run verify` 包含上述检查、PC、接口和 Vue 2.7 回归。原 `npm run build:sdk` 仍用于 Vue 2.7 编辑器单文件示例。
 - 发布前单独确认包名、访问范围、版本、第三方许可与 Registry。当前不发布，未提供 CJS。

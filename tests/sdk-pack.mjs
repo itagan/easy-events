@@ -64,11 +64,19 @@ try {
     "-e",
     `
     import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    const pkg = JSON.parse(readFileSync("./node_modules/@ep/venue-sdk/package.json", "utf8"));
+    assert.deepEqual(Object.keys(pkg.exports).sort(), [".", "./editor", "./geometry", "./interaction", "./layout", "./objects", "./viewer"]);
     import * as sdk from "@ep/venue-sdk";
     assert.ok(!("sample" in sdk));
     for (const path of ["meeting", "performance"]) {
       await assert.rejects(import("@ep/venue-sdk/" + path), {code:"ERR_PACKAGE_PATH_NOT_EXPORTED"});
     }
+    import { clockwiseDegToYawRad, yawRadToClockwiseDeg } from "@ep/venue-sdk/geometry";
+    for (const deg of [-135, -90, -15, 0, 15, 45, 90, 135]) {
+      assert.equal(yawRadToClockwiseDeg(clockwiseDegToYawRad(deg)), deg);
+    }
+    assert.equal(clockwiseDegToYawRad(90), -Math.PI / 2);
   `,
   ]);
   const plan =
@@ -93,7 +101,7 @@ try {
   writeFileSync(
     join(cwd, "main.ts"),
     `
- import {toVenueDocument,type VenueDocument,type Plan} from "@ep/venue-sdk";
+ import {toVenueDocument,type VenueDocument,type VenueRoomBounds,type VenueSpatialFeature,type Plan} from "@ep/venue-sdk";
  import {block} from "@ep/venue-sdk/layout";
  import {createPixiViewer} from "@ep/venue-sdk/viewer";
  import {mountObjectEditor} from "@ep/venue-sdk/objects";
@@ -121,9 +129,11 @@ try {
  const hit=viewer.pick({clientX:rect.left+320,clientY:rect.top+240});
  if(hit!==id||viewer.selection[0]!==id||"undo" in viewer)throw Error("focus or selection mismatch");
  viewer.destroy();
- // Standalone v1 document with no authoring parameters or presentation hints.
+ // Standalone document with room bounds and spatial features (no authoring parameters).
  const origin={x:0,y:1,z:0};
- const raw:VenueDocument={schemaVersion:1,id:"venue",name:"demo",coordinates:doc.coordinates,floors:[{id:"f",name:"F",elevation:1}],entities:[{id:"zone",floorId:"f",kind:"standing",name:"Z",position:origin,width:5,depth:2,height:0,rotation:30}],seats:[]};
+ const room:VenueRoomBounds={width:20,depth:16,height:6,origin:"northwest-floor"};
+ const features:VenueSpatialFeature[]=[{id:"col-1",floorId:"f",role:"obstacle",name:"Pillar",position:{x:2,y:0,z:2},rotation:0,width:1,depth:1,locked:true}];
+ const raw:VenueDocument={schemaVersion:1,id:"venue",name:"demo",coordinates:doc.coordinates,room,features,floors:[{id:"f",name:"F",elevation:1}],entities:[{id:"zone",floorId:"f",kind:"standing",name:"Z",position:origin,width:5,depth:2,height:0,rotation:30}],seats:[]};
  const zone=createPixiViewer(raw);
  await zone.mount(container);
  if(zone.pick({clientX:rect.left+320,clientY:rect.top+240})!=="zone")throw Error("standalone document failed");

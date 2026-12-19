@@ -10,6 +10,8 @@ export {
   type Plan,
   type Block,
   type VenueDocument,
+  type VenueRoomBounds,
+  type VenueSpatialFeature,
   type VenueEntity,
   type VenueSeat,
   type Position3,

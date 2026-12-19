@@ -6,7 +6,11 @@ export { visibleSvgViewport, type Viewport } from "./fit";
 export { pointDistance } from "./measure";
 export { rulerTicks } from "./ruler";
 export { fitViewport, focusViewport } from "./fit";
-export { pointerRotation } from "./rotation";
+export {
+  pointerRotation,
+  clockwiseDegToYawRad,
+  yawRadToClockwiseDeg,
+} from "./rotation";
 export type Point = { x: number; y: number };
 export function transform(p: Point, angle: number) {
   const a = (angle * Math.PI) / 180,

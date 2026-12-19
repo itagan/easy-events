@@ -48,3 +48,18 @@ export function pointerRotation(
   );
   return snap ? normalizeAngle(quantizeRotation(angle, 15)) : angle;
 }
+
+/**
+ * 平面顺时针角度（度，VenueDocument 约定）转换为右手系 Y 轴向上偏航角（弧度）。
+ */
+export function clockwiseDegToYawRad(degrees: number) {
+  return normalizeAngle((-degrees * Math.PI) / 180);
+}
+
+/**
+ * 右手系 Y 轴向上偏航角（弧度）转换为平面顺时针角度（度，保留 0.1° 精度）。
+ */
+export function yawRadToClockwiseDeg(yawRad: number) {
+  const deg = Math.round(((-yawRad * 180) / Math.PI) * 10) / 10;
+  return Object.is(deg, -0) ? 0 : deg;
+}

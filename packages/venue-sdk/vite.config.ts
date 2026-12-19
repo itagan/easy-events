@@ -24,7 +24,7 @@ export default defineConfig({
             if (
               normalized.includes("/apps/") ||
               normalized.includes("/@ep/scenarios/") ||
-              /\/node_modules\/(vue|element-plus|vant)\//.test(normalized)
+              /\/node_modules\/(vue|react|element-plus|vant)\//.test(normalized)
             )
               this.error("SDK cannot import application or UI framework modules: " + id);
           },
