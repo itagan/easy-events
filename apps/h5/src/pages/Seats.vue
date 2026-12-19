@@ -6,6 +6,7 @@ import {
   Button as VanButton,
   Loading as VanLoading,
   showConfirmDialog,
+  showDialog,
   showToast,
 } from "vant";
 import { useBuyerStore } from "../session/useBuyer";
@@ -43,6 +44,8 @@ const sheetOptions = ref<ResolvedTicketOption[]>([]);
 const sheetInitialQty = ref(1);
 const sheetInitialTicketId = ref<string | undefined>(undefined);
 const lastTicketId = ref<string | undefined>(undefined);
+const recCount = ref(2);
+const maxRecCount = computed(() => Math.min(8, Math.max(1, store.show?.limit ?? 8)));
 
 watch(
   [showIdParam, () => route.query.bundle] as const,
@@ -210,7 +213,12 @@ function handlePlacePick(placeId: string) {
   if (place.companion) {
     const acc = countAccessible(store.cart, store.places);
     if (acc.companion + 1 > acc.wheelchair) {
-      showToast("陪同座需搭配轮椅席位一同购买，请先选择轮椅位");
+      void showDialog({
+        title: "陪同座位配对说明",
+        message:
+          "这是供轮椅使用者陪同人员使用的陪同座位（需按 1:1 比例搭配）。请先选择一个轮椅席位，再添加此陪同席。",
+        confirmButtonText: "知道了",
+      });
       return;
     }
   }
@@ -506,6 +514,34 @@ async function handleSimClaim() {
           >
             {{ n }}座
           </button>
+          <span class="rec-stepper">
+            <button
+              type="button"
+              class="rec-step-btn"
+              :disabled="recCount <= 1"
+              aria-label="减少连座数量"
+              @click="recCount = Math.max(1, recCount - 1)"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              class="rec-go-btn tnum"
+              data-testid="btn-rec-custom"
+              @click="handleRecommend(Math.min(recCount, maxRecCount))"
+            >
+              找{{ Math.min(recCount, maxRecCount) }}座
+            </button>
+            <button
+              type="button"
+              class="rec-step-btn"
+              :disabled="recCount >= maxRecCount"
+              aria-label="增加连座数量"
+              @click="recCount = Math.min(maxRecCount, recCount + 1)"
+            >
+              ＋
+            </button>
+          </span>
         </div>
       </div>
 
@@ -771,6 +807,7 @@ async function handleSimClaim() {
 }
 
 .rec-btn {
+  flex-shrink: 0;
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid #fecdd3;
@@ -778,6 +815,46 @@ async function handleSimClaim() {
   color: #e11d48;
   font-size: 11px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.rec-stepper {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.rec-step-btn {
+  width: 24px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rec-step-btn:disabled {
+  color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.rec-go-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: none;
+  border-left: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 700;
   cursor: pointer;
 }
 
