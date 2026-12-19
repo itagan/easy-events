@@ -74,7 +74,7 @@ try {
   await saved(second);
   assert.deepEqual(await names(first), ["另一窗口的草稿", "主场最新版"]);
   // Exercise consecutive handoffs between the two browser storage caches.
-  for (let round = 1; round <= 6; round++) {
+  for (let round = 1; round <= 12; round++) {
     const expected = ["新主场" + round, "新副场" + round].sort();
     await rename(first, "新主场" + round);
     await rename(second, "新副场" + round);
@@ -94,6 +94,25 @@ try {
       }),
     );
   }
+  // Simulate a delayed snapshot for the OTHER plan. Checking only the
+  // current draft's baseline would let this window overwrite that update.
+  const savedGallery = await second.evaluate(() => {
+    const raw = localStorage.getItem("ep.plans.v1");
+    const entries = JSON.parse(raw);
+    entries.find(p => p.name === "新主场12").name = "过期主场";
+    localStorage.setItem("ep.plans.v1", JSON.stringify(entries));
+    return raw;
+  });
+  await rename(second, "保留此草稿");
+  await click(second, "保存");
+  await second.getByRole("status").filter({ hasText: "图库同步未完成" }).waitFor();
+  assert.equal(await second.getByLabel("座位图名称").inputValue(), "保留此草稿");
+  assert.ok(!(await names(second)).includes("保留此草稿"));
+  await second.evaluate(raw => localStorage.setItem("ep.plans.v1", raw), savedGallery);
+  await click(second, "保存");
+  await saved(second);
+  await first.waitForFunction(() => localStorage.getItem("ep.plans.v1").includes("保留此草稿"));
+  assert.deepEqual((await names(first)).sort(), ["新主场12", "保留此草稿"].sort());
   await click(first, "关联票务");
   await click(first, "保存图与票务");
   await first.getByText("座位图与场次配置已保存到本机").waitFor();

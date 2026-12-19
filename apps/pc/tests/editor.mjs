@@ -70,8 +70,12 @@ try {
   await has("19 → 26 座");
   await page.screenshot({ path: output + "across-aisle.png" });
   await click("应用连续编号");
-  await click("保存");
-  await page.getByText("已保存到本机浏览器", { exact: true }).waitFor();
+  const save = async () => {
+    await click("保存");
+    await page.locator(".editor:not([inert])").waitFor();
+    await page.getByText("已保存到本机浏览器", { exact: true }).waitFor();
+  };
+  await save();
   const conferenceBlocks = await page.evaluate(
     () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas[0].blocks,
   );
@@ -265,9 +269,7 @@ try {
   page.once("dialog", (d) => d.accept());
   await button("区域选项");
   await click("删除当前区域");
-  await click("保存");
-  console.log(await page.locator(".hint").innerText());
-  await has("已保存到本机浏览器");
+  await save();
   await page.reload();
   await page.waitForSelector("canvas");
   await total(166);
@@ -389,8 +391,7 @@ try {
   assert.equal(await page.locator(".tabs small").first().innerText(), "0");
   await button("撤销");
   await button("重做");
-  await click("保存");
-  await has("已保存到本机浏览器");
+  await save();
   await page.reload();
   await page.waitForSelector("canvas");
   const moved = await page.evaluate(
@@ -507,7 +508,7 @@ try {
   await page.waitForSelector(".distance");
   await page.screenshot({ path: output + "guides.png" });
   await page.mouse.up();
-  await click("保存");
+  await save();
   const blocks = await page.evaluate(
     () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas[0].blocks,
   );
@@ -517,7 +518,7 @@ try {
   await page.mouse.click(700, 650);
   await has("首排 12 座");
   await input("过道位置", "4,8");
-  await click("保存");
+  await save();
   await page.reload();
   await page.waitForSelector("canvas");
   await button("连续刷区");

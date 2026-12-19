@@ -1,3 +1,4 @@
+import { syncGallery } from "./gallery-sync";
 import { DataError } from "../types";
 export const plansKey = "ep.plans.v1";
 export const showKey = (id: string) => "ep.shows.v1." + id;
@@ -28,6 +29,7 @@ export const browserStorage: MockStorage = {
   async lock(key, fn) {
     if (navigator.locks) {
       return navigator.locks.request(key, async () => {
+        if (key === plansKey) return syncGallery(() => browserStorage.read(key), fn);
         // Web Locks and localStorage notifications use different browser queues.
         // Yield a task for pending storage changes before reading the shared snapshot.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));

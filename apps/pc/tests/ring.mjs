@@ -59,7 +59,12 @@ try {
   await click("生成看台");
   await page.waitForTimeout(500);
   await page.screenshot({ path: output + "ring.png" });
-  await click("保存");
+  const save = async () => {
+    await click("保存");
+    await page.locator(".editor:not([inert])").waitFor();
+    await page.getByText("已保存到本机浏览器", { exact: true }).waitFor();
+  };
+  await save();
   const saved = () =>
     page.evaluate(
       () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas[0].blocks,
@@ -78,7 +83,7 @@ try {
   await page.waitForTimeout(100);
   assert.match(await page.locator("canvas").getAttribute("title"), /调整排数/);
   await drag(676, 188, 684, 158);
-  await click("保存");
+  await save();
   const resized = await saved();
   assert.ok(
     resized[0].rows > 8 && resized.every((b) => b.rows === resized[0].rows),
@@ -97,10 +102,10 @@ try {
   await page.getByText("顺时针拼接").click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: output + "stitched.png" });
-  await click("保存");
+  await save();
   assert.equal((await saved()).length, 8);
   await button("撤销");
-  await click("保存");
+  await save();
   assert.equal((await saved()).length, 7);
   await button("撤销");
   await button("撤销");
@@ -113,7 +118,7 @@ try {
   await click("生成看台");
   await page.waitForTimeout(350);
   await page.screenshot({ path: output + "ellipse.png" });
-  await click("保存");
+  await save();
   const areas = () =>
     page.evaluate(
       () => JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas,
@@ -128,7 +133,7 @@ try {
   await page.getByLabel("切换楼座").selectOption("2");
   await page.getByLabel("整层排数").fill("10");
   await page.getByLabel("整层排数").press("Enter");
-  await click("保存");
+  await save();
   const changed = await areas();
   assert.ok(changed[2].blocks.every((b) => b.rows === 10));
   assert.ok(changed[0].blocks.every((b) => b.rows === 8));
@@ -143,7 +148,7 @@ try {
   await click("生成看台");
   await page.waitForTimeout(350);
   await page.screenshot({ path: output + "track.png" });
-  await click("保存");
+  await save();
   assert.equal((await saved()).length, 14);
   await page.reload();
   await page.waitForSelector("canvas");
@@ -162,11 +167,11 @@ try {
   await page.waitForTimeout(80);
   await has("已吸附");
   await page.mouse.up();
-  await click("保存");
+  await save();
   const joined = await saved();
   assert.ok(joined[1].x < 0);
   await button("撤销");
-  await click("保存");
+  await save();
   assert.ok(Math.abs((await saved())[1].x - joined[1].x) > 30);
   assert.deepEqual(errors, []);
   console.log("Stadium ring and continuous fan assembly verified");
