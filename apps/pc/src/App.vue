@@ -58,6 +58,7 @@ import {
 import {
   analyzePlanForH5,
   buildH5PreviewUrl,
+  DEFAULT_H5_ORIGIN,
   type BundleStats,
   type PcH5Bundle,
 } from "./tickets/h5-bundle";
@@ -187,7 +188,15 @@ async function openTickets() {
 const h5Modal = ref(false);
 const h5Shows = ref<Show[]>([]);
 const h5ShowIndex = ref(0);
-const h5Origin = ref("http://localhost:5181");
+const H5_ORIGIN_KEY = "ep_pc_h5_origin";
+const envH5Origin =
+  (import.meta.env.VITE_H5_ORIGIN as string | undefined)?.trim() ||
+  DEFAULT_H5_ORIGIN;
+const h5Origin = ref(
+  typeof window !== "undefined"
+    ? window.localStorage.getItem(H5_ORIGIN_KEY) || envH5Origin
+    : envH5Origin,
+);
 const h5Target = ref<"seats" | "detail">("seats");
 const h5Json = ref("");
 const h5Url = ref("");
@@ -226,6 +235,9 @@ async function rebuildH5Bundle() {
   if (findings.value.some(f => f.blocking)) return;
   const url = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
   if (request !== exportRequest) return;
+  if (typeof window !== "undefined" && h5Origin.value.trim()) {
+    window.localStorage.setItem(H5_ORIGIN_KEY, h5Origin.value.trim());
+  }
   h5Json.value = JSON.stringify(bundle, null, 2);
   h5Url.value = url;
   const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
@@ -2654,7 +2666,7 @@ function restoreSeats(key?: string) {
         <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">H5 预览地址</span>
         <input
           v-model="h5Origin"
-          placeholder="http://localhost:5181"
+          :placeholder="DEFAULT_H5_ORIGIN"
           style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
           @change="rebuildH5Bundle"
         />
@@ -2687,10 +2699,9 @@ function restoreSeats(key?: string) {
             :href="h5Url"
             target="_blank"
             rel="noopener"
+            class="el-button el-button--primary el-button--small"
             style="text-decoration: none"
-          >
-            <ElButton type="primary" size="small">在 H5 打开</ElButton>
-          </a>
+          >在 H5 打开</a>
         </div>
       </div>
       <div>

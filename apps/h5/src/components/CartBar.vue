@@ -28,8 +28,9 @@ const drawerOpen = ref(false);
 function placeTitle(item: CartItem): string {
   const p = props.places.byId.get(item.placeId);
   if (!p) return item.placeId;
-  if (p.kind === "standing") return `${p.sectionName}（站区 ×${item.qty}）`;
-  return `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
+  const prefix = props.places.floors.length > 1 ? `${p.floorName}·` : "";
+  if (p.kind === "standing") return `${prefix}${p.sectionName}（站区 ×${item.qty}）`;
+  return `${prefix}${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
 }
 
 function ticketName(ticketId: string): string {
@@ -122,7 +123,7 @@ function canSwitchTicket(item: CartItem): boolean {
             type="button"
             class="drawer-clear"
             data-testid="btn-clear-cart"
-            @click="emit('clearAll')"
+            @click="emit('clearAll'); drawerOpen = false"
           >
             清空已选
           </button>

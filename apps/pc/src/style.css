@@ -957,11 +957,20 @@ body {
 .editor-dialog.el-dialog {
   --el-dialog-padding-primary: 22px;
   --el-dialog-border-radius: 12px;
+  position: relative;
+  z-index: 4001;
+  isolation: isolate;
   background-color: #ffffff !important;
   opacity: 1 !important;
   max-height: 85vh;
   overflow: auto;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+}
+.el-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  background-color: rgba(16, 41, 37, 0.45);
 }
 .editor-dialog .el-dialog__title {
   font-size: 16px;

@@ -63,7 +63,7 @@ export function attachMap(
           v.patchSeatStates(changes);
         }
       }
-      appliedStyles = new Map(state.styles);
+      appliedStyles = state.styles;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
     const selKey = nextSelected.join(",");
@@ -94,6 +94,13 @@ export function attachMap(
         onFailure(new Error("WebGL 上下文丢失，已自动切换至列表选座"));
       }),
     );
+    offs.push(
+      current.onRenderError((err) => {
+        if (disposed) return;
+        destroy();
+        onFailure(err);
+      }),
+    );
     await current.mount(host);
     if (disposed) {
       current.destroy();
@@ -108,8 +115,17 @@ export function attachMap(
       }),
     );
     if (onZoom) {
-      onZoom(current.zoom);
-      offs.push(current.onViewportChange((vp) => onZoom(vp.zoom)));
+      let lastZoom = Math.round(current.zoom);
+      onZoom(lastZoom);
+      offs.push(
+        current.onViewportChange((vp) => {
+          const nextZoom = Math.round(vp.zoom);
+          if (nextZoom !== lastZoom) {
+            lastZoom = nextZoom;
+            onZoom(nextZoom);
+          }
+        }),
+      );
     }
     onReady();
   }

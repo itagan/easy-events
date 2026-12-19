@@ -70,8 +70,8 @@ function confirmStanding() {
         <div class="sheet-title">
           {{
             isStanding
-              ? `${place.sectionName} · 选择数量`
-              : `选择票种 · ${place.rowLabel}排${place.seatLabel}座`
+              ? `${place.floorName}·${place.sectionName} · 选择数量`
+              : `选择票种 · ${place.floorName}·${place.sectionName} ${place.rowLabel}排${place.seatLabel}座`
           }}
         </div>
         <button

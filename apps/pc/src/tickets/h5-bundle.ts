@@ -77,9 +77,11 @@ export async function encodeH5Bundle(bundle: PcH5Bundle): Promise<string> {
   return "raw_" + toBase64Url(raw);
 }
 
+export const DEFAULT_H5_ORIGIN = "http://127.0.0.1:5176";
+
 export async function buildH5PreviewUrl(
   bundle: PcH5Bundle,
-  h5Origin = "http://localhost:5181",
+  h5Origin = DEFAULT_H5_ORIGIN,
   target: "seats" | "detail" = "seats",
 ): Promise<string> {
   const encoded = await encodeH5Bundle(bundle);

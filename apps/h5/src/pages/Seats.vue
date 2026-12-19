@@ -182,6 +182,29 @@ const bandsWithMinPrice = computed(() => {
     .filter((b) => b.minCents !== null);
 });
 
+const crossFloorHint = computed(() => {
+  const filter = store.priceFilter;
+  const idx = store.places;
+  if (filter === "all" || !idx || idx.floors.length <= 1 || !store.activeFloorId) {
+    return null;
+  }
+  const counts = new Map<string, number>();
+  for (const [id, place] of idx.byId.entries()) {
+    if (place.styleId !== filter) continue;
+    const inv = store.inventoryMap.get(id);
+    if (!inv || inv.status !== "AVAILABLE") continue;
+    counts.set(place.floorId, (counts.get(place.floorId) ?? 0) + 1);
+  }
+  if ((counts.get(store.activeFloorId) ?? 0) > 0) return null;
+  for (const f of idx.floors) {
+    const avail = counts.get(f.id) ?? 0;
+    if (f.id !== store.activeFloorId && avail > 0) {
+      return { floorId: f.id, floorName: f.name, count: avail };
+    }
+  }
+  return null;
+});
+
 const sessionActions = computed(() =>
   store.shows.map((s) => ({
     name: `${s.name} · ${s.statusLabel}`,
@@ -542,6 +565,16 @@ async function handleSimClaim() {
             <span class="tnum">{{ b.name }} {{ formatCents(b.minCents!) }}</span>
           </button>
         </div>
+
+        <button
+          v-if="crossFloorHint"
+          type="button"
+          class="cross-floor-hint"
+          data-testid="cross-floor-hint"
+          @click="store.activeFloorId = crossFloorHint.floorId"
+        >
+          本层暂无该价位，点击切换至「{{ crossFloorHint.floorName }}」（余 {{ crossFloorHint.count }} 席）→
+        </button>
 
         <div v-if="store.totalQty === 0" class="recommend-row" data-testid="recommend-row">
           <span class="rec-label">连座推荐</span>
@@ -1108,5 +1141,20 @@ async function handleSimClaim() {
   height: 10px;
   border-radius: 3px;
   display: inline-block;
+}
+
+.cross-floor-hint {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
 }
 </style>
