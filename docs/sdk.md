@@ -69,3 +69,7 @@
 ## 读取历史设计图
 
 从 SDK 根入口导入 `readPlan`，传入 Plan v1 JSON 字符串或对象。成功时返回独立的 plan 与只读用途的 document。前者用于编辑和保存，后者传给 Viewer。位置标识沿用原规则，未设置 seatNamespace 的旧图仍按块 ID 派生。宿主应在读取成功后替换状态，捕获非法比例、重复位置、失效价区等异常并保留原图。PC 导出、H5 导入和 Vue 2.7 重挂示例使用该入口。
+
+## 演出规则
+
+从 `@ep/venue-sdk/performance` 按需引入 bestRun 和 orphanChecker。输入须按物理行列排序并过滤已占用、不可售及特殊配对席。连座不跨块、物理排、价区、缺列和过道。VenueSeat 新增可选 rowIndex 和 stageDistance，后者是同层最近舞台中心的水平距离（米），无舞台时按排块局部中心与排深计算。同分按首座 ID 排序。孤座校验仅拦截本次新产生且同层同价区存在替代排法的孤座。

@@ -71,12 +71,15 @@ for (const name of [
       { status: i === 0 ? "SOLD" : i === 1 ? "LOCKED" : "AVAILABLE" },
     ]),
   );
-  const left =
-    recommend(show, pc.slice(2), [], 2)?.map((i) => i.place.id) ?? [];
-  const right = findBestContiguousSeats(2, h5, show, inv).map((p) => p.placeId);
-  console.log(name, pc.length, left, right);
-  for (const ids of [left, right]) {
-    assert.equal(ids.length, 2);
-    for (const id of ids) assert.equal(inv.get(id).status, "AVAILABLE");
+  for (let n = 1; n <= 8; n++) {
+    const left =
+      recommend(show, pc.slice(2), [], n)?.map((i) => i.place.id) ?? [];
+    const right = findBestContiguousSeats(n, h5, show, inv).map(
+      (p) => p.placeId,
+    );
+    assert.deepEqual(right, left, name + " " + n);
+    if (n === 2) assert.equal(left.length, n);
+    for (const id of left) assert.equal(inv.get(id).status, "AVAILABLE");
   }
+  console.log(name, pc.length, "1–8 人推荐一致");
 }
