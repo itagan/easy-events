@@ -11,6 +11,7 @@
     "predev": "npm --prefix ../.. run api:types"
   },
   "dependencies": {
+    "@ep/scenarios": "*",
     "@ep/venue-core": "*",
     "@ep/venue-model": "*",
     "@ep/venue-renderer": "*",

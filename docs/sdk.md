@@ -21,7 +21,7 @@
 2. [空间投影](../packages/venue-model/src/document.ts)将 Plan 转为 VenueDocument v1，导出楼层、对象、可见座位和世界坐标。XZ 为平面，Y 向上，长度单位米，旋转为平面顺时针角度。水平坐标先应用排块变换再乘 metersPerUnit。高度直接相加区域标高、块标高及逐排抬升。缺失比例、非法比例或重复身份会报错。上游负责确认标定。投影不带票价、人员、库存和内部备注，不可用来回写编辑图。
 3. [无界面 Viewer](../packages/venue-model/src/viewer.ts)使用独立索引。select 整批校验，未知座位拒绝且保持原选择。focusSeat 切换楼层并返回米制坐标。选中状态由调用方管理，不代表交易成功。
 4. [Pixi Viewer](../packages/venue-renderer/src/viewer.ts)只接收 VenueDocument。旧调用方改用 `createPixiViewer(toVenueDocument(plan))`。PC Buyer 在宿主边界转换一次，独立客户端可直接传 JSON 快照。查看端根据对象位姿将世界坐标逆变换为局部坐标，不重新生成座位。它复用无界面 Viewer，与编辑器共享命中索引、绘制缓存、视口裁剪和适屏。PC Buyer 在指针点击后通过 pick 取 ID，应用层校验票种、限购和可售状态，再用 select 和 setStyles 刷新展示。站区使用对象 ID、按数量计，不作为座位高亮。运营 Control 保留原框选和批量操作路径。
-5. 接入其他平台时先写数据适配器。可用 VenueDocument 驱动查询或自定义渲染器。尚未提供会务平台转换器或三维渲染器。
+5. 接入其他平台时先写数据适配器。可用 VenueDocument 驱动查询或自定义渲染器。会务转换由应用层实现。尚未提供三维渲染器。
 
 ## 展示与布局边界
 
@@ -45,9 +45,9 @@
 
 ## 会务接入验证
 
-从 `@ep/venue-sdk/meeting` 导入纯函数。会务宿主先用现有状态投影生成以 seatId 为键的四态 Map，只传 v2 场景的几何、展示字段和状态。调用 `meetingDocument(scene, status)` 后交给与演出端相同的 `createPixiViewer`。监听 onPick，按原 seatId 关联宿主数据，退出时 destroy。查看锁定或停用席位不会触发分座。名单、权限、冲突处理、保存与版本校验留在宿主。
+从 `@ep/scenarios/meeting` 导入纯函数。会务宿主先用现有状态投影生成以 seatId 为键的四态 Map，只传 v2 场景的几何、展示字段和状态。调用 `meetingDocument(scene, status)` 后交给与演出端相同的 `createPixiViewer`。监听 onPick，按原 seatId 关联宿主数据，退出时 destroy。查看锁定或停用席位不会触发分座。名单、权限、冲突处理、保存与版本校验留在宿主。
 
-`meetingLayout("LONG_TABLE", { seatsA: 4, seatsB: 0, prefix: "嘉" })` 返回局部米制 slots。圆桌、长桌、课桌和沙发采用会务参数化调整公式，U 形与剧院式采用固定模板。仅用于预览，初始预设与调整公式可能不同。已保存场景总是使用原始 anchors，禁止按预览顺序重建 ID。运行 `npm run test:sdk` 校验几何、状态和包入口。当前仅做本地打包验证。
+`meetingLayout("LONG_TABLE", { seatsA: 4, seatsB: 0, prefix: "嘉" })` 返回局部米制 slots。圆桌、长桌、课桌和沙发采用会务参数化调整公式，U 形与剧院式采用固定模板。仅用于预览，初始预设与调整公式可能不同。已保存场景总是使用原始 anchors，禁止按预览顺序重建 ID。构建 SDK 后运行 `npm run test:scenarios` 校验会务几何与状态。当前仅做本地打包验证。
 
 ## 二维对象编辑
 
@@ -70,6 +70,12 @@
 
 从 SDK 根入口导入 `readPlan`，传入 Plan v1 JSON 字符串或对象。成功时返回独立的 plan 与只读用途的 document。前者用于编辑和保存，后者传给 Viewer。位置标识沿用原规则，未设置 seatNamespace 的旧图仍按块 ID 派生。宿主应在读取成功后替换状态，捕获非法比例、重复位置、失效价区等异常并保留原图。PC 导出、H5 导入和 Vue 2.7 重挂示例使用该入口。
 
+## 业务接入迁移
+
+保留 Plan v1、bands 和座位 ID。bands 在核心中只表示样式组。旧的 SDK 子路径 /performance 和 /meeting 已移除，仓库内分别使用私有工作区 @ep/scenarios/performance 和 @ep/scenarios/meeting。外部接入方自行提供场景适配器。示例数据 sample 与场馆模板分别从 @ep/scenarios/fixtures 和 @ep/scenarios/templates 导入。Vue 2.7 宿主也需自行传入初始图。
+
+原 findContiguousSeats 已移除。演出端先按业务规则筛选与排序，再将物理排、过道和评分交给 bestRun。其他场景可直接基于空间快照实现独立策略。
+
 ## 演出规则
 
-从 `@ep/venue-sdk/performance` 按需引入 bestRun 和 orphanChecker。输入须按物理行列排序并过滤已占用、不可售及特殊配对席。连座不跨块、物理排、价区、缺列和过道。VenueSeat 新增可选 rowIndex 和 stageDistance，后者是同层最近舞台中心的水平距离（米），无舞台时按排块局部中心与排深计算。同分按首座 ID 排序。孤座校验仅拦截本次新产生且同层同价区存在替代排法的孤座。
+从 `@ep/scenarios/performance` 按需引入 bestRun 和 orphanChecker。输入须按物理行列排序并过滤已占用、不可售及特殊配对席。连座不跨块、物理排、价区、缺列和过道。空间快照仅提供物理排 rowIndex、局部横坐标 localX 和排距 rowSpacing。应用层按楼层计算 stageDistance，即同层最近舞台中心的水平距离（米），无舞台时按排块局部中心与排深计算。同分按首座 ID 排序。孤座校验仅拦截本次新产生且同层同价区存在替代排法的孤座。

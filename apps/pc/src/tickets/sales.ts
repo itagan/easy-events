@@ -1,5 +1,5 @@
-import { bestRun, wholeSeatIds, groupIssue } from "@ep/venue-model/performance";
-import { type Plan, seats, world, uid, stageMetric } from "@ep/venue-model";
+import { stageMetric, bestRun, wholeSeatIds, groupIssue } from "@ep/scenarios/performance";
+import { type Plan, seats, world, uid } from "@ep/venue-model";
 export type Ticket = {
   id: string;
   name: string;
@@ -23,7 +23,7 @@ export type Show = {
     only?: string[];
   };
   extra?: { name: string; price: number };
-  saleGroups?: import("@ep/venue-model/performance").SaleGroup[];
+  saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
   tickets: Ticket[];
   // A missing key means unlinked. Null inherits the base price, zero is a free ticket.
@@ -116,7 +116,11 @@ export function validateShow(show: Show, plan?: Plan) {
 }
 export function inventory(plan: Plan) {
   return plan.areas.flatMap((area, index) => {
-    const distanceToStage = stageMetric(area, plan.metersPerUnit);
+    const scale = plan.metersPerUnit;
+    const distanceToStage = stageMetric(area.blocks.map(b => ({
+      name: b.name, kind: b.kind, objectType: b.objectType,
+      x: b.x * scale, z: b.y * scale,
+    })));
     return area.blocks.flatMap((b) => {
       const section = b.section || b.name;
       const basic = { index, area: area.name, section, block: b.id };
@@ -135,7 +139,7 @@ export function inventory(plan: Plan) {
           row: s.rowIndex,
           col: s.columnIndex,
           aisle: s.aisleBefore,
-          distance: distanceToStage(pos, s.x, s.rowIndex * b.step),
+          distance: distanceToStage(pos.x * scale, pos.y * scale, s.x * scale, s.rowIndex * b.step * scale),
         };
       });
       if (b.kind === "standing")

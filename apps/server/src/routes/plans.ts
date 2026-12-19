@@ -1,4 +1,4 @@
-import { groupIssue } from "@ep/venue-sdk/performance";
+import { groupIssue } from "@ep/scenarios/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
@@ -13,7 +13,7 @@ export interface WireShow {
   currency: string;
   timeZone: string;
   startsAt?: string;
-  saleGroups?: import("@ep/venue-sdk/performance").SaleGroup[];
+  saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
   extra?: { name: string; priceCents: number };
   tickets: {

@@ -4,10 +4,8 @@ export {
   toVenueDocument,
   identityError,
   seatId,
-  sample,
   findStandingOverlaps,
   summarizeVenueEntities,
-  findContiguousSeats,
   createSeatStateStore,
   type Plan,
   type Block,
@@ -17,7 +15,6 @@ export {
   type Position3,
   type StandingOverlapIssue,
   type VenueEntitySummary,
-  type ContiguousSeatOptions,
   type SeatVisualState,
   type SeatStateStore,
 } from "@ep/venue-model";

@@ -1,10 +1,40 @@
 import assert from "node:assert/strict";
-import { createEditor, createVenueTemplate } from "@ep/venue-core";
+import { createEditor } from "@ep/venue-core";
+import { createVenueTemplate } from "@ep/scenarios/templates";
 import { block, readPlan } from "@ep/venue-model";
 import { inspectShow } from "../apps/pc/src/tickets/preflight.ts";
 import { inventory, recommend } from "../apps/pc/src/tickets/sales.ts";
 import { buildPlaceIndex } from "../apps/h5/src/domain/places.ts";
 import { findBestContiguousSeats } from "../apps/h5/src/domain/cart.ts";
+
+// The same rotated grid has a local fallback, then two targets on this floor.
+{
+  const plan = createVenueTemplate("镜框剧场");
+  const band = plan.bands[0].id;
+  const grid = block("rows", "网格", 150, 220, band, { rotation: 37, rows: 3, cols: 5 });
+  const floor = plan.areas[0];
+  floor.blocks = [grid, block("stage", "舞台旁", 150, 220, band, { objectType: "屏幕" })];
+  plan.areas = [floor, { id: "other", name: "上层", elevation: 4,
+    blocks: [block("stage", "舞台", 150, 220, band)] }];
+  for (const withStages of [false, true]) {
+    if (withStages) floor.blocks.push(
+      block("stage", "舞台", 300, 220, band),
+      block("stage", "B", 100, 220, band, { objectType: "舞台" }),
+    );
+    const doc = readPlan(plan).document;
+    const h5 = buildPlaceIndex(doc);
+    const pc = new Map(inventory(plan).map(p => [p.id, p.distance]));
+    for (const seat of doc.seats) {
+      assert.ok(!("stageDistance" in seat));
+      const { x, z } = seat.position, scale = plan.metersPerUnit;
+      const expected = withStages
+        ? Math.min(...[100, 300].map(cx => Math.hypot(x - cx * scale, z - 220 * scale)))
+        : Math.hypot(seat.localX, seat.rowIndex * grid.step * scale);
+      assert.ok(Math.abs(pc.get(seat.id) - expected) < 1e-8);
+      assert.ok(Math.abs(h5.byId.get(seat.id).stageDistance - expected) < 1e-8);
+    }
+  }
+}
 
 // Freeze the legacy block-based identifiers, independent of template UUIDs.
 for (const name of [
@@ -106,7 +136,7 @@ import {
   groupIssue,
   incompleteGroup,
   wholeSeatIds,
-} from "@ep/venue-sdk/performance";
+} from "@ep/scenarios/performance";
 const members = ["a", "b", "c", "d", "e", "f"];
 const group = { name: "卡座", mode: "whole", members };
 assert.equal(groupIssue([group], members, 6), undefined);

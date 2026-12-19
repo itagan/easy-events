@@ -2,7 +2,6 @@
 import Vue, { ref, onMounted, onBeforeUnmount } from "vue";
 import {
   VenueEditor,
-  sample,
   readPlan,
 } from "../../packages/venue-renderer/dist/venue-editor.mjs";
 
@@ -15,9 +14,13 @@ const host = ref(null),
   message = ref("");
 // Keep the SDK out of Vue 2's deep observation. Only the panel values are reactive.
 let editor;
-let plan = sample();
-plan.areas = plan.areas.slice(0, 1);
-plan.areas[0].blocks = [];
+let plan = {
+  version: 1, id: "demo", name: "示例", metersPerUnit: 0.04,
+  areas: [{ id: "floor", name: "一层", elevation: 0, blocks: [] }],
+  bands: ["贵宾席", "标准席", "经济席"].map((name, i) => ({
+    id: String(i), name, color: ["#e98549", "#248d86", "#778bd1"][i],
+  })),
+};
 const vipId = plan.bands[0].id;
 function sync() {
   const stats = editor.stats;

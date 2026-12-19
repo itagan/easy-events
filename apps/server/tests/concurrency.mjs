@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { sample, toVenueDocument } from "@ep/venue-sdk";
+import { sample } from "@ep/scenarios/fixtures";
+import { toVenueDocument } from "@ep/venue-sdk";
 import { getPool } from "../src/db.ts";
 import { createApp } from "../src/index.ts";
 

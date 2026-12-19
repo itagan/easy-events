@@ -1,4 +1,5 @@
-import { sample, toVenueDocument, type Plan } from "@ep/venue-sdk";
+import { sample } from "@ep/scenarios/fixtures";
+import { toVenueDocument, type Plan } from "@ep/venue-sdk";
 import { block } from "@ep/venue-sdk/layout";
 import type { PcShowInput } from "../data/bundle";
 import type { PlaceInventory } from "../domain/cart";

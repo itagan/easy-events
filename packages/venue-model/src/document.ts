@@ -69,7 +69,8 @@ export interface VenueSeat {
   customRowLabel?: boolean;
   columnIndex?: number;
   rowIndex?: number;
-  stageDistance?: number;
+  /** Horizontal offset in the entity coordinate system, in metres. */
+  localX?: number;
   hasNote?: boolean;
 }
 export interface VenueEntity {
@@ -87,6 +88,7 @@ export interface VenueEntity {
   outline?: Position3[];
   styleId?: string;
   capacity?: number;
+  rowSpacing?: number;
   appearance?: {
     color: string;
     tableShape?: string;
@@ -120,7 +122,7 @@ export interface VenueDocument {
   seats: VenueSeat[];
 }
 
-// One-way projection. Plan retains the parametric authoring data and business palette.
+// One-way projection. Plan retains the parametric authoring data and style palette.
 export function toVenueDocument(plan: Plan): VenueDocument {
   if (
     plan.version !== 1 ||
@@ -157,7 +159,6 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         throw new RangeError("空间坐标无效");
       return point;
     };
-    const distanceToStage = stageMetric(a, scale);
     for (const b of a.blocks) {
       const shape = geometry(b);
       doc.entities.push({
@@ -172,6 +173,7 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         width: (b.kind === "rows" ? shape.w : b.w) * scale,
         depth: (b.kind === "rows" ? shape.h : b.h) * scale,
         height: b.height,
+        rowSpacing: b.kind === "rows" ? b.step * scale : undefined,
         styleId: b.band,
         capacity: b.kind === "standing" ? b.capacity : undefined,
         appearance: {
@@ -195,7 +197,7 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         const point = world(b, s);
         doc.seats.push({
           rowIndex: s.rowIndex,
-          stageDistance: distanceToStage(point, s.x, s.rowIndex * b.step),
+          localX: s.x * scale,
           id: s.id,
           entityId: b.id,
           floorId: a.id,
@@ -241,7 +243,7 @@ export function readPlan(input: unknown): {
   const bands = new Set<string>();
   for (const band of plan.bands) {
     if (!validId(band?.id) || bands.has(band.id))
-      throw new RangeError("价位区 ID 无效或重复");
+      throw new RangeError("样式组 ID 无效或重复");
     bands.add(band.id);
   }
   for (const area of plan.areas) {
@@ -271,22 +273,7 @@ export function readPlan(input: unknown): {
     ...document.entities.filter((e) => e.kind === "standing"),
   ]) {
     if (!item.styleId || !bands.has(item.styleId))
-      throw new RangeError(item.id + " 引用了未知价位区");
+      throw new RangeError(item.id + " 引用了未知样式组");
   }
   return { plan, document };
-}
-export function stageMetric(area: Plan["areas"][number], scale: number) {
-  const stages = area.blocks.filter(
-    (b) =>
-      b.kind === "stage" &&
-      (b.objectType === "舞台" || (!b.objectType && b.name.includes("舞台"))),
-  );
-  return (point: { x: number; y: number }, localX: number, depth: number) => {
-    let squared = stages.length ? Infinity : localX * localX + depth * depth;
-    for (const t of stages) {
-      const x = point.x - t.x, y = point.y - t.y;
-      squared = Math.min(squared, x * x + y * y);
-    }
-    return scale * Math.sqrt(squared);
-  };
 }

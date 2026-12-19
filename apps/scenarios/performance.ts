@@ -10,7 +10,9 @@ export interface PerformanceSeat {
   index: string | number;
 }
 
-function adjacent(a: PerformanceSeat | undefined, b: PerformanceSeat) {
+type PhysicalSeat = Omit<PerformanceSeat, "distance">;
+
+function adjacent(a: PhysicalSeat | undefined, b: PhysicalSeat) {
   return (
     a &&
     a.block === b.block &&
@@ -56,9 +58,9 @@ export function bestRun<T extends PerformanceSeat>(
   return best;
 }
 
-export function orphanChecker(seats: readonly PerformanceSeat[]) {
-  const runs: PerformanceSeat[][] = [];
-  let run: PerformanceSeat[] = [];
+export function orphanChecker(seats: readonly PhysicalSeat[]) {
+  const runs: PhysicalSeat[][] = [];
+  let run: PhysicalSeat[] = [];
   for (const seat of seats) {
     if (!adjacent(run.at(-1), seat)) {
       run = [];
@@ -66,9 +68,9 @@ export function orphanChecker(seats: readonly PerformanceSeat[]) {
     }
     run.push(seat);
   }
-  const bySeat = new Map<string, PerformanceSeat[]>(),
+  const bySeat = new Map<string, PhysicalSeat[]>(),
     lengths = new Map<string, Set<number>>();
-  const group = (p: PerformanceSeat) => JSON.stringify([p.index, p.band]);
+  const group = (p: PhysicalSeat) => JSON.stringify([p.index, p.band]);
   for (const r of runs) {
     for (const seat of r) bySeat.set(seat.id, r);
     const key = group(r[0]);
@@ -78,7 +80,7 @@ export function orphanChecker(seats: readonly PerformanceSeat[]) {
   return (ids: readonly string[]) => {
     const selected = new Set(ids),
       sizes = new Map<string, number>();
-    const affected = new Set<PerformanceSeat[]>();
+    const affected = new Set<PhysicalSeat[]>();
     for (const id of selected) {
       const r = bySeat.get(id);
       if (!r) continue;
@@ -156,4 +158,30 @@ export function incompleteGroup(
 
 export function wholeSeatIds(groups: readonly SaleGroup[] | undefined) {
   return new Set(groups?.flatMap((g) => (g.mode === "whole" ? g.members : [])));
+}
+
+/** Build once per floor. All coordinates are in metres. */
+export function stageMetric(
+  objects: readonly {
+    kind: string;
+    name: string;
+    objectType?: string;
+    x: number;
+    z: number;
+  }[],
+) {
+  const stages = objects.filter(
+    (b) =>
+      b.kind === "stage" &&
+      (b.objectType === "舞台" || (!b.objectType && b.name.includes("舞台"))),
+  );
+  return (x: number, z: number, localX: number, depth: number) => {
+    let squared = stages.length ? Infinity : localX * localX + depth * depth;
+    for (const t of stages) {
+      const dx = x - t.x,
+        dz = z - t.z;
+      squared = Math.min(squared, dx * dx + dz * dz);
+    }
+    return Math.sqrt(squared);
+  };
 }

@@ -5,19 +5,20 @@
 ## 在其他项目内使用
 
 1. 在本仓库运行 `npm run build:sdk`。从 `packages/venue-renderer/dist/` 复制 `venue-editor.mjs` 和 `venue-editor.d.mts` 到目标项目的同一目录。前者包含 PixiJS 和 pixi-viewport，后者提供类型。SDK 不打包 Vue，不需要共享 Vue 实例。改动共享包后重新构建。
-2. 在已有组件中为画布留出明确尺寸的容器。将示例中的 sample() 替换成接口返回的 Plan。每张图至少提供一个区域和一个价位区。单座 ID 使用排块 ID 及行列索引。
+2. 在已有组件中为画布留出明确尺寸的容器。通过 plan 属性传入接口返回的 Plan。每张图至少提供一个区域和一个价位区。单座 ID 使用排块 ID 及行列索引。
 3. 组件挂载后创建实例，卸载前销毁。使用普通变量保存实例，只将统计信息和选区等面板数据转为响应式数据。
 
 ```vue
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { VenueEditor, sample } from './venue-editor.mjs'
+import { VenueEditor } from './venue-editor.mjs'
 
+const props = defineProps({ plan: { type: Object, required: true } })
 const host = ref(null)
 const total = ref(0)
 let editor
 onMounted(async () => {
-  editor = new VenueEditor({ container: host.value, data: sample() })
+  editor = new VenueEditor({ container: host.value, data: props.plan })
   const sync = () => { total.value = editor.stats.total }
   editor.on('change', sync)
   sync()

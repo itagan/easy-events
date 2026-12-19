@@ -3,7 +3,7 @@ import {
   createVenueTemplate,
   venueTemplates,
   type VenueTemplate,
-} from "@ep/venue-core";
+} from "@ep/scenarios/templates";
 import { seats, world } from "@ep/venue-model";
 defineEmits<{ choose: [name: VenueTemplate] }>();
 const cards = venueTemplates.map((name) => {

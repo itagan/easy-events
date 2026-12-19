@@ -17,7 +17,8 @@
 | --- | --- | --- | --- |
 | `findStandingOverlaps(doc, seatRadius?)` | `VenueDocument` | PC 导出校验、H5 导入告警、后端保存校验 | 合并了 `apps/pc/src/tickets/h5-bundle.ts` 与 `apps/h5/src/data/bundle.ts` 的重复实现 |
 | `summarizeVenueEntities(doc)` | `VenueDocument` | 演出 H5 看台导览、会务 H5 桌组/区域导览 | 合并了 `apps/h5/src/domain/places.ts` 中的重复聚合 |
-| `findContiguousSeats(doc, count, isAvailable, options?)` | `VenueDocument` | 演出 H5 连座推荐、PC 运营推荐、会务代表团连座分配 | 统一了避开过道（`aisleBefore`）与缺列（`columnIndex`）的连座算法 |
+
+连座推荐、孤座限制和舞台距离由[演出应用层](../apps/scenarios/performance.ts)处理。会务对象由[会务适配器](../apps/scenarios/meeting.ts)投影为通用空间快照。
 
 ---
 

@@ -1,3 +1,4 @@
+import { stageMetric } from "@ep/scenarios/performance";
 import {
   summarizeVenueEntities,
   type VenueDocument,
@@ -45,7 +46,22 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
   const standingEntities: VenueEntity[] = [];
   const floorNames = new Map(doc.floors.map((f) => [f.id, f.name]));
 
+  const targets = new Map<
+    string,
+    Parameters<typeof stageMetric>[0][number][]
+  >();
   for (const entity of doc.entities) {
+    if (entity.kind === "stage") {
+      const list = targets.get(entity.floorId) ?? [];
+      list.push({
+        name: entity.name,
+        kind: entity.kind,
+        objectType: entity.appearance?.objectType,
+        x: entity.position.x,
+        z: entity.position.z,
+      });
+      targets.set(entity.floorId, list);
+    }
     entitiesById.set(entity.id, entity);
     if (entity.kind === "standing") {
       standingEntities.push(entity);
@@ -69,6 +85,9 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
     }
   }
 
+  const metrics = new Map(
+    doc.floors.map((f) => [f.id, stageMetric(targets.get(f.id) ?? [])]),
+  );
   for (const seat of doc.seats) {
     const entity = entitiesById.get(seat.entityId);
     const sectionName = entity?.section || entity?.name || "看台";
@@ -91,7 +110,14 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
       aisleBefore: seat.aisleBefore,
       columnIndex: seat.columnIndex,
       rowIndex: seat.rowIndex,
-      stageDistance: seat.stageDistance,
+      stageDistance: metrics.get(seat.floorId)?.(
+        seat.position.x,
+        seat.position.z,
+        seat.localX ?? seat.position.x,
+        seat.localX === undefined
+          ? seat.position.z
+          : (seat.rowIndex ?? 0) * (entity?.rowSpacing ?? 0),
+      ),
       capacity: 1,
       position: seat.position,
     });

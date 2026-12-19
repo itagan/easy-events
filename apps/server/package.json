@@ -12,6 +12,7 @@
     "test": "tsx tests/schema.mjs && tsx tests/smoke.mjs"
   },
   "dependencies": {
+    "@ep/scenarios": "*",
     "@ep/venue-sdk": "*",
     "@hono/node-server": "^1.13.7",
     "hono": "^4.6.14",

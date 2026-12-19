@@ -7,10 +7,10 @@ import {
 } from "@ep/venue-model";
 export function validate(p: Plan) {
   if (!p.name.trim() || [...p.areas, ...p.bands].some((i) => !i.name.trim()))
-    return "请填写图名、区域和价位区名称";
+    return "请填写图名、区域和样式组名称";
   for (const group of [p.areas, p.bands])
     if (new Set(group.map((i) => i.name.trim())).size !== group.length)
-      return "区域或价位区名称重复";
+      return "区域或样式组名称重复";
   const error = identityError(p);
   if (error) return error;
   for (const a of p.areas) {

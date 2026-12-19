@@ -1,4 +1,4 @@
-import { incompleteGroup, groupIssue } from "@ep/venue-sdk/performance";
+import { incompleteGroup, groupIssue } from "@ep/scenarios/performance";
 import { readPlan, type Plan } from "@ep/venue-sdk";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";

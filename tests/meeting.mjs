@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   meetingLayout,
   meetingDocument,
-} from "../packages/venue-sdk/src/meeting.ts";
+} from "@ep/scenarios/meeting";
 import { projectDocument } from "../packages/venue-renderer/src/project.ts";
 import { createSeatLookup } from "@ep/venue-geometry";
 import { createViewer } from "@ep/venue-model/viewer";

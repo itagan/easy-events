@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createEditor, createInteraction, validate } from "@ep/venue-core";
-import { sample, world } from "@ep/venue-model";
+import { sample } from "@ep/scenarios/fixtures";
+import { world } from "@ep/venue-model";
 assert.equal(typeof document, "undefined");
 const source = sample();
 source.areas = source.areas.slice(0, 1);
@@ -361,7 +362,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
 
 {
   const { createVenueTemplate, venueTemplates } =
-    await import("@ep/venue-core");
+    await import("@ep/scenarios/templates");
   const { seats } = await import("@ep/venue-model");
   for (const name of venueTemplates) {
     const p = createVenueTemplate(name);
@@ -393,7 +394,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   room.select([seats(pair[0])[0].id]);
   room.expandSeats("本排");
   assert.equal(room.picks.value.length, 8);
-  room.expandSeats("同价位");
+  room.expandSeats("同样式");
   assert.equal(room.picks.value.length, 32);
   room.expandSeats("同分区");
   assert.equal(room.picks.value.length, 160);

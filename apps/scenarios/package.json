@@ -1,0 +1,17 @@
+{
+  "name": "@ep/scenarios",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./performance": "./performance.ts",
+    "./meeting": "./meeting.ts",
+    "./templates": "./templates.ts",
+    "./fixtures": "./fixtures.ts"
+  },
+  "dependencies": {
+    "@ep/venue-model": "*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 *.ts"
+  }
+}

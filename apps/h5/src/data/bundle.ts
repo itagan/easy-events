@@ -19,7 +19,7 @@ export interface PcShowInput {
   limit?: number | null;
   startsAt?: string;
   extra?: { name: string; price: number };
-  saleGroups?: import("@ep/venue-sdk/performance").SaleGroup[];
+  saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
   tickets: PcShowTicketInput[];
   links: Record<string, Record<string, number | null>>;

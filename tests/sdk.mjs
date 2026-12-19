@@ -1,7 +1,7 @@
+import { sample } from "@ep/scenarios/fixtures";
 import assert from "node:assert/strict";
 import {
   block,
-  sample,
   seats,
   createSeatStateStore,
   createSpatialIndex,
@@ -264,7 +264,7 @@ import { readPlan } from "@ep/venue-model";
   assert.throws(() => readPlan({ ...legacy, metersPerUnit: 0 }), /比例/);
   assert.throws(
     () => readPlan({ ...legacy, bands: legacy.bands.slice(1) }),
-    /价位区/,
+    /样式组/,
   );
   assert.throws(() => readPlan(result.document), /Plan/);
   assert.throws(() => readPlan(bad), /座位 ID/);

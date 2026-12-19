@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { sample } from "@ep/venue-model";
+import { sample } from "@ep/scenarios/fixtures";
 import { createDataApi } from "../apps/pc/src/data/config.ts";
 import { createHttpApi } from "../apps/pc/src/data/http/index.ts";
 import { createEndpoints } from "../apps/pc/src/data/http/client.ts";

@@ -1,7 +1,7 @@
 import { createEditor, type Tool, validate } from "@ep/venue-core";
 import { toVenueDocument, type Plan, type Layout } from "@ep/venue-model";
 import { createScene } from "./index";
-export { sample, readPlan } from "@ep/venue-model";
+export { readPlan } from "@ep/venue-model";
 export type { Plan, Layout, Tool };
 
 import type { FanSection } from "@ep/venue-core";
@@ -63,7 +63,7 @@ export class VenueEditor {
   }
   setZone(id: string) {
     if (!this.core.plan.value.bands.some((b) => b.id === id))
-      throw new RangeError("价位区不存在");
+      throw new RangeError("样式组不存在");
     this.scene.clearHover();
     this.core.band.value = id;
     this.scene.redraw();

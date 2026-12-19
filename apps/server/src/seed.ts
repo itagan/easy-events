@@ -1,4 +1,5 @@
-import { sample, toVenueDocument } from "@ep/venue-sdk";
+import { sample } from "@ep/scenarios/fixtures";
+import { toVenueDocument } from "@ep/venue-sdk";
 import { getPool, withTx } from "./db";
 import type { WireShow } from "./routes/plans";
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import Ajv from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { sample } from "@ep/venue-model";
+import { sample } from "@ep/scenarios/fixtures";
 import { inventory, newShow } from "../apps/pc/src/tickets/sales.ts";
 import {
   toWorkspace,
@@ -139,7 +139,7 @@ console.log(
     " schemas, example flow and domain mappings verified",
 );
 
-const { createVenueTemplate, venueTemplates } = await import("@ep/venue-core");
+const { createVenueTemplate, venueTemplates } = await import("@ep/scenarios/templates");
 for (const name of venueTemplates) check("Plan", createVenueTemplate(name));
 const { block } = await import("@ep/venue-model");
 check("Block", block("boundary", "内场", 0, 0, "b"));

@@ -40,6 +40,8 @@ npm run dev:pc
 |命令|覆盖范围|
 |---|---|
 |`npm run typecheck`|共享包和 PC 的 TS、Vue 模板|
+|`npm run test:sdk`|SDK 离线安装、入口隔离、声明与挂载|
+|`npm run test:scenarios`|先构建 SDK，再验证会务转换、历史图和两端推荐一致性|
 |`npm run test:core`|几何、手势、历史、分区、孤座、库存和售出保护|
 |`npm run test:data`|本地适配器、并发版本、回滚、库存命令、访问边界|
 |`npm run test:contract`|生成接口类型、编译转换示例、校验结构与真实示例图往返，不向外发请求|

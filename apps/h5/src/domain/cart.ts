@@ -3,7 +3,7 @@ import {
   orphanChecker,
   wholeSeatIds,
   incompleteGroup,
-} from "@ep/venue-sdk/performance";
+} from "@ep/scenarios/performance";
 import type { PlaceIndex, PlaceRecord } from "./places";
 import { priceOptions, resolveUnitCents, type ShowConfig } from "./pricing";
 

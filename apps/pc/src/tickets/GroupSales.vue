@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { seats, type Plan } from "@ep/venue-model";
-import type { SaleGroup } from "@ep/venue-model/performance";
+import type { SaleGroup } from "@ep/scenarios/performance";
 
 const props = defineProps<{ map: Plan }>();
 const groups = defineModel<SaleGroup[]>({ default: () => [] });

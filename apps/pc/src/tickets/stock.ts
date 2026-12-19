@@ -2,7 +2,7 @@ import {
   incompleteGroup,
   orphanChecker,
   wholeSeatIds,
-} from "@ep/venue-model/performance";
+} from "@ep/scenarios/performance";
 import { uid, type Plan } from "@ep/venue-model";
 import {
   inventory,

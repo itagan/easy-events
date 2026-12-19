@@ -216,7 +216,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       list.filter((s) => chosen.value.has(s.id)).map((s) => ({ b, s })),
     ),
   );
-  function expandSeats(scope: "本排" | "本块" | "同分区" | "同价位") {
+  function expandSeats(scope: "本排" | "本块" | "同分区" | "同样式") {
     if (tool.value !== "seat" || !picks.value.length) return;
     type Picked = (typeof picks.value)[number];
     function key(b: Block, s: Picked["s"]) {
@@ -227,7 +227,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
           return b.id;
         case "同分区":
           return (b.section || b.name).trim();
-        case "同价位":
+        case "同样式":
           return s.band;
       }
     }
@@ -359,7 +359,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       switchArea(dest);
       select(moving.map((b) => b.id));
     });
-    notify("已移至 " + area.value.name + "，保留原位置与价位区");
+    notify("已移至 " + area.value.name + "，保留原位置与样式组");
   }
   function newArea(copy = false) {
     edit(() => {
@@ -406,12 +406,12 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
       } else move(plan.value.bands);
     });
   }
-  function addBand() {
+  function addBand(label = "样式组") {
     edit(() => {
       band.value = uid();
       plan.value.bands.push({
         id: band.value,
-        name: unique("价位区", plan.value.bands),
+        name: unique(label, plan.value.bands),
         color: ["#b45c93", "#bc8a32", "#5073cc", "#688e49"][
           plan.value.bands.length % 4
         ],
@@ -429,7 +429,7 @@ export function createEditor(data: Plan, options: EditorOptions = {}) {
   }
   function dropBand(id: string) {
     if (!canDropBand(id))
-      return notify("请保留至少一个价位区，并先移走关联座位或站区");
+      return notify("请保留至少一个样式组，并先移走关联座位或站区");
     edit(() => {
       plan.value.bands = plan.value.bands.filter((b) => b.id !== id);
       if (band.value === id) band.value = plan.value.bands[0].id;

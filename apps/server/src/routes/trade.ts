@@ -1,4 +1,4 @@
-import { incompleteGroup, orphanChecker, wholeSeatIds } from "@ep/venue-sdk/performance";
+import { incompleteGroup, orphanChecker, wholeSeatIds } from "@ep/scenarios/performance";
 import crypto from "node:crypto";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
@@ -159,7 +159,7 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       const check=orphanChecker(doc.seats.filter(p=>available.has(p.id) && !whole.has(p.id) &&
         !p.accessible && !p.companion && Object.keys(show.linksCents[p.styleId??""]??{}).length>0)
         .map(p=>({id:p.id,index:p.floorId,block:p.entityId,row:p.rowIndex??p.rowLabel,
-          col:p.columnIndex??NaN,band:p.styleId??"",aisle:p.aisleBefore,distance:p.stageDistance??0})));
+          col:p.columnIndex??NaN,band:p.styleId??"",aisle:p.aisleBefore})));
       if(check(uniquePlaceIds)) throw new ApiError(422,"ORPHAN_SEAT","会留下单个空座，请调整选座");
     }
 

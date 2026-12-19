@@ -72,7 +72,7 @@ Inventory ────▶ 库存索引 ───────┼──▶ 校验 
 | 宿主 | 转换入口 | 点击后的业务动作 |
 |---|---|---|
 | EasyEvents 演出 H5，本轮实现 | `@ep/venue-sdk` 的 `toVenueDocument(plan)` | 按 placeId 查库存和票种，进入购物车或站区数量面板 |
-| 智能排座 H5，后续独立接入 | [@ep/venue-sdk/meeting](../packages/venue-sdk/src/meeting.ts) 的 `meetingDocument(scene, status)`，输入 MeetingScene v2 与 seatId 到 MeetingStatus 的映射 | 按 seatId 定位本人座位或显示授权信息。人员姓名和联系方式留在业务层，不写进几何快照 |
+| 智能排座 H5，后续独立接入 | [@ep/scenarios/meeting](../apps/scenarios/meeting.ts) 的 `meetingDocument(scene, status)`，输入 MeetingScene v2 与 seatId 到 MeetingStatus 的映射 | 按 seatId 定位本人座位或显示授权信息。人员姓名和联系方式留在业务层，不写进几何快照 |
 
 两端共享第 5 节的输入输出形状。跨仓库试接时可先在 EasyEvents 根执行 `npm run build:venue-sdk`、`npm pack -w @ep/venue-sdk --pack-destination /tmp`，消费仓库在隔离验证目录安装命令输出的本地 tarball。不要提交临时绝对路径或打包产物。正式分发前另行确定包名、版本与权限。
 
@@ -211,7 +211,7 @@ export function attachMap(
 
 **接线要点**
 
-1. 用 `toVenueDocument(sample())` 做第一张烟测图，两者均从 `@ep/venue-sdk` 导入。sample 只提供图，Mock 还要为图中真实存在的价位和位置生成票种、库存。初始 palette 取 `doc.presentation?.palette ?? []` 并追加不冲突的库存样式 ID。styles 映射 placeId 到颜色表 ID，传入色值字符串会映射失败。
+1. 用 `toVenueDocument(sample())` 做第一张烟测图，从 @ep/venue-sdk 导入 toVenueDocument，从 @ep/scenarios/fixtures 导入 sample。sample 只提供图，Mock 还要为图中真实存在的价位和位置生成票种、库存。初始 palette 取 `doc.presentation?.palette ?? []` 并追加不冲突的库存样式 ID。styles 映射 placeId 到颜色表 ID，传入色值字符串会映射失败。
 2. Vue 中在 onMounted/nextTick 后创建适配器，按 `showId + revision` 替换实例，不能仅依赖路由卸载。onBeforeUnmount、路由复用切场和错误回退均调用 destroy。异步导入或 mount 尚未完成就离开，也必须立即销毁。使用 KeepAlive 时单独处理停用。监听 WebGL 上下文丢失并清理监听。
 3. onPlace 只触发业务意图。先检查会话、库存、票种、限购和无障碍配对，再更新购物车并调用 update。只改选择时复用 palette 和 styles 引用。库存样式改变时换新 Map 与必要的色表，合并到一帧更新。setStyles 会重投影当前楼层，禁止每次 pointermove 或倒计时都调用。
 4. `select` 和 `focusSeat` 只接受真实座位 ID。站区点击打开数量面板，用库存样式或明细表示已选。购物车定位指定座调用 focus，同步楼层标签。初始化前禁用相机按钮。楼层 ID 只取 doc.floors。当前 Viewer 提供 fit、scale、panBy、zoom，无通用区块聚焦、热换文档或外部相机订阅接口。

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   realpathSync,
+  readFileSync,
   mkdtempSync,
   rmSync,
   symlinkSync,
@@ -36,6 +37,15 @@ try {
         ["README.md", "package.json"].includes(f.path),
     ),
   );
+  for (const { path } of pack.files) {
+    assert.doesNotMatch(path, /meeting|performance|scenarios/);
+    if (/\.(js|ts)$/.test(path)) {
+      assert.doesNotMatch(
+        readFileSync(resolve("packages/venue-sdk", path), "utf8"),
+        /@ep\/scenarios|meetingDocument|MeetingScene|stageDistance|bestRun|orphanChecker|SaleGroup|findContiguousSeats|星河剧院/,
+      );
+    }
+  }
   writeFileSync(
     join(cwd, "package.json"),
     JSON.stringify({ type: "module", private: true }),
@@ -52,11 +62,29 @@ try {
   run(process.execPath, [
     "--input-type=module",
     "-e",
-    'import {sample,toVenueDocument,createViewer} from "@ep/venue-sdk";import {createGestures} from "@ep/venue-sdk/interaction";createGestures({camera(){}}).cancel();import {local,world} from "@ep/venue-sdk/geometry";import {block,seats,splitRows} from "@ep/venue-sdk/layout";const b=block("rows","T",2,3,"a");const pt=seats(b)[0];if(local(b,world(b,pt)).x!==pt.x||splitRows(b,4).length!==2)throw Error("layout");createViewer(toVenueDocument(sample())).destroy()',
+    `
+    import assert from "node:assert/strict";
+    import * as sdk from "@ep/venue-sdk";
+    assert.ok(!("sample" in sdk));
+    for (const path of ["meeting", "performance"]) {
+      await assert.rejects(import("@ep/venue-sdk/" + path), {code:"ERR_PACKAGE_PATH_NOT_EXPORTED"});
+    }
+  `,
+  ]);
+  const plan =
+    '{version:1,id:"demo",name:"Demo",metersPerUnit:0.03,bands:[{id:"a",name:"A",color:"#21877e"}],areas:[{id:"f",name:"F",elevation:0,blocks:[b]}]}';
+  run(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import {toVenueDocument,createViewer} from "@ep/venue-sdk";import {createGestures} from "@ep/venue-sdk/interaction";createGestures({camera(){}}).cancel();import {local,world} from "@ep/venue-sdk/geometry";import {block,seats,splitRows} from "@ep/venue-sdk/layout";const b=block("rows","T",2,3,"a");const pt=seats(b)[0];if(local(b,world(b,pt)).x!==pt.x||splitRows(b,4).length!==2)throw Error("layout");createViewer(toVenueDocument(${plan})).destroy()`,
   ]);
   // Simulate a browser host providing optional peerDependencies (pixi.js, pixi-viewport).
   for (const dep of ["pixi.js", "pixi-viewport"]) {
-    symlinkSync(resolve("node_modules", dep), join(cwd, "node_modules", dep), "dir");
+    symlinkSync(
+      resolve("node_modules", dep),
+      join(cwd, "node_modules", dep),
+      "dir",
+    );
   }
   writeFileSync(
     join(cwd, "index.html"),
@@ -65,13 +93,15 @@ try {
   writeFileSync(
     join(cwd, "main.ts"),
     `
- import {sample,toVenueDocument,type VenueDocument} from "@ep/venue-sdk";
+ import {toVenueDocument,type VenueDocument,type Plan} from "@ep/venue-sdk";
+ import {block} from "@ep/venue-sdk/layout";
  import {createPixiViewer} from "@ep/venue-sdk/viewer";
  import {mountObjectEditor} from "@ep/venue-sdk/objects";
  import {VenueEditor} from "@ep/venue-sdk/editor";
  async function test(){
  const container=document.querySelector("main")!;
- const data=sample();
+ const b=block("rows","T",2,3,"a");
+ const data:Plan=${plan};
  const original=JSON.stringify(data);
  const editor=new VenueEditor({container,data});
  await editor.ready;

@@ -1,4 +1,5 @@
-import { sample, type Plan } from "@ep/venue-model";
+import { sample } from "@ep/scenarios/fixtures";
+import { type Plan } from "@ep/venue-model";
 import { clone, validate } from "@ep/venue-core";
 import { newShow, validateShow } from "../../tickets/sales";
 import { checkUpdate, type Binding } from "../../tickets/stock";

@@ -115,7 +115,7 @@ import {
   validate,
 } from "@ep/venue-core";
 import TemplatePicker from "./TemplatePicker.vue";
-import { createVenueTemplate } from "@ep/venue-core";
+import { createVenueTemplate } from "@ep/scenarios/templates";
 const expansions = ["本排", "本块", "同分区", "同价位"] as const;
 import BatchNumbering from "./BatchNumbering.vue";
 const EditorColor = defineAsyncComponent(() => import("./EditorColor.vue"));
@@ -1881,7 +1881,7 @@ function restoreSeats(key?: string) {
               v-for="scope in expansions"
               :key="scope"
               class="outline"
-              @click="ed.expandSeats(scope)"
+              @click="ed.expandSeats(scope === '同价位' ? '同样式' : scope)"
             >
               选中{{ scope }}
             </button>
@@ -2417,7 +2417,7 @@ function restoreSeats(key?: string) {
                 <Trash2 />
               </button>
             </div>
-            <button class="outline wide" v-if="!manage" @click="ed.addBand">
+            <button class="outline wide" v-if="!manage" @click="ed.addBand('价位区')">
               <Plus />添加价位区
             </button>
           </div>
@@ -2577,7 +2577,7 @@ function restoreSeats(key?: string) {
         </div>
         <p v-if="message">{{ message }}</p>
         <div class="actions">
-          <ElButton @click="ed.addBand"><Plus />添加价位区</ElButton>
+          <ElButton @click="ed.addBand('价位区')"><Plus />添加价位区</ElButton>
           <ElButton type="primary" @click="manage = false">完成</ElButton>
         </div>
       </template>

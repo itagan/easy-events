@@ -4,7 +4,7 @@ import {
   toVenueDocument,
   type Plan,
 } from "@ep/venue-model";
-import { groupIssue } from "@ep/venue-model/performance";
+import { groupIssue } from "@ep/scenarios/performance";
 import { priceOptions, type Show } from "./sales";
 
 export interface Finding {

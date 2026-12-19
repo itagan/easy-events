@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { serve } from "@hono/node-server";
-import { sample, toVenueDocument } from "@ep/venue-sdk";
+import { sample } from "@ep/scenarios/fixtures";
+import { toVenueDocument } from "@ep/venue-sdk";
 import { block } from "@ep/venue-sdk/layout";
 import { toShow } from "../../pc/src/data/http/mapping.ts";
 import { createHttpBuyerApi } from "../../h5/src/data/http.ts";
