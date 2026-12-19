@@ -1,3 +1,4 @@
+import { selectEp } from "./ep.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -71,12 +72,10 @@ try {
   await drag(300, 300, 451, 350);
   await page.locator(".number-list summary").click();
   assert.equal(await page.locator(".number-list p").count(), 2);
-  await page.getByLabel("编号规则", { exact: true }).selectOption("跨排");
+  await selectEp(page, "row-numbering-select", "跨排连续");
   assert.match(await page.locator(".number-list p").last().innerText(), /7  8/);
-  const rule = page.getByLabel("编号规则", { exact: true });
-  const direction = page.getByLabel("编号起始方向");
-  await rule.selectOption("仅奇数");
-  await direction.selectOption("右侧");
+  await selectEp(page, "row-numbering-select", "仅奇数");
+  await selectEp(page, "row-direction-select", "右侧");
   const changeAisle = page.locator(".fill-link .el-switch");
   const cuts = page.getByLabel("过道位置", { exact: true });
   await cuts.fill("9，5");
@@ -89,8 +88,8 @@ try {
   assert.equal(await cuts.inputValue(), "2,4");
   await cuts.fill("");
   await cuts.blur();
-  await direction.selectOption("左侧");
-  await rule.selectOption("连续");
+  await selectEp(page, "row-direction-select", "左侧");
+  await selectEp(page, "row-numbering-select", "连续");
   await click("编辑单个座位");
   await drag(282, 272, 310, 360);
   const label = page.getByLabel("批量行标签");

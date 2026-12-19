@@ -1,3 +1,4 @@
+import { selectEp, setEpCheckbox } from "./ep.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -64,7 +65,7 @@ try {
   await page.getByRole("button", { name: "新建会议厅" }).click();
   await total(160);
   await page.keyboard.press("Control+a");
-  await page.getByLabel("编排方式").selectOption("座号接续");
+  await selectEp(page, "bn-mode", "并排排块 · 同排座号接续");
   await page.getByLabel("统一分区名称").fill("池座");
   await page.getByLabel("批量起始座号").fill("11");
   await has("19 → 26 座");
@@ -127,7 +128,7 @@ try {
   await button("编辑单个座位");
   await page.mouse.click(585, 501);
   await has("已选 1 个座位");
-  await page.getByLabel("座位类型").selectOption("轮椅位");
+  await selectEp(page, "seat-access-select", "轮椅位");
   await click("移除座位");
   await total(469);
   await button("撤销");
@@ -225,7 +226,7 @@ try {
   await input("逐排增座", 1);
   await total(75);
   await input("弧度（深度）", 8);
-  await page.getByLabel("编号规则").selectOption("中心奇偶");
+  await selectEp(page, "row-numbering-select", "中心奇偶分列");
   await page.locator(".bands button").last().click();
   await page.keyboard.press("Control+d");
   await total(150);
@@ -309,7 +310,7 @@ try {
   await button("返回座位图库");
   await click("新建空白座位图");
   const select = async (label, text) =>
-    page.getByLabel(label, { exact: true }).selectOption({ label: text });
+    selectEp(page, page.locator(".el-select").filter({ has: page.locator(`input[aria-label="${label}"]`) }).first(), text);
   await button("绘制站立区");
   const points = [
     [125, 235],
@@ -373,11 +374,11 @@ try {
   await drag(420, 160, 650, 220);
   await select("物体类型", "吧台");
   await button("文本标签");
-  await page.getByLabel("连续绘制").check();
+  await setEpCheckbox(page, "连续绘制", true);
   await page.mouse.click(490, 545);
   await input("字号", 22);
   await page.mouse.click(715, 546);
-  await page.getByLabel("连续绘制").uncheck();
+  await setEpCheckbox(page, "连续绘制", false);
   await button("选择并移动");
   await page.screenshot({ path: output + "objects.png" });
   await button("区域选项");

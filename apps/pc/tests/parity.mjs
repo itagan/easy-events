@@ -1,3 +1,4 @@
+import { selectEp, setEpCheckbox } from "./ep.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -30,17 +31,17 @@ try {
   await copy.locator("canvas").waitFor();
   await copy.getByLabel("座位图名称").fill("首场特设");
   await click("应用到本场");
-  await label("开场前允许免费同区换座").check();
-  await label("核单时提供附加项").check();
+  await setEpCheckbox(page, "开场前允许免费同区换座", true);
+  await setEpCheckbox(page, "核单时提供附加项", true);
   await page.getByLabel("单价 ¥").fill("8");
   await label("每单限购").fill("");
   const start = page.getByLabel("开场时间（本地时间）");
   await start.fill("2099-02-04T19:30");
-  await label("切换场次").selectOption({ index: 1 });
+  await selectEp(page, "studio-show-select", { index: 1 });
   await start.fill("2099-02-05T14:30");
   await click("复制场次");
   await start.fill("2099-02-05T19:30");
-  await label("切换场次").selectOption({ index: 0 });
+  await selectEp(page, "studio-show-select", { index: 0 });
   await click("保存图与票务");
   await page.getByText("座位图与场次配置已保存到本机").waitFor();
   await click("编辑本场座位图");
@@ -48,9 +49,9 @@ try {
   await title("返回场次");
   await click("观众试选");
   await click("2099-02-05");
-  assert.equal(await label("切换场次").inputValue(), "1");
+  assert.match(await page.getByTestId("studio-show-select").innerText(), /周六 · 19:30/);
   await click("19:30");
-  assert.equal(await label("切换场次").inputValue(), "2");
+  assert.match(await page.getByTestId("studio-show-select").innerText(), /场次 3/);
   await click("2099-02-04");
   await click("全屏选座");
   await page.keyboard.press("Escape");
@@ -127,14 +128,15 @@ try {
   await click("返回售控");
   await click("返回配置");
   await page.getByText("现场售票设置", { exact: true }).click();
-  await label("启用模拟售票处").check();
+  await page.locator(".office .el-collapse-item__header").click();
+  await setEpCheckbox(page, "启用模拟售票处", true);
   await click("保存图与票务");
   await page.getByText("座位图与场次配置已保存到本机").waitFor();
   await click("现场售票");
   for (const method of ["现金", "赠票"]) {
     await click("查找连座");
     await click("核对模拟订单");
-    await label("收款方式").selectOption(method);
+    await selectEp(page, "counter-method-select", method);
     if (method === "现金") {
       await label("优惠比例 %").fill("10");
       assert.equal(await page.locator(".bottom strong").innerText(), "¥1,584");

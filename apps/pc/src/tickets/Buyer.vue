@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ElOption, ElSelect } from "element-plus";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import { useData } from "../data";
 const remote = useData().mode === "http";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
@@ -469,21 +472,18 @@ function suggest() {
   cart.value = next;
   warning.value = "";
 }
-function changeTicket(i: Item, e: Event) {
-  const el = e.target as HTMLSelectElement;
-  const t = props.show.tickets.find((t) => t.id === el.value)!;
+function changeTicket(i: Item, ticketId: string) {
+  const t = props.show.tickets.find((t) => t.id === ticketId)!;
   if (
     t.quota &&
     quantity(cart.value, t.id) + i.qty + (used.value.tickets.get(t.id) || 0) >
       t.quota
   ) {
     warning.value = t.name + " 已达限量";
-    el.value = i.ticket;
     return;
   }
   if (t.perOrder && quantity(cart.value, t.id) + i.qty > t.perOrder) {
     warning.value = t.name + " 超过每单限购";
-    el.value = i.ticket;
     return;
   }
   preferred.value = t.name;
@@ -598,17 +598,18 @@ onBeforeUnmount(() => {
           {{ a.name }}
         </button>
         <div class="space" />
-        <select
+        <ElSelect
           v-if="list"
           aria-label="选座排序"
+          data-testid="buyer-sort-select"
           v-model="sort"
           style="width: 140px"
         >
-          <option>分区顺序</option>
-          <option>排座号</option>
-          <option>靠近舞台</option>
-          <option>票价从低到高</option>
-        </select>
+          <ElOption value="分区顺序" label="分区顺序" />
+          <ElOption value="排座号" label="排座号" />
+          <ElOption value="靠近舞台" label="靠近舞台" />
+          <ElOption value="票价从低到高" label="票价从低到高" />
+        </ElSelect>
         <button @click="prices = true">价目表</button>
         <button v-if="shared" @click="orders = true">
           {{ remote ? "订单" : "模拟订单" }}
@@ -754,20 +755,21 @@ onBeforeUnmount(() => {
             }}</small
           >
           <div class="row">
-            <select
+            <ElSelect
               :disabled="review"
               aria-label="所选票种"
-              :value="i.ticket"
-              @change="changeTicket(i, $event)"
+              data-testid="buyer-ticket-select"
+              :model-value="i.ticket"
+              style="flex: 1; min-width: 120px"
+              @change="(val: string) => changeTicket(i, val)"
             >
-              <option
+              <ElOption
                 v-for="t in priceOptions(show, i.place.band)"
                 :value="t.id"
                 :key="t.id"
-              >
-                {{ t.name }} · {{ money(t.price) }}
-              </option>
-            </select>
+                :label="`${t.name} · ${money(t.price)}`"
+              />
+            </ElSelect>
             × {{ i.qty }}
           </div>
           <small>{{
@@ -783,11 +785,11 @@ onBeforeUnmount(() => {
         <template v-if="review && original?.office">
           <label class="row"
             >{{ remote ? "收款方式" : "模拟收款"
-            }}<select aria-label="收款方式" v-model="counter.method">
-              <option>现金</option>
-              <option>刷卡机</option>
-              <option>赠票</option>
-            </select></label
+            }}<ElSelect aria-label="收款方式" data-testid="counter-method-select" v-model="counter.method" style="width: 120px">
+              <ElOption value="现金" label="现金" />
+              <ElOption value="刷卡机" label="刷卡机" />
+              <ElOption value="赠票" label="赠票" />
+            </ElSelect></label
           >
           <template v-if="counter.method !== '赠票'">
             <label class="row" v-if="original.office.override"

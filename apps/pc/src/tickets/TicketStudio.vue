@@ -1,4 +1,16 @@
 <script setup lang="ts">
+import {
+  ElCheckbox,
+  ElCollapse,
+  ElCollapseItem,
+  ElOption,
+  ElSelect,
+} from "element-plus";
+import "element-plus/es/components/checkbox/style/css";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import { useData } from "../data";
 const remote = useData().mode === "http";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
@@ -41,11 +53,10 @@ const index = ref(0),
   preview = ref(false),
   message = ref("");
 const buyer = ref<InstanceType<typeof Buyer>>();
-function switchShow(e: Event) {
-  const el = e.target as HTMLSelectElement;
-  changeShow(Number(el.value));
-  el.value = String(index.value);
+function switchShow(next: number) {
+  changeShow(next);
 }
+const officePanel = ref<string[]>([]);
 function changeShow(next: number) {
   if (next === index.value) return;
   if (
@@ -278,16 +289,21 @@ onBeforeUnmount(() => {
               : "场次票务"
       }}</strong><small>{{ plan.name }}</small>
       <span class="space" />
-      <select aria-label="切换场次" :value="index" @change="switchShow">
-        <option
+      <ElSelect
+        aria-label="切换场次"
+        data-testid="studio-show-select"
+        :model-value="index"
+        style="width: 180px"
+        @change="switchShow"
+      >
+        <ElOption
           v-for="(r, i) in source"
           :disabled="counter && !r.show.office"
           :key="r.show.id"
           :value="i"
-        >
-          {{ r.show.name }}
-        </option>
-      </select>
+          :label="r.show.name"
+        />
+      </ElSelect>
       <template v-if="!preview && !control">
         <button class="outline" @click="enterControl">场次售控</button>
         <button title="复制为新场次" @click="addShow"><Plus />复制场次</button>
@@ -394,14 +410,12 @@ onBeforeUnmount(() => {
             ><span class="warn" v-else>未关联</span>
           </div>
           <div class="row link" v-for="t in show.tickets" :key="t.id">
-            <label
-              ><input
-                type="checkbox"
-                :aria-label="b.name + '关联' + t.name"
-                :checked="Object.hasOwn(show.links[b.id], t.id)"
-                @change="link(b.id, t.id)"
-              />{{ t.name }}</label
-            >
+            <ElCheckbox
+              :aria-label="b.name + '关联' + t.name"
+              :model-value="Object.hasOwn(show.links[b.id], t.id)"
+              :label="t.name"
+              @change="link(b.id, t.id)"
+            />
             <small>原价 {{ money(t.price) }}</small
             ><span class="space" />
             <template v-if="Object.hasOwn(show.links[b.id], t.id)">
@@ -444,33 +458,29 @@ onBeforeUnmount(() => {
             max="100"
             aria-label="每单限购"
         /></label>
-        <label
-          style="display: flex; align-items: center; gap: 8px; margin-top: 16px"
-          ><input
-            type="checkbox"
-            v-model="show.preventSingles"
-          />避免留下单个空座</label
-        >
-        <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
+        <ElCheckbox
+          v-model="show.preventSingles"
+          label="避免留下单个空座"
+          style="margin-top: 12px"
+        />
         <p>同区同价位仍有不留孤座的连座方案时，核单前提示调整。</p>
+        <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
         <label
           >开场时间（本地时间）<input
             type="datetime-local"
             v-model="show.startsAt"
         /></label>
-        <label style="display: flex"
-          ><input
-            type="checkbox"
-            v-model="show.allowMove"
-          />开场前允许免费同区换座</label
-        >
+        <ElCheckbox
+          v-model="show.allowMove"
+          label="开场前允许免费同区换座"
+          style="margin-top: 8px"
+        />
         <p>未设置时间时不限制换座截止时间。</p>
-        <details class="office">
-          <summary>现场售票设置</summary>
-          <label style="display: flex"
-            ><input
-              type="checkbox"
-              :checked="!!show.office"
+        <ElCollapse v-model="officePanel" class="office">
+          <ElCollapseItem title="现场售票设置" name="office">
+            <ElCheckbox
+              :model-value="!!show.office"
+              :label="remote ? '启用售票处' : '启用模拟售票处'"
               @change="
                 show.office = show.office
                   ? undefined
@@ -482,73 +492,61 @@ onBeforeUnmount(() => {
                       end: '',
                     }
               "
-            />{{ remote ? "启用售票处" : "启用模拟售票处" }}</label
-          >
-          <template v-if="show.office">
-            <p>保存后从左侧进入，库存与观众共享。</p>
-            <label style="display: flex"
-              ><input
-                type="checkbox"
-                :checked="!show.office.only"
+            />
+            <template v-if="show.office">
+              <p>保存后从左侧进入，库存与观众共享。</p>
+              <ElCheckbox
+                :model-value="!show.office.only"
+                label="销售全部票种"
                 @change="
                   show.office.only = show.office.only
                     ? undefined
                     : show.tickets.map((t) => t.id)
                 "
-              />销售全部票种</label
-            >
-            <template v-if="show.office.only"
-              ><label
-                style="display: flex"
-                v-for="t in show.tickets"
-                :key="t.id"
-                ><input
-                  type="checkbox"
-                  v-model="show.office.only"
-                  :value="t.id"
-                />{{ t.name }}</label
-              ></template
-            >
-            <label style="display: flex"
-              ><input
-                type="checkbox"
-                v-model="show.office.discount"
-              />允许折扣</label
-            >
-            <label style="display: flex"
-              ><input
-                type="checkbox"
-                v-model="show.office.override"
-              />允许修改总价</label
-            >
-            <label
-              >工作人员说明<input
-                v-model="show.office.instructions"
-                maxlength="120"
-            /></label>
-            <label
-              >现场销售开始<input
-                type="datetime-local"
-                v-model="show.office.start"
-            /></label>
-            <label
-              >现场销售结束<input
-                type="datetime-local"
-                v-model="show.office.end"
-            /></label>
-          </template>
-        </details>
-        <label style="display: flex"
-          ><input
-            type="checkbox"
-            :checked="!!show.extra"
-            @change="
-              show.extra = show.extra
-                ? undefined
-                : { name: '演出节目单', price: 0 }
-            "
-          />核单时提供附加项</label
-        >
+              />
+              <template v-if="show.office.only">
+                <ElCheckbox
+                  v-for="t in show.tickets"
+                  :key="t.id"
+                  :model-value="show.office.only.includes(t.id)"
+                  :label="t.name"
+                  @change="
+                    show.office.only = show.office.only!.includes(t.id)
+                      ? show.office.only!.filter((id) => id !== t.id)
+                      : [...show.office.only!, t.id]
+                  "
+                />
+              </template>
+              <ElCheckbox v-model="show.office.discount" label="允许折扣" />
+              <ElCheckbox v-model="show.office.override" label="允许修改总价" />
+              <label
+                >工作人员说明<input
+                  v-model="show.office.instructions"
+                  maxlength="120"
+              /></label>
+              <label
+                >现场销售开始<input
+                  type="datetime-local"
+                  v-model="show.office.start"
+              /></label>
+              <label
+                >现场销售结束<input
+                  type="datetime-local"
+                  v-model="show.office.end"
+              /></label>
+            </template>
+          </ElCollapseItem>
+        </ElCollapse>
+        <ElCheckbox
+          :model-value="!!show.extra"
+          label="核单时提供附加项"
+          style="margin-top: 8px"
+          @change="
+            show.extra = show.extra
+              ? undefined
+              : { name: '演出节目单', price: 0 }
+          "
+        />
         <div v-if="show.extra" class="row">
           <label
             >附加项名称<input v-model="show.extra.name" maxlength="32" /></label

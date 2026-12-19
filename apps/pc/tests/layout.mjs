@@ -1,3 +1,4 @@
+import { selectEp } from "./ep.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -85,8 +86,8 @@ try {
   await title("创建环形看台");
   await button("生成看台");
   await button("选中同圈看台");
-  await page.getByLabel("编排方式").selectOption("环形接续");
-  await page.getByLabel("环绕方向").selectOption("逆时针");
+  await selectEp(page, "bn-mode", "扇形看台 · 跨区接续");
+  await selectEp(page, "bn-ring", "逆时针");
   await page.getByLabel("统一分区名称").fill("主看台");
   await page
     .getByRole("button", { name: "应用连续编号" })

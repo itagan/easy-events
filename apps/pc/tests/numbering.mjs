@@ -1,3 +1,4 @@
+import { selectEp } from "./ep.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -43,25 +44,25 @@ try {
   await drag(300, 300, 396, 346);
   await fill("逐排增座", 1);
   await fill("起始座号", 4);
-  await direction.selectOption("右侧");
-  await rule.selectOption("跨排");
+  await selectEp(page, "row-direction-select", "右侧");
+  await selectEp(page, "row-numbering-select", "跨排连续");
   await fill("过道位置", "6");
   await page.locator(".number-list summary").click();
   const rows = page.locator(".number-list p");
   const sequence = async (i) =>
     (await rows.nth(i).innerText()).replace(/\s+/g, " ");
   assert.match(await sequence(0), /7 6 │ 5 4/);
-  await rule.selectOption("仅偶数");
+  await selectEp(page, "row-numbering-select", "仅偶数");
   assert.equal(await cuts.inputValue(), "8");
-  await rule.selectOption("中心奇偶");
+  await selectEp(page, "row-numbering-select", "中心奇偶分列");
   assert.equal(await cuts.inputValue(), "1");
   assert.ok(await field("起始座号").isDisabled());
   assert.match(await sequence(0), /3 1 │ 2 4/);
   assert.match(await sequence(1), /5 3 │ 1 2 4/);
-  await direction.selectOption("左侧");
+  await selectEp(page, "row-direction-select", "左侧");
   assert.match(await sequence(0), /4 2 │ 1 3/);
-  await direction.selectOption("右侧");
-  await rule.selectOption("跨排");
+  await selectEp(page, "row-direction-select", "右侧");
+  await selectEp(page, "row-numbering-select", "跨排连续");
   assert.equal(await field("起始座号").inputValue(), "4");
   await button("编辑单个座位");
   await page.mouse.click(314, 300);
@@ -78,19 +79,18 @@ try {
   await button("绘制座位排");
   await drag(600, 300, 667, 345);
   await page.keyboard.press("Control+a");
-  const mode = field("编排方式");
-  await mode.selectOption("座号接续");
+  await selectEp(page, "bn-mode", "并排排块 · 同排座号接续");
   await page.getByText("逐排核对座号", { exact: true }).click();
   await fill("核对第几排", 2);
   const slices = page.locator(".sequences");
   assert.match(await slices.innerText(), /6 7 8/);
-  await mode.selectOption("分区流水");
+  await selectEp(page, "bn-mode", "跨分区 · 逐区流水编号");
   await fill("批量起始座号", 9999);
   assert.ok(
     await page.getByRole("button", { name: "应用连续编号" }).isDisabled(),
   );
   await fill("批量起始座号", 4);
-  await field("排块顺序").selectOption("从右到左");
+  await selectEp(page, "bn-order", "从右到左");
   assert.match(await slices.innerText(), /6 5 4/);
   await shot("serial-zones");
   await button("应用连续编号");

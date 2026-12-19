@@ -1,3 +1,4 @@
+import { selectEp, setEpCheckbox } from "./ep.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -30,10 +31,10 @@ const open = async (p) => {
 };
 const text = (p, s) => p.getByText(s, { exact: true }).first().waitFor();
 const shot = (p, s) => p.screenshot({ path: out + s + ".png" });
-const select = (p, i) => p.getByLabel("切换场次").selectOption({ index: i });
+const select = (p, i) => selectEp(p, "studio-show-select", { index: i });
 try {
   await open(first);
-  await first.getByLabel("避免留下单个空座").check();
+  await setEpCheckbox(first, "避免留下单个空座", true);
   await click(first, "保存图与票务");
   await text(first, "座位图与场次配置已保存到本机");
   await click(first, "场次售控");

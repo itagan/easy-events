@@ -1,3 +1,4 @@
+import { selectEp } from "./ep.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -71,7 +72,7 @@ try {
   ])
     await page.mouse.click(x, y);
   await page.keyboard.press("Enter");
-  await page.getByLabel("边界颜色").selectOption("0");
+  await selectEp(page, "boundary-color-select", { index: 0 });
   await button("区内统一价位");
   const colored = await saved();
   assert.equal(colored[1].overrides["0-0"].band, "0");

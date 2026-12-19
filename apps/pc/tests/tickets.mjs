@@ -1,3 +1,4 @@
+import { selectEp, setEpCheckbox } from "./ep.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -29,8 +30,8 @@ try {
   await page.keyboard.down("Shift");
   await page.mouse.click(587, 401);
   await page.keyboard.up("Shift");
-  await label("排块顺序").selectOption("从下到上");
-  await label("批量排号类型").selectOption("字母");
+  await selectEp(page, "bn-order", "从下到上");
+  await selectEp(page, "bn-row-mode", "字母");
   await label("批量首排排号").fill("M");
   await shot("batch-numbering");
   await click("应用连续编号");
@@ -45,7 +46,7 @@ try {
   assert.match(await page.locator(".tabs button").first().innerText(), /楼座/);
   await title("撤销");
   await click("关联票务");
-  await label("贵宾席关联学生票").check();
+  await page.locator(".zone", { hasText: "贵宾席" }).locator(".el-checkbox", { hasText: "学生票" }).click();
   await label("贵宾席学生票分区价").fill("399.50");
   await label("每单限购").fill("2");
   await page.setViewportSize({ width: 1024, height: 680 });
@@ -68,18 +69,18 @@ try {
   const px = viewport.x + viewport.width * 0.51,
     py = viewport.y + viewport.height * 0.324;
   await page.mouse.click(px, py);
-  assert.equal(await label("所选票种").count(), 1);
+  assert.equal(await page.getByTestId("buyer-ticket-select").count(), 1);
   await page.mouse.click(px, py);
-  assert.equal(await label("所选票种").count(), 0);
+  assert.equal(await page.getByTestId("buyer-ticket-select").count(), 0);
   await page.mouse.move(px, py);
   await page.mouse.down();
   await page.mouse.move(px + 50, py + 20, { steps: 4 });
   await page.mouse.up();
-  assert.equal(await label("所选票种").count(), 0);
+  assert.equal(await page.getByTestId("buyer-ticket-select").count(), 0);
   await title("全图");
   await click("查找连座");
-  assert.equal(await label("所选票种").count(), 2);
-  await label("所选票种").first().selectOption({ index: 1 });
+  assert.equal(await page.getByTestId("buyer-ticket-select").count(), 2);
+  await selectEp(page, page.getByTestId("buyer-ticket-select").first(), { index: 1 });
   assert.equal(await page.locator(".bottom strong").innerText(), "¥1,279.50");
   await page.waitForTimeout(150);
   await shot("ticket-buyer");
@@ -92,12 +93,12 @@ try {
     /最多选择 2 张/,
   );
   page.once("dialog", (d) => d.dismiss());
-  await label("切换场次").selectOption({ index: 1 });
-  assert.equal(await label("所选票种").count(), 2);
+  await selectEp(page, "studio-show-select", { index: 1 });
+  assert.equal(await page.getByTestId("buyer-ticket-select").count(), 2);
   page.once("dialog", (d) => d.accept());
-  await label("切换场次").selectOption({ index: 1 });
+  await selectEp(page, "studio-show-select", { index: 1 });
   await page.waitForSelector(".mapHost canvas");
-  assert.equal(await label("所选票种").count(), 0);
+  assert.equal(await page.getByTestId("buyer-ticket-select").count(), 0);
   await click("查找连座");
   assert.equal(await page.locator(".bottom strong").innerText(), "¥1,560");
   await page.reload();
@@ -110,22 +111,22 @@ try {
   await click("关联票务");
   await click("同步当前座位图");
   assert.match(await page.locator(".zone").first().innerText(), /贵宾席/);
-  await label("切换场次").selectOption({ index: 1 });
+  await selectEp(page, "studio-show-select", { index: 1 });
   assert.match(await page.locator(".zone").first().innerText(), /标准席/);
-  await label("切换场次").selectOption({ index: 0 });
-  await label("贵宾席关联全价票").uncheck();
-  await label("贵宾席关联学生票").uncheck();
+  await selectEp(page, "studio-show-select", { index: 0 });
+  await page.locator(".zone", { hasText: "贵宾席" }).locator(".el-checkbox", { hasText: "全价票" }).click();
+  await page.locator(".zone", { hasText: "贵宾席" }).locator(".el-checkbox", { hasText: "学生票" }).click();
   await page.getByText(/104 个位置未关联票种/).waitFor();
   await click("观众试选");
   await click("列表选座");
   assert.equal(await page.locator(".listSeats button:disabled").count(), 104);
-  await label("选座排序").selectOption("票价从低到高");
+  await selectEp(page, "buyer-sort-select", "票价从低到高");
   assert.match(
     await page.locator(".listSeats button").first().innerText(),
     /标准席/,
   );
   await click("楼座");
-  await label("选座排序").selectOption("排座号");
+  await selectEp(page, "buyer-sort-select", "排座号");
   assert.match(
     await page.locator(".listSeats button").first().innerText(),
     /经济席/,

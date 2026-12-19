@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ElInputNumber } from "element-plus";
+import {
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElSelect,
+} from "element-plus";
+import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import {
   numberingPreview,
   rowSlots,
@@ -25,8 +33,7 @@ const fans = computed(() =>
     (b) => b.kind === "rows" && b.layout === "扇形",
   ),
 );
-function changeMode(e: Event) {
-  const mode = (e.target as HTMLSelectElement).value;
+function changeMode(mode: string) {
   options.value.serial = mode === "分区流水";
   options.value.ring = mode === "环形接续" ? "顺时针" : undefined;
   options.value.anchor = fans.value[0]?.id;
@@ -86,10 +93,10 @@ function apply() {
   <div class="numbering">
     <h3>跨排块连续编号</h3>
     <label>编排方式</label>
-    <select
-      class="field"
+    <ElSelect
       aria-label="编排方式"
-      :value="
+      data-testid="bn-mode"
+      :model-value="
         options.serial
           ? '分区流水'
           : options.ring
@@ -98,96 +105,94 @@ function apply() {
               ? '座号接续'
               : '排号接续'
       "
+      style="width: 100%"
       @change="changeMode"
     >
-      <option value="排号接续">前后排块 · 排号接续</option>
-      <option value="分区流水">跨分区 · 逐区流水编号</option>
-      <option v-if="fans.length > 1" value="环形接续">
-        扇形看台 · 跨区接续
-      </option>
-      <option value="座号接续">并排排块 · 同排座号接续</option>
-    </select>
+      <ElOption value="排号接续" label="前后排块 · 排号接续" />
+      <ElOption value="分区流水" label="跨分区 · 逐区流水编号" />
+      <ElOption v-if="fans.length > 1" value="环形接续" label="扇形看台 · 跨区接续" />
+      <ElOption value="座号接续" label="并排排块 · 同排座号接续" />
+    </ElSelect>
     <label>统一分区名称</label>
-    <input
-      class="field"
+    <ElInput
       aria-label="统一分区名称"
       placeholder="留空保留原分区"
-      maxlength="28"
+      :maxlength="28"
       v-model="options.section"
     />
     <template v-if="options.ring">
-      <label>起始扇区</label
-      ><select class="field" aria-label="起始扇区" v-model="options.anchor">
-        <option v-for="b in fans" :key="b.id" :value="b.id">
-          {{ b.name }}
-        </option>
-      </select>
-      <label>环绕方向</label
-      ><select class="field" aria-label="环绕方向" v-model="options.ring">
-        <option>顺时针</option>
-        <option>逆时针</option>
-      </select>
+      <label>起始扇区</label>
+      <ElSelect aria-label="起始扇区" data-testid="bn-anchor" v-model="options.anchor" style="width: 100%">
+        <ElOption v-for="b in fans" :key="b.id" :value="b.id" :label="b.name" />
+      </ElSelect>
+      <label>环绕方向</label>
+      <ElSelect aria-label="环绕方向" data-testid="bn-ring" v-model="options.ring" style="width: 100%">
+        <ElOption value="顺时针" label="顺时针" />
+        <ElOption value="逆时针" label="逆时针" />
+      </ElSelect>
     </template>
     <template v-else>
       <label>排块顺序</label>
-      <select
-        class="field"
+      <ElSelect
         aria-label="排块顺序"
+        data-testid="bn-order"
         v-model="options.order"
+        style="width: 100%"
         @change="options.reverse = options.order === '从右到左'"
       >
-        <option
+        <ElOption
           v-for="o in ['从上到下', '从下到上', '从左到右', '从右到左']"
           :key="o"
-        >
-          {{ o }}
-        </option>
-      </select>
+          :value="o"
+          :label="o"
+        />
+      </ElSelect>
     </template>
     <div class="pair">
       <div>
-        <label>排号类型</label
-        ><select
-          class="field"
+        <label>排号类型</label>
+        <ElSelect
           aria-label="批量排号类型"
+          data-testid="bn-row-mode"
           v-model="options.mode"
+          style="width: 100%"
           @change="start = options.mode === '数字' ? '1' : 'A'"
         >
-          <option>数字</option>
-          <option>字母</option>
-          <option>跳过 I 和 O</option>
-        </select>
+          <ElOption value="数字" label="数字" />
+          <ElOption value="字母" label="字母" />
+          <ElOption value="跳过 I 和 O" label="跳过 I 和 O" />
+        </ElSelect>
       </div>
       <div>
-        <label>首排排号</label
-        ><input
-          class="field"
+        <label>首排排号</label>
+        <ElInput
           aria-label="批量首排排号"
-          maxlength="4"
+          :maxlength="4"
           v-model="start"
         />
       </div>
       <div>
-        <label>起始座号</label
-        ><input
-          class="field"
+        <label>起始座号</label>
+        <ElInputNumber
           aria-label="批量起始座号"
-          type="number"
-          min="1"
-          max="9999"
-          v-model.number="options.first"
+          :min="1"
+          :max="9999"
+          controls-position="right"
+          v-model="options.first"
+          style="width: 100%"
         />
       </div>
       <div v-if="!options.ring">
-        <label>座号方向</label
-        ><select
-          class="field"
+        <label>座号方向</label>
+        <ElSelect
           aria-label="批量座号方向"
+          data-testid="bn-direction"
           v-model="options.reverse"
+          style="width: 100%"
         >
-          <option :value="false">从左到右</option>
-          <option :value="true">从右到左</option>
-        </select>
+          <ElOption :value="false" label="从左到右" />
+          <ElOption :value="true" label="从右到左" />
+        </ElSelect>
       </div>
     </div>
     <div

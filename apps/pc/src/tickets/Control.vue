@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ElOption, ElSelect } from "element-plus";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import { useData } from "../data";
 const remote = useData().mode === "http";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
@@ -229,12 +232,10 @@ onBeforeUnmount(() => {
           remote ? "服务器库存" : "本机模拟"
         }}</small>
       </h3>
-      <select v-model="band" aria-label="售控价位区">
-        <option value="">全部价位区</option>
-        <option v-for="b in plan.bands" :key="b.id" :value="b.id">
-          {{ b.name }}
-        </option>
-      </select>
+      <ElSelect v-model="band" aria-label="售控价位区" data-testid="control-band-select" style="width: 100%">
+        <ElOption value="" label="全部价位区" />
+        <ElOption v-for="b in plan.bands" :key="b.id" :value="b.id" :label="b.name" />
+      </ElSelect>
       <p>
         单击增减，拖框选择，Shift 追加。按上方状态筛选，灰显位置不参与批量操作。
       </p>

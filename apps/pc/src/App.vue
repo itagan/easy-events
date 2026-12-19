@@ -2,6 +2,7 @@
 import {
   ElAlert,
   ElButton,
+  ElCheckbox,
   ElDialog,
   ElInput,
   ElInputNumber,
@@ -11,6 +12,7 @@ import {
 } from "element-plus";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/alert/style/css";
+import "element-plus/es/components/checkbox/style/css";
 import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
@@ -975,9 +977,9 @@ function setColor(b: { color: string }, color: string) {
 function reverse() {
   edit(() => (current.value!.reverse = !current.value!.reverse));
 }
-function fieldChange(key: string, e: Event) {
+function fieldChange(key: string, e: Event | string) {
   const b = current.value!;
-  const v = value(e).trim();
+  const v = (typeof e === "string" ? e : value(e)).trim();
   edit(() => {
     if (key === "objectType") {
       if (b.name === (b.objectType || "舞台")) b.name = v;
@@ -1015,8 +1017,8 @@ const commonNote = computed(() =>
     ? picks.value[0].s.note
     : null,
 );
-function seatChange(key: string, e: Event) {
-  const v = value(e).trim();
+function seatChange(key: string, e: Event | string) {
+  const v = (typeof e === "string" ? e : value(e)).trim();
   edit(() =>
     ed.patchSeats(
       key === "access"
@@ -1025,9 +1027,9 @@ function seatChange(key: string, e: Event) {
     ),
   );
 }
-function numbering(e: Event) {
+function numbering(e: Event | string) {
   edit(() => {
-    current.value!.numbering = value(e);
+    current.value!.numbering = typeof e === "string" ? e : value(e);
     delete current.value!.rowOffsets;
   });
 }
@@ -1459,7 +1461,7 @@ function restoreSeats(key?: string) {
           v-if="!preview && tool !== 'measure' && tools.indexOf(tool) >= 4"
           class="repeat"
         >
-          <label><input type="checkbox" v-model="repeat" /> 连续绘制</label>
+          <ElCheckbox v-model="repeat" label="连续绘制" />
         </div>
         <div class="context" v-if="!preview">
           <MousePointer2 />{{ context }}
@@ -1927,20 +1929,18 @@ function restoreSeats(key?: string) {
             @change="textChange(current, $event)"
             maxlength="28"
           />
-          <template v-if="anySeats"
-            ><label>价位区</label
-            ><select
-              class="field"
+          <template v-if="anySeats">
+            <label>价位区</label>
+            <ElSelect
               aria-label="所选物体价位区"
-              :value="activeBand"
-              @change="ed.applyBand(value($event))"
+              :model-value="activeBand"
+              placeholder="混合价位"
+              style="width: 100%"
+              @change="(v: string) => ed.applyBand(v)"
             >
-              <option disabled value="">混合价位</option>
-              <option v-for="v in plan.bands" :key="v.id" :value="v.id">
-                {{ v.name }}
-              </option>
-            </select></template
-          >
+              <ElOption v-for="v in plan.bands" :key="v.id" :value="v.id" :label="v.name" />
+            </ElSelect>
+          </template>
           <template v-if="current.kind === 'rows'"
             ><label>分区名称</label
             ><input
@@ -1953,16 +1953,15 @@ function restoreSeats(key?: string) {
           /></template>
           <template v-if="current.kind === 'boundary'">
             <label>边界颜色</label>
-            <select
-              class="field"
+            <ElSelect
               aria-label="边界颜色"
-              :value="current.band"
-              @change="ed.applyBand(value($event))"
+              data-testid="boundary-color-select"
+              :model-value="current.band"
+              style="width: 100%"
+              @change="(v: string) => ed.applyBand(v)"
             >
-              <option v-for="b in plan.bands" :key="b.id" :value="b.id">
-                {{ b.name }}
-              </option>
-            </select>
+              <ElOption v-for="b in plan.bands" :key="b.id" :value="b.id" :label="b.name" />
+            </ElSelect>
             <button
               class="outline wide restore"
               :disabled="!enclosed.length"
@@ -2038,34 +2037,34 @@ function restoreSeats(key?: string) {
               </button>
             </template>
           </template>
-          <template v-if="current.kind === 'table'"
-            ><label>桌子形状</label
-            ><select
+          <template v-if="current.kind === 'table'">
+            <label>桌子形状</label>
+            <ElSelect
               aria-label="桌子形状"
-              class="field"
-              :value="current.tableShape || '圆形'"
-              @change="fieldChange('tableShape', $event)"
+              :model-value="current.tableShape || '圆形'"
+              style="width: 100%"
+              @change="(v: string) => fieldChange('tableShape', v)"
             >
-              <option>圆形</option>
-              <option>矩形</option>
-            </select></template
-          >
-          <template v-if="current.kind === 'stage'"
-            ><label>物体类型</label
-            ><select
+              <ElOption value="圆形" label="圆形" />
+              <ElOption value="矩形" label="矩形" />
+            </ElSelect>
+          </template>
+          <template v-if="current.kind === 'stage'">
+            <label>物体类型</label>
+            <ElSelect
               aria-label="物体类型"
-              class="field"
-              :value="current.objectType || '舞台'"
-              @change="fieldChange('objectType', $event)"
+              :model-value="current.objectType || '舞台'"
+              style="width: 100%"
+              @change="(v: string) => fieldChange('objectType', v)"
             >
-              <option
+              <ElOption
                 v-for="k in ['舞台', '舞池', '吧台', '入口', '柱子', '墙']"
                 :key="k"
-              >
-                {{ k }}
-              </option>
-            </select></template
-          >
+                :value="k"
+                :label="k"
+              />
+            </ElSelect>
+          </template>
           <template v-if="current.kind === 'text'"
             ><label>字号</label
             ><input
@@ -2100,18 +2099,18 @@ function restoreSeats(key?: string) {
           <template v-if="current.kind === 'rows'">
             <div class="pair">
               <div>
-                <label>排号类型</label
-                ><select
+                <label>排号类型</label>
+                <ElSelect
                   aria-label="排号类型"
-                  class="field"
-                  :value="rowMode(current)"
-                  @change="fieldChange('rowMode', $event)"
+                  :model-value="rowMode(current)"
+                  style="width: 100%"
+                  @change="(v: string) => fieldChange('rowMode', v)"
                 >
-                  <option>数字</option>
-                  <option>字母</option>
-                  <option>跳过 I 和 O</option>
-                  <option>无</option>
-                </select>
+                  <ElOption value="数字" label="数字" />
+                  <ElOption value="字母" label="字母" />
+                  <ElOption value="跳过 I 和 O" label="跳过 I 和 O" />
+                  <ElOption value="无" label="无" />
+                </ElSelect>
               </div>
               <div>
                 <label>起始排号</label
@@ -2126,33 +2125,31 @@ function restoreSeats(key?: string) {
             </div>
             <label>座位编号与方向</label>
             <div class="pair">
-              <select
-                class="field"
+              <ElSelect
                 aria-label="编号规则"
-                :value="current.numbering"
-                @change="numbering($event)"
+                data-testid="row-numbering-select"
+                :model-value="current.numbering"
+                style="width: 100%"
+                @change="numbering"
               >
-                <option>连续</option>
-                <option>隔号</option>
-                <option>仅奇数</option>
-                <option>仅偶数</option>
-                <option value="跨排">跨排连续</option>
-                <option value="中心奇偶">中心奇偶分列</option>
-                <option v-if="current.numbering === '中分'" value="中分">
-                  中分（旧版）
-                </option>
-              </select>
-              <select
-                class="field"
+                <ElOption value="连续" label="连续" />
+                <ElOption value="隔号" label="隔号" />
+                <ElOption value="仅奇数" label="仅奇数" />
+                <ElOption value="仅偶数" label="仅偶数" />
+                <ElOption value="跨排" label="跨排连续" />
+                <ElOption value="中心奇偶" label="中心奇偶分列" />
+                <ElOption v-if="current.numbering === '中分'" value="中分" label="中分（旧版）" />
+              </ElSelect>
+              <ElSelect
                 aria-label="编号起始方向"
-                :value="
-                  current.reverse !== !!current.mirrored ? '右侧' : '左侧'
-                "
+                data-testid="row-direction-select"
+                :model-value="current.reverse !== !!current.mirrored ? '右侧' : '左侧'"
+                style="width: 100%"
                 @change="reverse"
               >
-                <option>左侧</option>
-                <option>右侧</option>
-              </select>
+                <ElOption value="左侧" label="左侧" />
+                <ElOption value="右侧" label="右侧" />
+              </ElSelect>
             </div>
             <p v-if="current.numbering === '中心奇偶'">
               固定从 1 开始，{{
@@ -2248,16 +2245,20 @@ function restoreSeats(key?: string) {
           <h3>已选 {{ selected.length }} 个物体</h3>
           <div v-if="tierSelection" class="join-stand">
             <strong>整层设置</strong>
-            <select
-              class="field"
+            <ElSelect
               aria-label="切换楼座"
-              :value="index"
-              @change="jumpTier(Number(value($event)))"
+              data-testid="tier-level-select"
+              :model-value="index"
+              style="width: 100%"
+              @change="(v: number) => jumpTier(v)"
             >
-              <option v-for="{ a, i } in tierLevels" :key="a.id" :value="i">
-                {{ a.name }} · {{ a.elevation }} m
-              </option>
-            </select>
+              <ElOption
+                v-for="{ a, i } in tierLevels"
+                :key="a.id"
+                :value="i"
+                :label="`${a.name} · ${a.elevation} m`"
+              />
+            </ElSelect>
             <label
               >本层标高 (m)<input
                 type="number"
@@ -2351,22 +2352,21 @@ function restoreSeats(key?: string) {
           class="move-area"
           v-if="selected.length && plan.areas.length > 1"
         >
-          <select
-            class="field"
+          <ElSelect
             aria-label="移至区域"
-            value=""
-            @change="ed.moveArea(value($event))"
+            model-value=""
+            placeholder="移至区域…"
+            style="width: 100%"
+            @change="(v: string) => ed.moveArea(v)"
           >
-            <option value="" disabled>移至区域…</option>
-            <option
+            <ElOption
               v-for="a in plan.areas"
               :key="a.id"
               :value="a.id"
+              :label="a.name"
               :disabled="a.id === area.id"
-            >
-              {{ a.name }}
-            </option>
-          </select>
+            />
+          </ElSelect>
         </section>
         <section
           v-if="!selected.length || anySeats"
@@ -2474,18 +2474,19 @@ function restoreSeats(key?: string) {
           >
             恢复自动排号
           </button>
-          <label>座位类型</label
-          ><select
-            class="field"
+          <label>座位类型</label>
+          <ElSelect
             aria-label="座位类型"
-            :value="commonAccess"
-            @change="seatChange('access', $event)"
+            data-testid="seat-access-select"
+            :model-value="commonAccess"
+            placeholder="多种类型"
+            style="width: 100%"
+            @change="(v: string) => seatChange('access', v)"
           >
-            <option value="" disabled>多种类型</option>
-            <option>无</option>
-            <option>轮椅位</option>
-            <option>陪同座位</option>
-          </select>
+            <ElOption value="无" label="无" />
+            <ElOption value="轮椅位" label="轮椅位" />
+            <ElOption value="陪同座位" label="陪同座位" />
+          </ElSelect>
           <label>向观众显示的说明</label
           ><input
             class="field"

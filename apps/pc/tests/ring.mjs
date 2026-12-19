@@ -1,3 +1,4 @@
+import { selectEp } from "./ep.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -130,7 +131,7 @@ try {
   );
   assert.equal(floors[2].blocks.length, 12);
   await click("选中本层整圈");
-  await page.getByLabel("切换楼座").selectOption("2");
+  await selectEp(page, "tier-level-select", { index: 2 });
   await page.getByLabel("整层排数").fill("10");
   await page.getByLabel("整层排数").press("Enter");
   await save();
