@@ -43,10 +43,12 @@ try {
   await list.getByText(/二层包厢.*可定位 3 座/).waitFor();
   const url = page.getByTestId("h5-export-url");
   assert.equal(await url.count(), 0);
-  const picker = page.getByLabel("关联场次规则");
-  await picker.selectOption("1");
+  const picker = page.getByTestId("h5-show-select");
+  await picker.click();
+  await page.getByRole("option", { name: new RegExp(valid.name) }).click();
   await url.waitFor();
-  await picker.selectOption("0");
+  await picker.click();
+  await page.getByRole("option", { name: new RegExp(invalid.name) }).click();
   await list.getByRole("button", { name: "定位", exact: true }).click();
   await page.getByText("已选 3 个座位", { exact: true }).waitFor();
   assert.equal(await url.count(), 0);

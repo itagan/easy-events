@@ -3,13 +3,19 @@ import {
   ElAlert,
   ElButton,
   ElDialog,
+  ElInput,
   ElInputNumber,
+  ElOption,
+  ElSelect,
   ElSwitch,
 } from "element-plus";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/alert/style/css";
 import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import "element-plus/es/components/switch/style/css";
 import {
   ref,
@@ -2628,7 +2634,6 @@ function restoreSeats(key?: string) {
     title="导出到 H5 观众选座端"
     width="600px"
     append-to-body
-    :z-index="4000"
   >
     <div style="display: flex; flex-direction: column; gap: 12px">
       <div
@@ -2667,33 +2672,37 @@ function restoreSeats(key?: string) {
       />
       <div style="display: flex; align-items: center; gap: 8px">
         <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">关联场次规则</span>
-        <select
+        <ElSelect
           aria-label="关联场次规则"
-          v-model.number="h5ShowIndex"
-          style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6"
+          data-testid="h5-show-select"
+          v-model="h5ShowIndex"
+          style="flex: 1"
           @change="rebuildH5Bundle"
         >
-          <option v-for="(s, idx) in h5Shows" :key="s.id" :value="idx">
-            {{ s.name }}（{{ s.tickets.map((t) => t.name).join(" / ") }}）
-          </option>
-        </select>
+          <ElOption
+            v-for="(s, idx) in h5Shows"
+            :key="s.id"
+            :value="idx"
+            :label="`${s.name}（${s.tickets.map((t) => t.name).join(' / ')}）`"
+          />
+        </ElSelect>
       </div>
       <div style="display: flex; align-items: center; gap: 8px">
         <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">H5 预览地址</span>
-        <input
+        <ElInput
           v-model="h5Origin"
           :placeholder="DEFAULT_H5_ORIGIN"
-          style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
+          style="flex: 1"
           @change="rebuildH5Bundle"
         />
-        <select
+        <ElSelect
           v-model="h5Target"
-          style="width: 112px; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
+          style="width: 120px"
           @change="rebuildH5Bundle"
         >
-          <option value="seats">直达选座页</option>
-          <option value="detail">演出详情页</option>
-        </select>
+          <ElOption value="seats" label="直达选座页" />
+          <ElOption value="detail" label="演出详情页" />
+        </ElSelect>
       </div>
       <template v-if="h5Url">
       <div>
@@ -2701,12 +2710,12 @@ function restoreSeats(key?: string) {
           <span>H5 直达试选链接（含压缩后的完整 Plan + Show 快照）：</span>
           <span v-if="h5SizeText" style="color: #475569; font-variant-numeric: tabular-nums">{{ h5SizeText }}</span>
         </div>
-        <div style="display: flex; gap: 8px">
-          <input
-            :value="h5Url"
+        <div style="display: flex; align-items: center; gap: 8px">
+          <ElInput
+            :model-value="h5Url"
             readonly
             data-testid="h5-export-url"
-            style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-size: 12px"
+            style="flex: 1"
           />
           <ElButton size="small" @click="copyH5Text(h5Url, '试选链接')">
             复制链接
@@ -2732,12 +2741,13 @@ function restoreSeats(key?: string) {
             </ElButton>
           </div>
         </div>
-        <textarea
-          :value="h5Json"
+        <ElInput
+          type="textarea"
+          :model-value="h5Json"
           readonly
-          rows="6"
+          :rows="6"
           data-testid="h5-export-json"
-          style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-family: monospace; font-size: 11px"
+          style="font-family: monospace; font-size: 11px"
         />
       </div>
       </template>
