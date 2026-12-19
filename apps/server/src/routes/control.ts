@@ -1,3 +1,4 @@
+import { remainingTickets } from "../quota";
 import { Hono } from "hono";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { requireAdmin } from "../auth";
@@ -8,6 +9,7 @@ import type { WireShow } from "./plans";
 export const controlRoute = new Hono();
 
 async function buildControlPayload(conn: PoolConnection, showId: string) {
+  await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
   await sweepExpiredLocks(conn, showId);
   const [showRows] = await conn.query<RowDataPacket[]>(
     `SELECT revision, stock_version, show_json FROM shows WHERE show_id = ?`,
@@ -17,12 +19,7 @@ async function buildControlPayload(conn: PoolConnection, showId: string) {
     throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
   }
   const show = parseJson<WireShow>(showRows[0].show_json);
-  const ticketRemaining: Record<string, number> = {};
-  for (const t of show.tickets || []) {
-    if (t.quota !== null && t.quota !== undefined) {
-      ticketRemaining[t.id] = t.quota;
-    }
-  }
+  const ticketRemaining = await remainingTickets(conn, show);
   const [places] = await conn.query<RowDataPacket[]>(
     `SELECT place_id, capacity, held, locked, sold, hold_reason
      FROM inventory_places WHERE show_id = ?`,
@@ -90,6 +87,7 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
 
   const sorted = [...new Set(body.placeIds)].sort();
   const data = await withTx(async (conn) => {
+    await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
     await sweepExpiredLocks(conn, showId);
     const placeholders = sorted.map(() => "?").join(",");
     const [rows] = await conn.query<RowDataPacket[]>(

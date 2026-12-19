@@ -1,3 +1,4 @@
+import { remainingTickets } from "../quota";
 import { incompleteGroup, orphanChecker, wholeSeatIds } from "@ep/scenarios/performance";
 import crypto from "node:crypto";
 import { Hono } from "hono";
@@ -93,10 +94,15 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
         throw new ApiError(422,"VALIDATION_FAILED","位置或数量无效");
       counts.set(item.ticketId,(counts.get(item.ticketId)??0)+item.qty);
     }
+    const remaining = await remainingTickets(conn, show);
     for (const ticket of show.tickets) {
       const n=counts.get(ticket.id)??0;
       if(n>Math.min(ticket.perOrder??Infinity,ticket.quota??Infinity))
         throw new ApiError(422,"LIMIT_EXCEEDED",ticket.name+" 超过可购数量");
+      if (ticket.quota != null && n > remaining[ticket.id])
+        throw new ApiError(409, "TICKET_QUOTA_EXHAUSTED", ticket.name + " 剩余配额不足", {
+          placeIds: body.items.filter(i => i.ticketId === ticket.id).map(i => i.placeId),
+        });
     }
     const totalQty = body.items.reduce((s, it) => s + Number(it.qty || 0), 0);
     if (show.limit !== null && totalQty > show.limit) {

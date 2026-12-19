@@ -13,7 +13,10 @@ export function clearDocumentCache(): void {
   docCache.clear();
 }
 
-export function normalizeCatalog(raw: unknown, showId: string): CatalogSnapshot {
+export function normalizeCatalog(
+  raw: unknown,
+  showId: string,
+): CatalogSnapshot {
   if (!isObject(raw)) {
     throw new Error("场次快照格式无效");
   }
@@ -33,7 +36,11 @@ export function normalizeCatalog(raw: unknown, showId: string): CatalogSnapshot 
   }
 
   const showRaw = raw.show as unknown as ShowConfig;
-  if (!showRaw.id || !Array.isArray(showRaw.tickets) || !isObject(showRaw.linksCents)) {
+  if (
+    !showRaw.id ||
+    !Array.isArray(showRaw.tickets) ||
+    !isObject(showRaw.linksCents)
+  ) {
     throw new Error("票务规则格式无效");
   }
 
@@ -63,7 +70,10 @@ const VALID_STATUSES = new Set<PlaceStatus>([
   "UNAVAILABLE",
 ]);
 
-export function normalizeInventory(raw: unknown, showId: string): InventorySnapshot {
+export function normalizeInventory(
+  raw: unknown,
+  showId: string,
+): InventorySnapshot {
   if (!isObject(raw) || !Array.isArray(raw.places)) {
     throw new Error("库存响应格式无效");
   }
@@ -73,6 +83,18 @@ export function normalizeInventory(raw: unknown, showId: string): InventorySnaps
     throw new Error("库存版本号无效");
   }
 
+  const quotaEntries = isObject(raw.ticketRemaining)
+    ? Object.entries(raw.ticketRemaining).filter(([, value]) => value != null)
+    : [];
+  if (
+    quotaEntries.some(
+      ([, value]) => !Number.isSafeInteger(value) || Number(value) < 0,
+    )
+  )
+    throw new Error("票种余量无效");
+  const globalQuota: Record<string, number> | undefined = quotaEntries.length
+    ? (Object.fromEntries(quotaEntries) as Record<string, number>)
+    : undefined;
   const places: PlaceInventory[] = raw.places.map((p) => {
     if (!isObject(p) || typeof p.placeId !== "string") {
       throw new Error("库存位置项无效");
@@ -80,7 +102,11 @@ export function normalizeInventory(raw: unknown, showId: string): InventorySnaps
     let status: PlaceStatus;
     if (VALID_STATUSES.has(p.status as PlaceStatus)) {
       status = p.status as PlaceStatus;
-    } else if (typeof p.sold === "number" || typeof p.locked === "number" || typeof p.held === "number") {
+    } else if (
+      typeof p.sold === "number" ||
+      typeof p.locked === "number" ||
+      typeof p.held === "number"
+    ) {
       // OpenAPI / MySQL backend native format: { placeId, held, locked, sold, remaining }
       const rem = typeof p.remaining === "number" ? p.remaining : 0;
       if (rem > 0) status = "AVAILABLE";
@@ -95,9 +121,11 @@ export function normalizeInventory(raw: unknown, showId: string): InventorySnaps
       placeId: p.placeId,
       status,
       remaining: typeof p.remaining === "number" ? p.remaining : undefined,
-      ticketRemaining: isObject(p.ticketRemaining)
-        ? (p.ticketRemaining as Record<string, number>)
-        : undefined,
+      ticketRemaining:
+        globalQuota ??
+        (isObject(p.ticketRemaining)
+          ? (p.ticketRemaining as Record<string, number>)
+          : undefined),
     };
   });
 
@@ -105,6 +133,31 @@ export function normalizeInventory(raw: unknown, showId: string): InventorySnaps
     showId,
     revision,
     stockVersion,
+    ticketRemaining: globalQuota,
     places,
   };
+}
+
+// A delta names only changed positions. Quotas are shared by the entire show.
+export function mergeInventory(
+  previous: ReadonlyMap<string, PlaceInventory>,
+  snapshot: InventorySnapshot,
+) {
+  if (!snapshot.incremental)
+    return new Map(snapshot.places.map((p) => [p.placeId, p]));
+  const next = new Map(previous);
+  const quotas = snapshot.ticketRemaining;
+  if (quotas) {
+    const old = previous.values().next().value?.ticketRemaining;
+    if (
+      !old ||
+      Object.keys(old).length !== Object.keys(quotas).length ||
+      Object.keys(quotas).some((id) => quotas[id] !== old[id])
+    ) {
+      for (const [id, place] of previous)
+        next.set(id, { ...place, ticketRemaining: quotas });
+    }
+  }
+  for (const place of snapshot.places) next.set(place.placeId, place);
+  return next;
 }

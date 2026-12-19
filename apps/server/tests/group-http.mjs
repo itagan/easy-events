@@ -24,7 +24,7 @@ const show = toShow(
     id,
     name: "模拟场次",
     limit: 6,
-    tickets: [{ id: "full", price: 10.01, name: "全价", quota: null }],
+    tickets: [{ id: "full", price: 10.01, name: "全价", quota: 6 }],
     links: { 0: { full: null } },
     saleGroups: [{ name: "桌一", mode: "whole", members }],
   },
@@ -86,9 +86,20 @@ try {
   });
   assert.equal(lock.subtotalCents, 6006);
   const locked = await buyer.getInventory(id);
+  const control = async () => {
+    const r = await fetch(baseUrl + "/shows/" + id + "/control", {
+      headers: { Authorization: "Bearer dev-pc" },
+    });
+    assert.equal(r.status, 200);
+    return (await r.json()).inventory.ticketRemaining.full;
+  };
+  assert.equal(await control(), 0);
+  assert.equal(locked.ticketRemaining.full, 0);
   assert.equal(locked.places.filter((p) => p.status === "LOCKED").length, 6);
   await buyer.releaseLock(id, lock.lockId);
   const released = await buyer.getInventory(id);
+  assert.equal(released.ticketRemaining.full, 6);
+  assert.equal(await control(), 6);
   assert.equal(
     released.places.filter((p) => p.status === "AVAILABLE").length,
     6,

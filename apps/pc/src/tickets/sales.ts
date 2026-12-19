@@ -1,4 +1,4 @@
-import { stageMetric, bestRun, wholeSeatIds, groupIssue } from "@ep/scenarios/performance";
+import { ticketCapacity, stageMetric, bestRun, wholeSeatIds, groupIssue } from "@ep/scenarios/performance";
 import { type Plan, seats, world, uid } from "@ep/venue-model";
 export type Ticket = {
   id: string;
@@ -189,7 +189,7 @@ export function addItem(
   const eligible = options.filter(
     (t) =>
       quantity(cart, t.id) <
-      Math.min(t.quota ?? Infinity, t.perOrder ?? Infinity),
+      ticketCapacity(t),
   );
   const t = eligible.find((t) => t.name === preferred) ?? eligible[0];
   if (!t) return "该区可用票种已达限量";

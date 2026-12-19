@@ -1,5 +1,6 @@
 import {
   bestRun,
+  ticketCapacity,
   orphanChecker,
   wholeSeatIds,
   incompleteGroup,
@@ -122,7 +123,9 @@ export function validateAddOrUpdate(
 
   // Order total limit
   const prevItem = cart.find(
-    (c) => c.placeId === place.placeId && c.ticketId === ticketId,
+    (c) =>
+      c.placeId === place.placeId &&
+      (place.kind === "seat" || c.ticketId === ticketId),
   );
   const prevQty = prevItem?.qty ?? 0;
   const totalAfter = cartTotalQty(cart) - prevQty + nextQty;
@@ -131,13 +134,13 @@ export function validateAddOrUpdate(
   }
 
   // Per-ticket limit
-  const ticketLimit = Math.min(ticket.perOrder ?? Infinity, ticket.quota ?? Infinity);
+  const ticketLimit = ticketCapacity(ticket);
   if (Number.isFinite(ticketLimit)) {
     const ticketTotalAfter =
       cart
         .filter((c) => c.ticketId === ticketId)
         .reduce((s, c) => s + c.qty, 0) -
-      prevQty +
+      (prevItem?.ticketId === ticketId ? prevQty : 0) +
       nextQty;
     if (ticketTotalAfter > ticketLimit) {
       return {
@@ -191,6 +194,7 @@ export function reconcileCartWithInventory(
   show: ShowConfig,
   invMap: ReadonlyMap<string, PlaceInventory>,
 ): CartItem[] {
+  const ticketTotals = new Map<string, number>();
   const standingTotals = new Map<string, number>();
   for (const item of cart) {
     if (item.kind === "standing") {
@@ -228,6 +232,11 @@ export function reconcileCartWithInventory(
         return { ...item, conflictReason: `站区余票不足（剩 ${rem} 张）` };
       }
     }
+    const left = inv.ticketRemaining?.[item.ticketId];
+    const required = (ticketTotals.get(item.ticketId) ?? 0) + item.qty;
+    if (left != null && required > left)
+      return { ...item, conflictReason: "票种余量不足，请更换票种或减少数量" };
+    ticketTotals.set(item.ticketId, required);
     const { conflictReason: _cleared, ...clean } = item;
     return clean;
   });
@@ -279,17 +288,37 @@ export function findBestContiguousSeats(
   invMap: ReadonlyMap<string, PlaceInventory>,
   options: RecommendOptions = {},
 ): PlaceRecord[] {
-  if (count < 1) return [];
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > (show.limit ?? Infinity)
+  )
+    return [];
 
   const available = availableSeats(places, invMap, show);
-  const filtered = available.filter(
-    ({ place: p }) =>
-      (!options.floorId || p.floorId === options.floorId) &&
-      (!options.entityId || p.entityId === options.entityId) &&
-      (!options.bandId ||
-        options.bandId === "all" ||
-        p.styleId === options.bandId),
-  );
+  // A run never crosses styles. Skip entire sections whose tickets cannot
+  // cover the party, including orders which need multiple ticket types.
+  const capacities = new Map<string, number>();
+  const filtered = available.filter(({ place: p }) => {
+    if (
+      (options.floorId && p.floorId !== options.floorId) ||
+      (options.entityId && p.entityId !== options.entityId) ||
+      (options.bandId &&
+        options.bandId !== "all" &&
+        p.styleId !== options.bandId)
+    )
+      return false;
+    let capacity = capacities.get(p.styleId);
+    if (capacity === undefined) {
+      const remaining = invMap.get(p.placeId)?.ticketRemaining;
+      capacity = priceOptions(show, p.styleId).reduce(
+        (sum, t) => sum + ticketCapacity(t, remaining?.[t.id]),
+        0,
+      );
+      capacities.set(p.styleId, capacity);
+    }
+    return capacity >= count;
+  });
   const orphan = show.preventSingles ? orphanChecker(available) : undefined;
   return bestRun(filtered, count, (run) => !orphan?.(run.map((s) => s.id))).map(
     (s) => s.place,
@@ -302,7 +331,13 @@ function availableSeats(
   show?: ShowConfig,
 ) {
   const whole = wholeSeatIds(show?.saleGroups);
-  const linked = show ? new Set(Object.keys(show.linksCents).filter(id=>priceOptions(show,id).length)) : undefined;
+  const linked = show
+    ? new Set(
+        Object.keys(show.linksCents).filter(
+          (id) => priceOptions(show, id).length,
+        ),
+      )
+    : undefined;
   const available = [];
   for (const place of places.byId.values()) {
     if (

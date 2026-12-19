@@ -185,3 +185,16 @@ export function stageMetric(
     return Math.sqrt(squared);
   };
 }
+
+/** Maximum number of this ticket that the current order can contain.
+ * Remaining quota excludes other orders and pending locks. */
+export function ticketCapacity(
+  ticket: { quota?: number | null; perOrder?: number | null },
+  remaining?: number,
+) {
+  return Math.min(
+    ticket.perOrder ?? Infinity,
+    ticket.quota ?? Infinity,
+    remaining ?? Infinity,
+  );
+}

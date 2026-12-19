@@ -1,3 +1,4 @@
+import { remainingTickets } from "../quota";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import type { Plan } from "@ep/venue-sdk";
@@ -75,13 +76,7 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
     );
     const currentVersion = Number(verRows[0].stock_version);
     const show = parseJson<WireShow>(verRows[0].show_json);
-    const ticketRemaining: Record<string, number> = {};
-    for (const t of show.tickets || []) {
-      if (t.quota !== null && t.quota !== undefined) {
-        ticketRemaining[t.id] = t.quota;
-      }
-    }
-
+    const ticketRemaining = await remainingTickets(conn, show);
     const changedIds =
       sinceVersion !== null
         ? getChangedPlaceIdsSince(showId, sinceVersion, currentVersion)

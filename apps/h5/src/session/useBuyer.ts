@@ -27,6 +27,7 @@ import {
 } from "../data/buyer-api";
 import { createMockBuyerApi } from "../data/mock";
 import { createHttpBuyerApi } from "../data/http";
+import { mergeInventory } from "../data/normalize";
 import { decodeH5BundleParam } from "../data/bundle";
 import type { ShowSummary } from "../fixtures/demos";
 
@@ -269,13 +270,7 @@ export const useBuyerStore = defineStore("buyer", () => {
         return;
       }
       stockVersion.value = inv.stockVersion;
-      if (inv.incremental) {
-        const nextMap = new Map(inventoryMap.value);
-        for (const p of inv.places) nextMap.set(p.placeId, p);
-        inventoryMap.value = nextMap;
-      } else {
-        inventoryMap.value = new Map(inv.places.map((p) => [p.placeId, p]));
-      }
+      inventoryMap.value = mergeInventory(inventoryMap.value, inv);
       if (places.value && show.value) {
         cart.value = reconcileCartWithInventory(
           cart.value,
@@ -386,7 +381,7 @@ export const useBuyerStore = defineStore("buyer", () => {
       return lock;
     } catch (err) {
       if (err instanceof BuyerApiError) {
-        if (err.status === 409 && err.code === "SEAT_UNAVAILABLE") {
+        if (err.status === 409 && ["SEAT_UNAVAILABLE", "TICKET_QUOTA_EXHAUSTED"].includes(err.code)) {
           pendingLockIdempotencyKey.value = null;
           await refreshInventory();
         } else if (err.status === 409 && err.code === "REVISION_CONFLICT") {
@@ -480,7 +475,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     return true;
   }
 
-  function recommendContiguous(count: number): {
+  function recommendContiguous(count: number, preferred?: string): {
     ok: boolean;
     reason?: string;
     firstPlaceId?: string;
@@ -492,6 +487,7 @@ export const useBuyerStore = defineStore("buyer", () => {
       return { ok: false, reason: `每单最多限购 ${show.value.limit} 张` };
     }
 
+    if (cart.value.length) return { ok: false, reason: "请先核对已有选择" };
     const candidates = findBestContiguousSeats(
       count,
       places.value,
@@ -514,7 +510,7 @@ export const useBuyerStore = defineStore("buyer", () => {
       };
     }
 
-    const quote = quoteGroup(candidates.map(p=>p.placeId), [], places.value, show.value, inventoryMap.value);
+    const quote = quoteGroup(candidates.map(p=>p.placeId), [], places.value, show.value, inventoryMap.value, preferred);
     if (!quote.items) return { ok: false, reason: quote.error };
     cart.value = quote.items;
     activeFloorId.value = candidates[0].floorId;

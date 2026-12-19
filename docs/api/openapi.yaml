@@ -694,7 +694,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     "409":
-      description: 配置、库存、订单版本或幂等冲突
+      description: 配置、库存、订单版本或幂等冲突。TICKET_QUOTA_EXHAUSTED 表示票种余量不足，placeIds 指出受影响位置。
       content:
         application/json:
           schema:
@@ -1386,6 +1386,7 @@ components:
             $ref: "#/components/schemas/PlaceStock"
           minItems: 0
         ticketRemaining:
+          description: 按场次统计的票种可用配额，已扣除订单和未释放的有效锁。增量响应也返回全场次配额。无限制的票种可省略或为 null。
           type: object
           additionalProperties:
             type:

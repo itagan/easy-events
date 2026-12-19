@@ -1,3 +1,4 @@
+import { mergeInventory, normalizeInventory } from "../src/data/normalize.ts";
 import assert from "node:assert/strict";
 import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
 import { formatCents, priceOptions } from "../src/domain/pricing.ts";
@@ -130,6 +131,24 @@ async function run() {
   );
   assert.equal(overStudent.ok, false);
 
+  // A ticket change replaces a seat, including at the total order limit.
+  const atLimit = { ...catA.show, limit: 2 };
+  assert.ok(validateAddOrUpdate(studentCart, stdSeats[0], "adult", 1, placesA, atLimit, invMapA).ok);
+  const delta = normalizeInventory({
+    revision: 1, stockVersion: 2, ticketRemaining: {student: 0, adult: null},
+    places: [{placeId: "other", status:"SOLD"}],
+  }, "demo-a");
+  const merged = mergeInventory(invMapA, {...delta, incremental:true});
+  assert.equal(merged.get(stdSeats[0].placeId).ticketRemaining.student, 0);
+  assert.ok(!Object.hasOwn(merged.get(stdSeats[0].placeId).ticketRemaining,"adult"));
+  assert.equal(invMapA.get(stdSeats[0].placeId).ticketRemaining, undefined);
+  const stale = reconcileCartWithInventory(studentCart,placesA,atLimit,merged);
+  assert.ok(stale.every(item => item.conflictReason.includes("票种余量")));
+  const reduced = mergeInventory(merged, {...delta, places: [], incremental:true, ticketRemaining: { student:1 }});
+  assert.deepEqual(reconcileCartWithInventory(studentCart,placesA,atLimit,reduced).map(i=>!!i.conflictReason),[false,true]);
+  assert.equal(validateAddOrUpdate([],stdSeats[1],"student",1,placesA,atLimit,merged).ok,false);
+  assert.ok(validateAddOrUpdate([],stdSeats[1],"adult",1,placesA,atLimit,merged).ok);
+
   // Conflict reconciliation preserves cart & marks conflictReason
   api.simulateClaimSeats("demo-a", [stdSeats[0].placeId]);
   const invA2 = await api.getInventory("demo-a");
@@ -234,6 +253,29 @@ async function run() {
       },
     },
   };
+  {
+    const local = createMockBuyerApi({now: () => fakeNow, lockTtlMs: 1000});
+    const limited = structuredClone(pcBundle);
+    limited.show.tickets[0].quota = 1;
+    limited.show.preventSingles = false;
+    const {showId} = local.importCustomPlan(JSON.stringify(limited));
+    const {revision, document} = await local.getCatalog(showId);
+    const available = (await local.getInventory(showId)).places.filter(i => i.status === "AVAILABLE");
+    const targets = document.seats.filter(s => !s.accessible && !s.companion &&
+      ["0","1"].includes(s.styleId) && available.some(i => i.placeId === s.id));
+    const claim = (i, key) => local.createLock(showId, {
+      revision, items: [{placeId:targets[i].id, ticketId:"t-full", qty:1}], idempotencyKey:key,
+    });
+    await claim(0,"one");
+    await assert.rejects(claim(1,"two"), e => e.code === "TICKET_QUOTA_EXHAUSTED");
+    fakeNow += 1100;
+    assert.equal((await local.getInventory(showId)).ticketRemaining["t-full"],1);
+    const lock = await claim(1,"three");
+    await local.createOrder(showId,{lockId:lock.lockId,extraQty:0,idempotencyKey:"order"});
+    fakeNow += 1100;
+    assert.equal((await local.getInventory(showId)).ticketRemaining["t-full"],0);
+    await assert.rejects(claim(0,"four"), e => e.code === "TICKET_QUOTA_EXHAUSTED");
+  }
   const b64 = Buffer.from(JSON.stringify(pcBundle)).toString("base64url");
   const decoded = await decodeH5BundleParam(`raw_${b64}`);
   const bundleImport = api.importCustomPlan(decoded);

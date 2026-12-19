@@ -84,6 +84,25 @@ try {
     ticketId: "full",
     qty: 1,
   }));
+  // One completed order has already used one of two tickets. Different seats
+  // must still compete for the same last ticket, even with separate lock keys.
+  await db.query("UPDATE shows SET show_json=? WHERE show_id=?", [
+    JSON.stringify({ ...show, tickets: [{ ...show.tickets[0], quota: 2 }] }), id,
+  ]);
+  const quotaRace = await Promise.all(items.slice(0, 2).map((item, i) =>
+    post("locks", "quota-" + i, {revision: 1, items: [item]})));
+  assert.deepEqual(quotaRace.map(r => r.status).sort(), [201, 409]);
+  const quotaLock = await quotaRace.find(r => r.status === 201).json();
+  const remaining = async () => {
+    const res = await app.request("/api/v1/shows/" + id + "/inventory", {
+      headers: {Authorization: "Bearer dev-buyer-1"},
+    });
+    return (await res.json()).ticketRemaining.full;
+  };
+  assert.equal(await remaining(), 0);
+  await db.query("UPDATE locks SET expires_at=UTC_TIMESTAMP(3) WHERE lock_id=?", [quotaLock.lockId]);
+  assert.equal(await remaining(), 1);
+  console.log("Distinct seats compete for one remaining ticket, expiry restores only the lock");
   const setMode = (mode) =>
     db.query("UPDATE shows SET show_json=? WHERE show_id=?", [
       JSON.stringify({

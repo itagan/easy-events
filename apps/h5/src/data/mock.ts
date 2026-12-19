@@ -157,6 +157,20 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     );
   }
 
+  function remainingTickets(showId: string) {
+    const cat = getCatalogOrThrow(showId);
+    const remaining = Object.fromEntries(cat.show.tickets
+      .filter(t => t.quota != null).map(t => [t.id, t.quota!]));
+    if (!Object.keys(remaining).length) return remaining;
+    // The mock retains consumed locks as receipts and removes expired/released locks.
+    for (const lock of locks.values()) {
+      if (lock.showId !== showId || lock.revision !== cat.revision) continue;
+      for (const item of lock.items)
+        if (Object.hasOwn(remaining, item.ticketId)) remaining[item.ticketId] -= item.qty;
+    }
+    return remaining;
+  }
+
   async function getInventory(showId: string, signal?: AbortSignal): Promise<InventorySnapshot> {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     sweepExpiredLocks();
@@ -166,6 +180,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       {
         revision: cat.revision,
         stockVersion: stockVersions.get(showId) ?? cat.initialStockVersion,
+        ticketRemaining: remainingTickets(showId),
         places: Array.from(inv.values()).map((p) => ({ ...p })),
       },
       showId,
@@ -288,10 +303,15 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     }));
     const issue = validateCheckoutPairing(cart, places, cat.show, inv);
     if (issue) throw new BuyerApiError(422, "ORPHAN_SEAT", issue);
+    const remaining = remainingTickets(showId);
     for (const t of cat.show.tickets) {
       const n = cart.filter(i=>i.ticketId===t.id).reduce((sum,i)=>sum+i.qty,0);
       if(n>Math.min(t.perOrder??Infinity,t.quota??Infinity))
         throw new BuyerApiError(422, "LIMIT_EXCEEDED", t.name+" 超过可购数量");
+      if (t.quota != null && n > remaining[t.id])
+        throw new BuyerApiError(409, "TICKET_QUOTA_EXHAUSTED", t.name + " 剩余配额不足", {
+          placeIds: cart.filter(i => i.ticketId === t.id).map(i => i.placeId),
+        });
     }
 
     // Apply lock mutations atomically

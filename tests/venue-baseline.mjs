@@ -146,3 +146,33 @@ assert.deepEqual([...wholeSeatIds([group])], members);
 assert.match(incompleteGroup([group], ["a"]), /整组/);
 assert.equal(incompleteGroup([group], members), undefined);
 assert.equal(incompleteGroup([{ ...group, mode: "mixed" }], ["a"]), undefined);
+
+// Nearest section has physical seats but only one remaining ticket.
+{
+  const plan = createVenueTemplate("镜框剧场");
+  const [a, b] = plan.bands.map(b => b.id);
+  plan.areas = plan.areas.slice(0, 1);
+  plan.areas[0].blocks = [
+    block("stage", "舞台", 0, 0, a),
+    block("rows", "前", 0, 100, a, { cols: 2 }),
+    block("rows", "后", 0, 200, b, { cols: 2 }),
+  ];
+  const tickets = ["early", "adult", "free"].map((id, i) => ({
+    id, name: id, quota: null, perOrder: null, price: 10 + i, priceCents: 1000 + 100 * i,
+  }));
+  const links = { [a]: {early:null}, [b]: {adult:null, free:0} };
+  const show = { tickets, links, linksCents:links, limit:2 };
+  const index = buildPlaceIndex(readPlan(plan).document);
+  const places = inventory(plan);
+  const inv = new Map(places.map(p => [p.id, { status:"AVAILABLE",ticketRemaining:{early:1} }]));
+  const pc = recommend({...show,tickets:tickets.map(t => t.id==="early"?{...t,quota:1}:t)}, places, [], 2, undefined, "free");
+  const selected = findBestContiguousSeats(2,index,show,inv);
+  assert.deepEqual(selected.map(p=>p.placeId), pc.map(i=>i.place.id));
+  assert.equal(findBestContiguousSeats(2,index,show,inv,{bandId:a}).length,0);
+  const { quoteGroup } = await import("../apps/h5/src/domain/cart.ts");
+  const { totalCents } = await import("../apps/pc/src/tickets/sales.ts");
+  const quote = quoteGroup(selected.map(p=>p.placeId),[],index,show,inv,"free");
+  assert.deepEqual(quote.items.map(i=>i.ticketId),pc.map(i=>i.ticket));
+  assert.equal(quote.price,totalCents(show,pc));
+  assert.equal(quote.price,0);
+}

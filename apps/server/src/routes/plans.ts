@@ -1,3 +1,4 @@
+import { ticketUsage } from "../quota";
 import { groupIssue } from "@ep/scenarios/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
@@ -135,6 +136,12 @@ plansRoute.put("/:planId", async (c) => {
     for (const b of bindings) {
       if (b?.map?.id !== planId || !b?.show?.id || seen.has(b.show.id))
         throw new ApiError(422, "VALIDATION_FAILED", "场次与图不匹配，或场次重复");
+      const validLimit = (value?: number | null) =>
+        value == null || (Number.isSafeInteger(value) && value > 0);
+      if (!Array.isArray(b.show.tickets) ||
+          b.show.tickets.some(t => !t?.id || !validLimit(t.quota) || !validLimit(t.perOrder)) ||
+          new Set(b.show.tickets.map(t => t.id)).size !== b.show.tickets.length)
+        throw new ApiError(422, "VALIDATION_FAILED", "票种标识、配额或每单限购无效");
       seen.add(b.show.id);
       const doc = checkedDocument(b.map);
       const invalid = groupIssue(b.show.saleGroups,doc.seats.map(s=>s.id),b.show.limit);
@@ -148,6 +155,12 @@ plansRoute.put("/:planId", async (c) => {
         const [used]=await conn.query<RowDataPacket[]>(
           "SELECT place_id,locked,sold,held FROM inventory_places WHERE show_id=? AND (sold>0 OR held>0 OR locked>0) FOR UPDATE",[b.show.id]);
         if(used.length) {
+          const usage = await ticketUsage(conn, b.show.id);
+          for (const [id, quantity] of usage) {
+            const ticket = b.show.tickets.find(t => t.id === id);
+            if (!ticket || (ticket.quota != null && ticket.quota < quantity))
+              throw new ApiError(409, "REVISION_CONFLICT", "请保留已售票种及已使用的配额 " + id);
+          }
           const previous=toVenueDocument(parseJson<Plan>(old[0].map_json));
           const describe=(d: typeof doc) => {
             const positions=new Map<string,string>();

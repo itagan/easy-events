@@ -37,6 +37,28 @@ async function run() {
   const server = await startPreviewServer();
   const browser = await chromium.launch({ channel: "chrome" });
   try {
+    // A three-seat request should retain the preferred two discounted tickets.
+    {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      page.setDefaultTimeout(8000);
+      await page.goto(`${BASE_URL}/#/shows/demo-a/seats`);
+      await page.getByRole("button", { name: /标准席/ }).click();
+      await page.getByTestId("btn-rec-2").click();
+      await page.getByTestId("cart-drawer-trigger").click();
+      await page.locator(".ticket-chip").first().click();
+      await page.getByTestId("ticket-opt-student").click();
+      await page.locator(".ticket-chip").filter({hasText:"学生优待票"}).waitFor();
+      await page.getByTestId("btn-clear-cart").click();
+      await page.locator(".drawer-close").click();
+      await page.locator(".drawer-header").waitFor({ state: "hidden" });
+      await page.getByTestId("btn-rec-3").click();
+      await page.getByText(/已搭配其他票种/).waitFor();
+      assert.match(await page.getByTestId("cart-drawer-trigger").innerText(), /1,340/);
+      const chips = await page.getByTestId("quick-seat-chips").innerText();
+      assert.equal(chips.match(/¥380/g)?.length, 2);
+      assert.equal(chips.match(/¥580/g)?.length, 1);
+      await page.close();
+    }
     // 1. Small Theater (demo-a) at 390x844
     {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });

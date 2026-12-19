@@ -32,6 +32,7 @@ export interface InventorySnapshot {
   revision: number;
   stockVersion: number;
   incremental?: boolean;
+  ticketRemaining?: Record<string, number>;
   places: PlaceInventory[];
 }
 

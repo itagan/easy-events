@@ -48,6 +48,7 @@ const sheetOptions = ref<ResolvedTicketOption[]>([]);
 const sheetInitialQty = ref(1);
 const sheetInitialTicketId = ref<string | undefined>(undefined);
 const lastTicketId = ref<string | undefined>(undefined);
+watch(showIdParam, () => { lastTicketId.value = undefined; });
 const recCount = ref(2);
 const maxRecCount = computed(() => Math.min(8, Math.max(1, store.show?.limit ?? 8)));
 
@@ -289,8 +290,8 @@ async function handlePlacePick(placeId: string) {
 }
 
 function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
-  lastTicketId.value = ticketId;
   const res = store.addOrUpdateItem(placeId, ticketId, qty);
+  if (res.ok) lastTicketId.value = ticketId;
   if (!res.ok) {
     showToast(res.reason || "操作失败");
   } else if (res.warning) {
@@ -395,7 +396,7 @@ async function handleCheckout() {
 }
 
 function handleRecommend(count: number) {
-  const res = store.recommendContiguous(count);
+  const res = store.recommendContiguous(count, lastTicketId.value);
   if (!res.ok) {
     showToast(res.reason || "暂无合适连座");
     return;
@@ -403,7 +404,9 @@ function handleRecommend(count: number) {
   if (res.firstPlaceId) {
     handleLocateSeat(res.firstPlaceId);
   }
-  showToast(`已为您优选 ${count} 连座`);
+  if (lastTicketId.value && store.cart.some(i => i.ticketId !== lastTicketId.value))
+    showToast("偏好票种不可用或余量不足，已搭配其他票种，请核对金额");
+  else showToast(`已为您优选 ${count} 连座`);
 }
 
 async function handleSimClaim() {
