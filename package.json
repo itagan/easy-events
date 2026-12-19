@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "npm run dev -w @ep/pc",
     "build": "npm run build -w @ep/pc",
-    "typecheck": "tsc -p packages && npm run typecheck -w @ep/pc && npm run typecheck -w @ep/h5 && npm run typecheck -w @ep/server",
+    "typecheck": "npm run build:venue-sdk && tsc -p packages && npm run typecheck -w @ep/pc && npm run typecheck -w @ep/h5 && npm run typecheck -w @ep/server",
     "dev:server": "npm run dev -w @ep/server",
     "test:server": "npm test -w @ep/server",
     "dev:pc": "npm run dev -w @ep/pc",
@@ -28,7 +28,7 @@
     "test:pc": "npm test -w @ep/pc",
     "test:core": "tsx tests/core.mjs",
     "build:venue-sdk": "npm run build -w @ep/venue-sdk",
-    "test:sdk": "tsx tests/object-gestures.mjs && tsx tests/meeting.mjs && tsx tests/gestures.mjs && tsx tests/sdk.mjs && npm run build:venue-sdk && node tests/sdk-pack.mjs",
+    "test:sdk": "tsx tests/object-gestures.mjs && tsx tests/meeting.mjs && tsx tests/gestures.mjs && tsx tests/sdk.mjs && npm run build:venue-sdk && node tests/sdk-pack.mjs && tsx tests/venue-baseline.mjs",
     "build:sdk": "tsc -p packages && vite build --config packages/venue-renderer/vite.sdk.ts && rollup -c packages/venue-renderer/rollup.types.mjs",
     "dev:vue27": "npm run build:sdk && npm run dev -w @ep/vue27-example",
     "test:vue27": "npm run build:sdk && npm run build -w @ep/vue27-example && node examples/vue27/test.mjs",

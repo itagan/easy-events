@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { createVenueTemplate } from "@ep/venue-core";
+import { block, toVenueDocument } from "@ep/venue-model";
+import { inventory, recommend } from "../apps/pc/src/tickets/sales.ts";
+import { buildPlaceIndex } from "../apps/h5/src/domain/places.ts";
+import { findBestContiguousSeats } from "../apps/h5/src/domain/cart.ts";
+
+// Freeze the legacy block-based identifiers, independent of template UUIDs.
+for (const name of [
+  "镜框剧场",
+  "扇形看台",
+  "音乐俱乐部",
+  "宴会厅",
+  "临时场地",
+]) {
+  const plan = createVenueTemplate(name === "临时场地" ? "三面舞台" : name);
+  const blocks = plan.areas[0].blocks;
+  const band = plan.bands[0].id;
+  if (name === "临时场地") {
+    blocks.push(
+      block("boundary", "临建", 0, 0, band, {
+        polygon: [
+          { x: -350, y: -260 },
+          { x: 350, y: -260 },
+          { x: 350, y: 280 },
+          { x: -300, y: 280 },
+        ],
+      }),
+    );
+    blocks.push(block("standing", "后区", 0, 340, band, { capacity: 45 }));
+  }
+  if (name === "宴会厅") blocks.find((b) => b.kind === "table").cols = 6;
+  const row = blocks.find((b) => b.kind === "rows");
+  if (row) {
+    row.overrides["0-0"] = { accessible: true };
+    row.overrides["0-1"] = { companion: true };
+    row.overrides["0-3"] = { removed: true };
+  }
+  plan.areas
+    .flatMap((a) => a.blocks)
+    .forEach((b, i) => {
+      b.id = "legacy-" + i;
+      delete b.seatNamespace;
+    });
+  const pc = inventory(plan);
+  const h5 = buildPlaceIndex(toVenueDocument(JSON.parse(JSON.stringify(plan))));
+  assert.equal(pc.length, h5.byId.size);
+  for (const p of pc) {
+    const q = h5.byId.get(p.id);
+    assert.ok(q, p.id);
+    assert.deepEqual(
+      [q.styleId, q.capacity, q.accessible, q.companion],
+      [p.band, p.capacity, p.accessible, p.companion],
+    );
+  }
+  const tickets = [
+    {
+      id: "free",
+      name: "赠票",
+      price: 0,
+      priceCents: 0,
+      quota: null,
+      perOrder: null,
+    },
+  ];
+  const links = Object.fromEntries(plan.bands.map((b) => [b.id, { free: 0 }]));
+  const show = { tickets, links, linksCents: links, limit: 8 };
+  const inv = new Map(
+    pc.map((p, i) => [
+      p.id,
+      { status: i === 0 ? "SOLD" : i === 1 ? "LOCKED" : "AVAILABLE" },
+    ]),
+  );
+  const left =
+    recommend(show, pc.slice(2), [], 2)?.map((i) => i.place.id) ?? [];
+  const right = findBestContiguousSeats(2, h5, show, inv).map((p) => p.placeId);
+  console.log(name, pc.length, left, right);
+  for (const ids of [left, right]) {
+    assert.equal(ids.length, 2);
+    for (const id of ids) assert.equal(inv.get(id).status, "AVAILABLE");
+  }
+}
