@@ -334,7 +334,7 @@ export const useBuyerStore = defineStore("buyer", () => {
         : c.placeId !== placeId,
     );
     if (places.value) {
-      return validateCheckoutPairing(cart.value, places.value);
+      return validateCheckoutPairing(cart.value, places.value, show.value, inventoryMap.value);
     }
     return null;
   }
@@ -347,7 +347,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     if (!places.value || !show.value) {
       throw new Error("场次未加载");
     }
-    const pairingErr = validateCheckoutPairing(cart.value, places.value);
+    const pairingErr = validateCheckoutPairing(cart.value, places.value, show.value, inventoryMap.value);
     if (pairingErr) throw new Error(pairingErr);
 
     if (!pendingLockIdempotencyKey.value) {

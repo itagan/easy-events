@@ -1,3 +1,4 @@
+import { orphanChecker } from "@ep/venue-model/performance";
 import { uid, type Plan } from "@ep/venue-model";
 import {
   inventory,
@@ -134,65 +135,17 @@ export function orphanRule(
   occupied: Map<string, number>,
 ) {
   if (!show.preventSingles) return () => false;
-  const runs: Place[][] = [];
-  let run: Place[] = [];
-  for (const p of places) {
-    if (
-      p.standing ||
-      p.accessible ||
-      p.companion ||
-      occupied.has(p.id) ||
-      !priceOptions(show, p.band).length
-    ) {
-      run = [];
-      continue;
-    }
-    const last = run.at(-1);
-    if (
-      !last ||
-      last.block !== p.block ||
-      last.row !== p.row ||
-      last.band !== p.band ||
-      last.col + 1 !== p.col ||
-      p.aisle
-    ) {
-      run = [];
-      runs.push(run);
-    }
-    run.push(p);
-  }
-  const bySeat = new Map<string, Place[]>();
-  const lengths = new Map<string, Set<number>>();
-  const group = (p: Place) => p.index + ":" + p.band;
-  for (const r of runs) {
-    for (const p of r) bySeat.set(p.id, r);
-    const key = group(r[0]);
-    if (!lengths.has(key)) lengths.set(key, new Set());
-    lengths.get(key)!.add(r.length);
-  }
-  return (cart: Item[]) => {
-    const selected = new Set(cart.map((i) => i.place.id));
-    const affected = new Set(cart.map((i) => bySeat.get(i.place.id)));
-    const sizes = new Map<string, number>();
-    for (const { place: p } of cart)
-      if (bySeat.has(p.id)) sizes.set(group(p), (sizes.get(group(p)) || 0) + 1);
-    for (const r of affected) {
-      if (!r || r.length < 2) continue;
-      const stranded = r.some(
-        (p, i) =>
-          !selected.has(p.id) &&
-          (!i || selected.has(r[i - 1].id)) &&
-          (i === r.length - 1 || selected.has(r[i + 1].id)),
-      );
-      if (!stranded) continue;
-      const key = group(r[0]),
-        n = sizes.get(key)!;
-      // Allow the party to book if no contiguous alternative avoids the gap.
-      if ([...lengths.get(key)!].some((len) => len === n || len >= n + 2))
-        return true;
-    }
-    return false;
-  };
+  const check = orphanChecker(
+    places.filter(
+      (p) =>
+        !p.standing &&
+        !p.accessible &&
+        !p.companion &&
+        !occupied.has(p.id) &&
+        priceOptions(show, p.band).length,
+    ),
+  );
+  return (cart: Item[]) => check(cart.map((i) => i.place.id));
 }
 export function checkUpdate(before: Binding, after: Binding, stock: Stock) {
   if (

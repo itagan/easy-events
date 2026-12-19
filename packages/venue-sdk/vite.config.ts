@@ -7,6 +7,7 @@ export default defineConfig({
         interaction: "../venue-interaction/src/index.ts",
         geometry: "../venue-geometry/src/index.ts",
         meeting: "src/meeting.ts",
+        performance: "../venue-model/src/performance.ts",
         layout: "../venue-layout/src/index.ts",
         objects: "../venue-renderer/src/objects.ts",
         editor: "../venue-renderer/src/sdk.ts",
@@ -24,6 +25,7 @@ export default defineConfig({
             for (const name of [
               "objects",
               "meeting",
+              "performance",
               "index",
               "interaction",
               "geometry",

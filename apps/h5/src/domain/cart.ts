@@ -1,12 +1,9 @@
+import { bestRun, orphanChecker } from "@ep/venue-sdk/performance";
 import type { PlaceIndex, PlaceRecord } from "./places";
 import { priceOptions, resolveUnitCents, type ShowConfig } from "./pricing";
 
 export type PlaceStatus =
-  | "AVAILABLE"
-  | "LOCKED"
-  | "RESERVED"
-  | "SOLD"
-  | "UNAVAILABLE";
+  "AVAILABLE" | "LOCKED" | "RESERVED" | "SOLD" | "UNAVAILABLE";
 
 export interface PlaceInventory {
   placeId: string;
@@ -175,60 +172,10 @@ export function wouldCreateOrphanSeat(
   places: PlaceIndex,
   invMap: ReadonlyMap<string, PlaceInventory>,
 ): boolean {
-  const entitySeats = places.seatsByEntity.get(candidate.entityId);
-  if (!entitySeats) return false;
-  const rowSeats = entitySeats
-    .filter(
-      (s) =>
-        s.rowLabel === candidate.rowLabel &&
-        (s.styleId ?? "") === candidate.styleId,
-    )
-    .sort((a, b) => (a.columnIndex ?? 0) - (b.columnIndex ?? 0));
-
-  if (rowSeats.length < 3) return false;
-
-  const selected = new Set(cart.map((c) => c.placeId));
-  selected.add(candidate.placeId);
-
-  const isOccupied = (id: string) => {
-    if (selected.has(id)) return true;
-    const inv = invMap.get(id);
-    return !inv || inv.status !== "AVAILABLE";
-  };
-
-  for (let i = 0; i < rowSeats.length; i++) {
-    const cur = rowSeats[i];
-    if (isOccupied(cur.id)) continue;
-
-    const prev = i > 0 ? rowSeats[i - 1] : null;
-    const next = i + 1 < rowSeats.length ? rowSeats[i + 1] : null;
-
-    const prevBlocked =
-      !prev ||
-      cur.aisleBefore ||
-      (prev.columnIndex !== undefined &&
-        cur.columnIndex !== undefined &&
-        cur.columnIndex - prev.columnIndex > 1) ||
-      isOccupied(prev.id);
-
-    const nextBlocked =
-      !next ||
-      next.aisleBefore ||
-      (next.columnIndex !== undefined &&
-        cur.columnIndex !== undefined &&
-        next.columnIndex - cur.columnIndex > 1) ||
-      isOccupied(next.id);
-
-    if (prevBlocked && nextBlocked) {
-      if (
-        (prev && prev.id === candidate.placeId) ||
-        (next && next.id === candidate.placeId)
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return orphanChecker(availableSeats(places, invMap))([
+    ...cart.map((i) => i.placeId),
+    candidate.placeId,
+  ]);
 }
 
 export function reconcileCartWithInventory(
@@ -282,6 +229,8 @@ export function reconcileCartWithInventory(
 export function validateCheckoutPairing(
   cart: readonly CartItem[],
   places: PlaceIndex,
+  show?: ShowConfig | null,
+  invMap?: ReadonlyMap<string, PlaceInventory>,
 ): string | null {
   if (cart.some((c) => !!c.conflictReason)) {
     return "购物车中存在冲突座位，请先处理后再确认";
@@ -290,6 +239,14 @@ export function validateCheckoutPairing(
   if (companion > wheelchair) {
     return "陪同座数量不能超过轮椅席位，请补充轮椅位或移除陪同座";
   }
+  if (
+    show?.preventSingles &&
+    invMap &&
+    orphanChecker(availableSeats(places, invMap, show))(
+      cart.map((i) => i.placeId),
+    )
+  )
+    return "该选法会留下单个空座，请调整选座";
   return null;
 }
 
@@ -312,64 +269,48 @@ export function findBestContiguousSeats(
 ): PlaceRecord[] {
   if (count < 1) return [];
 
-  const groups = new Map<string, PlaceRecord[]>();
+  const available = availableSeats(places, invMap, show);
+  const filtered = available.filter(
+    ({ place: p }) =>
+      (!options.floorId || p.floorId === options.floorId) &&
+      (!options.entityId || p.entityId === options.entityId) &&
+      (!options.bandId ||
+        options.bandId === "all" ||
+        p.styleId === options.bandId),
+  );
+  const orphan = show.preventSingles ? orphanChecker(available) : undefined;
+  return bestRun(filtered, count, (run) => !orphan?.(run.map((s) => s.id))).map(
+    (s) => s.place,
+  );
+}
+
+function availableSeats(
+  places: PlaceIndex,
+  invMap: ReadonlyMap<string, PlaceInventory>,
+  show?: ShowConfig,
+) {
+  const available = [];
   for (const place of places.byId.values()) {
-    if (place.kind !== "seat") continue;
-    if (place.accessible || place.companion) continue;
-    if (options.floorId && place.floorId !== options.floorId) continue;
-    if (options.entityId && place.entityId !== options.entityId) continue;
-    if (options.bandId && options.bandId !== "all" && place.styleId !== options.bandId) {
+    if (
+      place.kind !== "seat" ||
+      place.companion ||
+      place.accessible ||
+      invMap.get(place.placeId)?.status !== "AVAILABLE" ||
+      (show && !priceOptions(show, place.styleId).length)
+    )
       continue;
-    }
-    if (priceOptions(show, place.styleId).length === 0) continue;
-    const inv = invMap.get(place.placeId);
-    if (!inv || inv.status !== "AVAILABLE") continue;
-
-    const key = `${place.entityId}::${place.rowLabel}::${place.styleId}`;
-    const list = groups.get(key) ?? [];
-    list.push(place);
-    groups.set(key, list);
+    available.push({
+      place,
+      id: place.placeId,
+      index: place.floorId,
+      block: place.entityId,
+      row: place.rowIndex ?? place.rowLabel,
+      col: place.columnIndex ?? NaN,
+      band: place.styleId,
+      aisle: place.aisleBefore,
+      distance:
+        place.stageDistance ?? Math.hypot(place.position.x, place.position.z),
+    });
   }
-
-  let bestRun: PlaceRecord[] = [];
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  for (const row of groups.values()) {
-    if (row.length < count) continue;
-    row.sort((a, b) => (a.columnIndex ?? 0) - (b.columnIndex ?? 0));
-
-    let run: PlaceRecord[] = [];
-    for (let i = 0; i < row.length; i++) {
-      const cur = row[i];
-      if (run.length === 0) {
-        run = [cur];
-      } else {
-        const prev = run[run.length - 1];
-        const contiguous =
-          !cur.aisleBefore &&
-          prev.columnIndex !== undefined &&
-          cur.columnIndex !== undefined &&
-          cur.columnIndex - prev.columnIndex === 1;
-        if (contiguous) {
-          run.push(cur);
-        } else {
-          run = [cur];
-        }
-      }
-
-      if (run.length >= count) {
-        const slice = run.slice(run.length - count);
-        const avgZ = slice.reduce((s, p) => s + p.position.z, 0) / count;
-        const avgAbsX =
-          slice.reduce((s, p) => s + Math.abs(p.position.x), 0) / count;
-        const score = avgZ + avgAbsX * 0.35;
-        if (score < bestScore) {
-          bestScore = score;
-          bestRun = slice;
-        }
-      }
-    }
-  }
-
-  return bestRun;
+  return available;
 }

@@ -1,4 +1,5 @@
-import { type Plan, seats, world, uid } from "@ep/venue-model";
+import { bestRun } from "@ep/venue-model/performance";
+import { type Plan, seats, world, uid, stageMetric } from "@ep/venue-model";
 export type Ticket = {
   id: string;
   name: string;
@@ -104,19 +105,12 @@ export function validateShow(show: Show) {
 }
 export function inventory(plan: Plan) {
   return plan.areas.flatMap((area, index) => {
-    const stages = area.blocks.filter(
-      (b) =>
-        b.kind === "stage" &&
-        (b.objectType === "舞台" || (!b.objectType && b.name.includes("舞台"))),
-    );
+    const distanceToStage = stageMetric(area, plan.metersPerUnit);
     return area.blocks.flatMap((b) => {
       const section = b.section || b.name;
       const basic = { index, area: area.name, section, block: b.id };
       const list = seats(b).map((s) => {
         const pos = world(b, s);
-        const distance = stages.length
-          ? Math.min(...stages.map((t) => Math.hypot(pos.x - t.x, pos.y - t.y)))
-          : Math.hypot(s.x, s.rowIndex * b.step);
         return {
           ...basic,
           id: s.id,
@@ -130,7 +124,7 @@ export function inventory(plan: Plan) {
           row: s.rowIndex,
           col: s.columnIndex,
           aisle: s.aisleBefore,
-          distance,
+          distance: distanceToStage(pos, s.x, s.rowIndex * b.step),
         };
       });
       if (b.kind === "standing")
@@ -213,41 +207,22 @@ export function recommend(
   preferred?: string,
 ) {
   const taken = new Set(cart.map((i) => i.place.id));
-  let run: Place[] = [],
-    best: Item[] | undefined,
-    score = Infinity;
-  for (const p of places) {
-    const last = run.at(-1);
-    if (
-      p.standing ||
-      p.accessible ||
-      p.companion ||
-      taken.has(p.id) ||
-      !priceOptions(show, p.band).length
-    ) {
-      run = [];
-      continue;
-    }
-    if (
-      !last ||
-      last.block !== p.block ||
-      last.band !== p.band ||
-      last.row !== p.row ||
-      last.col + 1 !== p.col ||
-      p.aisle
-    )
-      run = [];
-    run.push(p);
-    if (run.length > count) run.shift();
-    if (run.length !== count) continue;
-    const d = run.reduce((n, v) => n + v.distance, 0);
-    if (d >= score) continue;
+  let best: Item[] | undefined;
+  const eligible = places.filter(
+    (p) =>
+      !p.standing &&
+      !p.accessible &&
+      !p.companion &&
+      !taken.has(p.id) &&
+      priceOptions(show, p.band).length,
+  );
+  bestRun(eligible, count, (run) => {
     const trial = cart.map((i) => ({ ...i }));
     if (run.some((v) => addItem(show, trial, v, preferred)) || !accept(trial))
-      continue;
+      return false;
     best = trial;
-    score = d;
-  }
+    return true;
+  });
   return best;
 }
 export const money = (n: number) =>

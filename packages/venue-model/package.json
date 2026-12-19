@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./performance": "./src/performance.ts",
     "./viewer": "./src/viewer.ts",
     "./seat-state": "./src/seat-state.ts"
   },

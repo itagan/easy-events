@@ -68,6 +68,8 @@ export interface VenueSeat {
   autoRow?: string;
   customRowLabel?: boolean;
   columnIndex?: number;
+  rowIndex?: number;
+  stageDistance?: number;
   hasNote?: boolean;
 }
 export interface VenueEntity {
@@ -155,6 +157,7 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         throw new RangeError("空间坐标无效");
       return point;
     };
+    const distanceToStage = stageMetric(a, scale);
     for (const b of a.blocks) {
       const shape = geometry(b);
       doc.entities.push({
@@ -189,11 +192,14 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         outline: polygonPoints(b)?.map((p) => position(world(b, p), b.z)),
       });
       for (const s of shape.list) {
+        const point = world(b, s);
         doc.seats.push({
+          rowIndex: s.rowIndex,
+          stageDistance: distanceToStage(point, s.x, s.rowIndex * b.step),
           id: s.id,
           entityId: b.id,
           floorId: a.id,
-          position: position(world(b, s), s.z),
+          position: position(point, s.z),
           rotation: b.rotation + s.angle,
           rowLabel: s.row,
           seatLabel: String(s.num),
@@ -268,4 +274,17 @@ export function readPlan(input: unknown): {
       throw new RangeError(item.id + " 引用了未知价位区");
   }
   return { plan, document };
+}
+export function stageMetric(area: Plan["areas"][number], scale: number) {
+  const stages = area.blocks.filter(
+    (b) =>
+      b.kind === "stage" &&
+      (b.objectType === "舞台" || (!b.objectType && b.name.includes("舞台"))),
+  );
+  return (point: { x: number; y: number }, localX: number, depth: number) => {
+    let distance = Infinity;
+    for (const t of stages)
+      distance = Math.min(distance, Math.hypot(point.x - t.x, point.y - t.y));
+    return scale * (stages.length ? distance : Math.hypot(localX, depth));
+  };
 }

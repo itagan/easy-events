@@ -24,6 +24,8 @@ export interface PlaceRecord {
   companion: boolean;
   aisleBefore: boolean;
   columnIndex?: number;
+  rowIndex?: number;
+  stageDistance?: number;
   capacity: number;
   position: { x: number; y: number; z: number };
 }
@@ -88,6 +90,8 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
       companion: seat.companion,
       aisleBefore: seat.aisleBefore,
       columnIndex: seat.columnIndex,
+      rowIndex: seat.rowIndex,
+      stageDistance: seat.stageDistance,
       capacity: 1,
       position: seat.position,
     });
