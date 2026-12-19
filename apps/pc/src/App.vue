@@ -139,7 +139,7 @@ import {
   rowIndex,
   rowText,
 } from "@ep/venue-model";
-import type { Plan } from "@ep/venue-model";
+import { readPlan, type Plan } from "@ep/venue-model";
 import { useData, type Workspace } from "./data";
 const props = defineProps<{ snapshot?: Plan; plans?: Plan[] }>();
 const api = useData();
@@ -244,7 +244,13 @@ function downloadH5Json() {
 
 async function openH5Export() {
   h5Copied.value = "";
-  const draft = ed.exportPlan();
+  let draft: Plan;
+  try {
+    draft = readPlan(ed.exportPlan()).plan;
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "座位图无法导出");
+    return;
+  }
   try {
     const ws = await api.getWorkspace(draft);
     h5Shows.value = ws.bindings.length

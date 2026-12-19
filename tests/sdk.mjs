@@ -247,3 +247,25 @@ console.log(
   );
 }
 console.log("SeatStateStore and SpatialIndex unit assertions passed");
+
+import { readPlan } from "@ep/venue-model";
+{
+  const legacy = sample();
+  legacy.vendor = { custom: true };
+  for (const a of legacy.areas)
+    for (const b of a.blocks) delete b.seatNamespace;
+  const saved = JSON.stringify(legacy);
+  const result = readPlan(saved);
+  assert.deepEqual(result.plan, JSON.parse(saved));
+  assert.deepEqual(result.document, toVenueDocument(JSON.parse(saved)));
+  const reopened = readPlan(createEditor(result.plan).exportPlan());
+  assert.deepEqual(reopened.document, result.document);
+  assert.deepEqual(reopened.plan.vendor, legacy.vendor);
+  assert.throws(() => readPlan({ ...legacy, metersPerUnit: 0 }), /比例/);
+  assert.throws(
+    () => readPlan({ ...legacy, bands: legacy.bands.slice(1) }),
+    /价位区/,
+  );
+  assert.throws(() => readPlan(result.document), /Plan/);
+  assert.throws(() => readPlan(bad), /座位 ID/);
+}

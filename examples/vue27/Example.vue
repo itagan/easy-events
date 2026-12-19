@@ -3,6 +3,7 @@ import Vue, { ref, onMounted, onBeforeUnmount } from "vue";
 import {
   VenueEditor,
   sample,
+  readPlan,
 } from "../../packages/venue-renderer/dist/venue-editor.mjs";
 
 const version = Vue.version;
@@ -47,7 +48,7 @@ function dispose() {
   ready.value = false;
 }
 function remount() {
-  plan = editor.exportPlan();
+  plan = readPlan(editor.exportPlan()).plan;
   dispose();
   mount();
 }

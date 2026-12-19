@@ -1,7 +1,7 @@
 import { createEditor, type Tool, validate } from "@ep/venue-core";
 import { toVenueDocument, type Plan, type Layout } from "@ep/venue-model";
 import { createScene } from "./index";
-export { sample } from "@ep/venue-model";
+export { sample, readPlan } from "@ep/venue-model";
 export type { Plan, Layout, Tool };
 
 import type { FanSection } from "@ep/venue-core";

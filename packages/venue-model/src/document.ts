@@ -31,7 +31,17 @@ export function identityError(plan: Plan) {
       for (let r = 0; r < (b.kind === "table" ? 1 : b.rows); r++) {
         const count = rowCount(b, r);
         for (let c = 0; c < count; c++) {
-          if (!reserve(seatId(b, r + "-" + c))) return "座位 ID 无效或重复";
+          if (!reserve(seatId(b, r + "-" + c)))
+            return (
+              "座位 ID 无效或重复 · " +
+              a.name +
+              " / " +
+              b.id +
+              " / " +
+              r +
+              "-" +
+              c
+            );
         }
       }
     }
@@ -200,4 +210,62 @@ export function toVenueDocument(plan: Plan): VenueDocument {
     }
   }
   return doc;
+}
+
+// Validate a detached JSON snapshot before replacing any host state.
+// Keep unknown extension fields and legacy block-derived seat IDs intact.
+export function readPlan(input: unknown): {
+  plan: Plan;
+  document: VenueDocument;
+} {
+  const plan = JSON.parse(
+    typeof input === "string" ? input : (JSON.stringify(input) ?? "null"),
+  ) as Plan;
+  const validId = (id: unknown) =>
+    typeof id === "string" && id.trim().length > 0;
+  if (
+    !plan ||
+    !validId(plan.id) ||
+    !Array.isArray(plan.areas) ||
+    !plan.areas.length ||
+    !Array.isArray(plan.bands) ||
+    !plan.bands.length
+  )
+    throw new TypeError("Plan 结构无效，请检查 id、areas 和 bands");
+  const bands = new Set<string>();
+  for (const band of plan.bands) {
+    if (!validId(band?.id) || bands.has(band.id))
+      throw new RangeError("价位区 ID 无效或重复");
+    bands.add(band.id);
+  }
+  for (const area of plan.areas) {
+    if (!validId(area?.id) || !Array.isArray(area.blocks))
+      throw new TypeError("区域或对象列表无效");
+    for (const b of area.blocks) {
+      if (
+        !validId(b?.id) ||
+        !["rows", "table", "standing", "stage", "text", "boundary"].includes(
+          b.kind,
+        )
+      )
+        throw new TypeError(area.name + " 存在无效对象");
+      if (
+        (b.kind === "rows" && (!Number.isSafeInteger(b.rows) || b.rows < 1)) ||
+        (["rows", "table"].includes(b.kind) &&
+          (!Number.isSafeInteger(b.cols) || b.cols < 1)) ||
+        (b.kind === "standing" &&
+          (!Number.isSafeInteger(b.capacity) || b.capacity < 1))
+      )
+        throw new RangeError(area.name + " / " + b.id + " 行列或容量无效");
+    }
+  }
+  const document = toVenueDocument(plan);
+  for (const item of [
+    ...document.seats,
+    ...document.entities.filter((e) => e.kind === "standing"),
+  ]) {
+    if (!item.styleId || !bands.has(item.styleId))
+      throw new RangeError(item.id + " 引用了未知价位区");
+  }
+  return { plan, document };
 }

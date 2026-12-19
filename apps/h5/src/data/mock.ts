@@ -1,4 +1,4 @@
-import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
+import { readPlan, type Plan } from "@ep/venue-sdk";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";
 import { countAccessible, type PlaceInventory } from "../domain/cart";
@@ -462,18 +462,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
         plan = parsed as Plan;
       }
 
-      if (
-        typeof plan !== "object" ||
-        plan === null ||
-        !Array.isArray(plan.areas) ||
-        !Array.isArray(plan.bands)
-      ) {
-        throw new Error("Plan 结构无效，缺少 areas 或 bands 字段");
-      }
-      const err = identityError(plan);
-      if (err) throw new Error(err);
-
-      const doc = toVenueDocument(plan);
+      const imported = readPlan(plan);
+      plan = imported.plan;
+      const doc = imported.document;
       const overlapWarnings = findStandingOverlaps(plan);
       const prevRev = catalogs.get("pc-custom")?.revision ?? 0;
       const nextCat = buildCustomCatalogFromPlan(plan, "pc-custom", prevRev + 1, pcShow);

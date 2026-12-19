@@ -65,3 +65,7 @@
 - draft 事件包含 draftId、revision 与 select、move、place 或 draw。move 和 select 携带要素 ID，除 select 外都携带 rect。宿主校验当前修订、工具、权限及锁，再决定回填表单还是提交。测距、标尺、网格和标签仅在屏幕上绘制。
 - 画布聚焦时方向键每次 0.1 米，Shift 为 1 米，长按固定首键步长，匹配的松键只提交一次。失焦、切换选择或 Esc 丢弃预览。拖动时可见边界和对象共同提供中心线、边线与相邻净距。Alt 仅暂停辅助吸附，保留房间和贴墙约束。
 - `@ep/venue-sdk/interaction` 导出 featureAt、constrainFeature、drawFeature、nudgeDelta 和 placeCaptions。标签使用屏幕像素，优先保留强制显示项，自动模式按优先级尝试备用位置，避开已放文字和其他座位。自动标签上限默认 512，强制显示可能重叠。远景合成时省略未选桌椅的小字。米制 rulerTicks 和 pointDistance 继续由 geometry 提供。
+
+## 读取历史设计图
+
+从 SDK 根入口导入 `readPlan`，传入 Plan v1 JSON 字符串或对象。成功时返回独立的 plan 与只读用途的 document。前者用于编辑和保存，后者传给 Viewer。位置标识沿用原规则，未设置 seatNamespace 的旧图仍按块 ID 派生。宿主应在读取成功后替换状态，捕获非法比例、重复位置、失效价区等异常并保留原图。PC 导出、H5 导入和 Vue 2.7 重挂示例使用该入口。
