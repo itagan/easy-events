@@ -46,6 +46,14 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
   const payloadHash = sha256(JSON.stringify(body));
 
   const result = await withTx(async (conn) => {
+    // Serialize by show before taking a gap lock on a new idempotency key.
+    const [showRows] = await conn.query<RowDataPacket[]>(
+      `SELECT revision, stock_version, map_json, show_json FROM shows WHERE show_id = ? FOR UPDATE`,
+      [showId],
+    );
+    if (!showRows.length) {
+      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
     const [idemRows] = await conn.query<RowDataPacket[]>(
       `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
       [scopeKey],
@@ -57,13 +65,6 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       return parseJson<Record<string, unknown>>(idemRows[0].response_json);
     }
 
-    const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT revision, stock_version, map_json, show_json FROM shows WHERE show_id = ? FOR UPDATE`,
-      [showId],
-    );
-    if (!showRows.length) {
-      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
-    }
     const currentRev = Number(showRows[0].revision);
     if (Number(body.revision) !== currentRev) {
       throw new ApiError(409, "REVISION_CONFLICT", "场次配置已变化，请刷新后重选", {
@@ -321,6 +322,7 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
   const payloadHash = sha256(JSON.stringify({ lockId: body.lockId, extraQty }));
 
   const receipt = await withTx(async (conn) => {
+    await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
     const [idemRows] = await conn.query<RowDataPacket[]>(
       `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
       [scopeKey],
@@ -334,6 +336,7 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
 
     await sweepExpiredLocks(conn, showId);
 
+    await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
     const [lockRows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM locks WHERE lock_id = ? AND show_id = ? FOR UPDATE`,
       [body.lockId, showId],
