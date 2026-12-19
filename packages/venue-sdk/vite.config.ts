@@ -15,7 +15,7 @@ export default defineConfig({
       fileName: (_format, entry) => entry + ".js",
     },
     rollupOptions: {
-      external: ["pixi.js", "pixi-viewport"],
+      external: ["pixi.js"],
       plugins: [
         {
           name: "check-entry-boundaries",

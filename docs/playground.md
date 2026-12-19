@@ -14,7 +14,7 @@
 
 [手势状态机](../packages/venue-interaction/src/gestures.ts) 接收 CSS 像素坐标、按钮、指针类型和 ID。通过 begin、move、end、cancel 处理一段连续输入。鼠标主键的点击容差为 4 像素，触摸为 8 像素。移动超过容差后即使回到起点也不会触发选座。双指以两点中点为缩放锚点，同时平移。任一指抬起，剩余手指只可继续平移，最后抬起才允许重新点选。
 
-[编辑工具](../packages/venue-interaction/src/editor.ts) 通过 InteractionHost 接收工具状态和命令。编辑器鼠标按下即进入当前工具，单指触摸在明确拖动或抬起时进入工具。第二指加入会取消正在进行的拖拽，恢复原位置和选择。[浏览器适配](../packages/venue-renderer/src/pointers.ts) 隔离 DOM 指针捕获、失焦取消和屏幕到世界坐标的变换。滚轮及触控板缩放沿用 pixi-viewport。仅画布接管触摸，页面其余区域仍可滚动。PC Buyer 通过 onPick 获取位置 ID，宿主执行可售校验。
+[编辑工具](../packages/venue-interaction/src/editor.ts) 通过 InteractionHost 接收工具状态和命令。编辑器鼠标按下即进入当前工具，单指触摸在明确拖动或抬起时进入工具。第二指加入会取消正在进行的拖拽，恢复原位置和选择。[浏览器适配](../packages/venue-renderer/src/pointers.ts) 隔离 DOM 指针捕获、失焦取消和屏幕到世界坐标的变换。滚轮及触控板缩放由内置轻量 `CameraContainer` 处理。仅画布接管触摸，页面其余区域仍可滚动。PC Buyer 通过 onPick 获取位置 ID，宿主执行可售校验。
 
 ## 测试方法
 

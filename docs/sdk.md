@@ -38,7 +38,7 @@
 
 ## 构建与验证
 
-- `npm run build:venue-sdk` 生成包含七个入口和声明的 ESM 产物。构建会检查 SDK 不引入应用源码、`@ep/scenarios` 或 UI/JS 框架（`vue`、`react`、`element-plus`、`vant`），纯入口不引入渲染器，Viewer 与 Objects 不引入编辑器、Plan 投影和布局生成模块。
+- `npm run build:venue-sdk` 生成包含七个入口和声明的 ESM 产物。构建会检查 SDK 不引入应用源码、`@ep/scenarios` 或 UI/JS 框架（`vue`、`react`、`element-plus`、`vant`），纯入口不引入渲染器，Viewer 与 Objects 不引入编辑器、Plan 投影和布局生成模块。浏览器渲染入口仅将 `pixi.js` 声明为单一可选 `peerDependency`（已移除 `pixi-viewport`，内置轻量 `CameraContainer`；需要惯性/回弹等特效时由应用层自行接入）。
 - **双编辑入口选型**：
   - `@ep/venue-sdk/objects`（`mountObjectEditor`）：无状态受控适配器，只发出 `ObjectIntent` / `DraftEvent`，历史与裁决由宿主或服务端掌握，**推荐所有新业务与多端协作场景使用**。
   - `@ep/venue-sdk/editor`（`VenueEditor`）：有状态离线编辑器（内置工具与撤销栈），供 PC 及 Vue 2.7 等本地编辑宿主封装使用。

@@ -1,10 +1,10 @@
 import { createGestures, type GesturePort } from "@ep/venue-interaction";
-import type { Viewport } from "pixi-viewport";
+import type { CameraContainer } from "./camera";
 
 // DOM capture and viewport projection stay outside the headless state machine.
 export function bindPointers(
   canvas: HTMLCanvasElement,
-  view: Viewport,
+  view: CameraContainer,
   sync: () => void,
   options: Omit<GesturePort<PointerEvent>, "camera">,
 ) {

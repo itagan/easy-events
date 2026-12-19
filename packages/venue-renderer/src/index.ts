@@ -1,7 +1,7 @@
 import { bindPointers } from "./pointers";
 import { createLayer, fitScene } from "./layer";
 import { Application, Container, Graphics, Text } from "pixi.js";
-import { Viewport } from "pixi-viewport";
+import { CameraContainer } from "./camera";
 import { geometry, ovalRow, world, focusViewport } from "@ep/venue-model";
 import {
   sameRing,
@@ -28,7 +28,7 @@ export function createScene(ed: Editor) {
   const zoom = ref(100),
     ready = ref(false);
   let initialized = false;
-  let view: Viewport,
+  let view: CameraContainer,
     app: Application,
     base = 1,
     closed = false,
@@ -380,11 +380,11 @@ export function createScene(ed: Editor) {
       initialized = true;
       const canvas = app.canvas;
       host.appendChild(canvas);
-      view = new Viewport({ events: app.renderer.events, passiveWheel: false });
+      view = new CameraContainer();
       app.stage.addChild(view);
       view.addChild(overview.sprite, layer, overlay, measureText);
       view
-        .wheel({ trackpadPinch: true })
+        .wheel(canvas, { trackpadPinch: true })
         .clampZoom({ minScale: 0.001, maxScale: 10 });
       view.on("zoomed", sync);
       view.on("moved", sync);

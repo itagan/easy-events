@@ -1,6 +1,6 @@
 import { bindPointers } from "./pointers";
 import { Application, Container } from "pixi.js";
-import { Viewport } from "pixi-viewport";
+import { CameraContainer } from "./camera";
 import { createViewer } from "@ep/venue-model/viewer";
 import {
   createSeatStateStore,
@@ -109,7 +109,7 @@ export function createPixiViewer(data: VenueDocument) {
   const errorListeners = new Set<(error: unknown) => void>();
 
   let pointers: ReturnType<typeof bindPointers> | undefined;
-  let view: Viewport | undefined;
+  let view: CameraContainer | undefined;
   let host: HTMLElement | undefined;
   let observer: ResizeObserver | undefined;
   let canvasEl: HTMLCanvasElement | undefined;
@@ -401,12 +401,12 @@ export function createPixiViewer(data: VenueDocument) {
       canvasEl = app.canvas;
       canvasEl.addEventListener("webglcontextlost", handleContextLost);
       host.appendChild(app.canvas);
-      view = new Viewport({ events: app.renderer.events, passiveWheel: false });
+      view = new CameraContainer();
       app.stage.addChild(view);
       view.addChild(overview.sprite);
       view.addChild(layer);
       view
-        .wheel({ trackpadPinch: true })
+        .wheel(app.canvas, { trackpadPinch: true })
         .clampZoom({ minScale: 0.001, maxScale: 10 });
       pointers = bindPointers(app.canvas, view, () => redraw(true), {
         tap(e) {

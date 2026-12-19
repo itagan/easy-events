@@ -42,14 +42,10 @@
     "build": "vite build && rollup -c rollup.types.mjs"
   },
   "peerDependencies": {
-    "pixi.js": "^8.22.0",
-    "pixi-viewport": "^7.1.0"
+    "pixi.js": "^8.22.0"
   },
   "peerDependenciesMeta": {
     "pixi.js": {
-      "optional": true
-    },
-    "pixi-viewport": {
       "optional": true
     }
   },

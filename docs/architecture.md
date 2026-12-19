@@ -76,7 +76,7 @@ flowchart TB
 
 ## 三种宿主
 
-- 主编辑器通过 Vue 的 ref、computed 注入 StateFactory。useScene 在挂载后初始化 PixiJS 和 pixi-viewport，监听图形、选择、坐标和色值触发重绘，卸载时销毁场景。编辑器负责自己的销毁。
+- 主编辑器通过 Vue 的 ref、computed 注入 StateFactory。useScene 在挂载后初始化 PixiJS 与内置轻量 `CameraContainer`，监听图形、选择、坐标和色值触发重绘，卸载时销毁场景。编辑器负责自己的销毁。
 - 试选和售控各自创建编辑器和场景。试选采用平移工具，按下至抬起位移超过 4 像素取消点击。售控通过 toggleSeats 改为单击累选。paintStock 在私有模型上临时覆盖色带，严禁把这份展示图作为场次图保存。
 - 外部系统通过 [VenueEditor](../packages/venue-renderer/src/sdk.ts) 挂载并等待 ready。订阅 change、selectionChange、areaChange、toolChange，用 exportPlan 取快照，切图用 load，离开前 destroy。SDK 提供编辑能力，票务、登录与持久化由宿主接管。
 

@@ -4,7 +4,7 @@
 
 ## 在其他项目内使用
 
-1. 在本仓库运行 `npm run build:sdk`。从 `packages/venue-renderer/dist/` 复制 `venue-editor.mjs` 和 `venue-editor.d.mts` 到目标项目的同一目录。前者包含 PixiJS 和 pixi-viewport，后者提供类型。SDK 不打包 Vue，不需要共享 Vue 实例。改动共享包后重新构建。
+1. 在本仓库运行 `npm run build:sdk`。从 `packages/venue-renderer/dist/` 复制 `venue-editor.mjs` 和 `venue-editor.d.mts` 到目标项目的同一目录。前者包含 PixiJS（已内置轻量 `CameraContainer`，不再依赖 `pixi-viewport`），后者提供类型。SDK 不打包 Vue，不需要共享 Vue 实例。改动共享包后重新构建。
 2. 在已有组件中为画布留出明确尺寸的容器。通过 plan 属性传入接口返回的 Plan。每张图至少提供一个区域和一个价位区。单座 ID 使用排块 ID 及行列索引。
 3. 组件挂载后创建实例，卸载前销毁。使用普通变量保存实例，只将统计信息和选区等面板数据转为响应式数据。
 

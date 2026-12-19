@@ -23,7 +23,7 @@ const scales = scaleArg
 
 const tempDir = realpathSync(mkdtempSync(join(tmpdir(), "h5-bench-")));
 mkdirSync(join(tempDir, "node_modules"), { recursive: true });
-for (const dep of ["pixi.js", "pixi-viewport"]) {
+for (const dep of ["pixi.js"]) {
   symlinkSync(
     resolve(repoRoot, "node_modules", dep),
     join(tempDir, "node_modules", dep),
@@ -54,7 +54,7 @@ const server = await createServer({
     },
   },
   server: { host: "127.0.0.1", port: 0, fs: { allow: [repoRoot, tempDir] } },
-  optimizeDeps: { include: ["pixi.js", "pixi-viewport"] },
+  optimizeDeps: { include: ["pixi.js"] },
 });
 await server.listen();
 const url = server.resolvedUrls.local[0];

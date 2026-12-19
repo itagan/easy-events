@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from "pixi.js";
-import { Viewport } from "pixi-viewport";
+import { CameraContainer } from "./camera";
 import type { VenueDocument } from "@ep/venue-model";
 import { createViewer } from "@ep/venue-model/viewer";
 import {
@@ -74,10 +74,7 @@ export async function mountObjectEditor(
   canvas.style.touchAction = "none";
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "二维桌椅编辑画布");
-  const view = new Viewport({
-    events: app.renderer.events,
-    passiveWheel: false,
-  });
+  const view = new CameraContainer();
   app.stage.addChild(view);
   const layer = createLayer(view.addChild(new Container()));
   const overview = createOverview();

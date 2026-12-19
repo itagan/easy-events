@@ -1,5 +1,5 @@
 import type { Application, Container } from "pixi.js";
-import type { Viewport } from "pixi-viewport";
+import type { CameraContainer } from "./camera";
 import { world, fitViewport } from "@ep/venue-geometry";
 import type { DrawShape, Palette } from "./shape";
 import { paintShape } from "./render";
@@ -12,7 +12,7 @@ export function createLayer(layer: Container) {
 
   function draw<T extends DrawShape>(
     app: Application,
-    view: Viewport,
+    view: CameraContainer,
     blocks: T[],
     bands: Palette,
     selection: Set<string>,
@@ -116,7 +116,7 @@ export function createLayer(layer: Container) {
 }
 export function fitScene(
   app: Application,
-  view: Viewport,
+  view: CameraContainer,
   blocks: DrawShape[],
 ) {
   let minX = Infinity,
