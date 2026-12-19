@@ -21,14 +21,24 @@ const emit = defineEmits<{
 
 const PAGE_SIZE = 60;
 const selectedSection = ref<string>("all");
+const onlyAvailable = ref(false);
+const onlyAccessible = ref(false);
 const visibleLimit = ref(PAGE_SIZE);
 
 watch(
-  () => [props.floorId, selectedSection.value, props.priceFilter] as const,
+  () => [props.floorId, selectedSection.value, props.priceFilter, onlyAvailable.value, onlyAccessible.value] as const,
   () => {
     visibleLimit.value = PAGE_SIZE;
   },
 );
+
+const floorHasAccessible = computed(() => {
+  for (const p of props.places.byId.values()) {
+    if (props.floorId && p.floorId !== props.floorId) continue;
+    if (p.accessible || p.companion) return true;
+  }
+  return false;
+});
 
 const floorSections = computed(() => {
   const seen = new Set<string>();
@@ -45,6 +55,13 @@ const matchedPlaces = computed<PlaceRecord[]>(() => {
     if (props.floorId && p.floorId !== props.floorId) continue;
     if (selectedSection.value !== "all" && p.sectionName !== selectedSection.value) continue;
     if (props.priceFilter !== "all" && p.styleId !== props.priceFilter) continue;
+    if (onlyAccessible.value && !p.accessible && !p.companion) continue;
+    if (onlyAvailable.value) {
+      const inv = props.inventoryMap.get(p.placeId);
+      const isAvail =
+        inv?.status === "AVAILABLE" && (p.kind !== "standing" || (inv.remaining ?? 0) > 0);
+      if (!isAvail && !selectedSet.value.has(p.placeId)) continue;
+    }
     list.push(p);
   }
   return list;
@@ -80,6 +97,25 @@ function priceText(p: PlaceRecord): string {
     </div>
 
     <div class="entity-filter">
+      <button
+        type="button"
+        class="ef-chip"
+        :class="{ 'is-active': onlyAvailable }"
+        data-testid="filter-only-available"
+        @click="onlyAvailable = !onlyAvailable"
+      >
+        只看可选
+      </button>
+      <button
+        v-if="floorHasAccessible"
+        type="button"
+        class="ef-chip"
+        :class="{ 'is-active': onlyAccessible }"
+        data-testid="filter-only-accessible"
+        @click="onlyAccessible = !onlyAccessible"
+      >
+        无障碍/陪同
+      </button>
       <button
         type="button"
         class="ef-chip"

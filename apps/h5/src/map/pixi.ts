@@ -8,6 +8,7 @@ export function attachMap(
   onPlace: (id: string) => void,
   onReady: () => void,
   onFailure: (error: unknown) => void,
+  onZoom?: (zoom: number) => void,
 ): SeatMapHandle {
   type Viewer = ReturnType<typeof import("@ep/venue-sdk/viewer").createPixiViewer>;
   let viewer: Viewer | undefined;
@@ -106,6 +107,10 @@ export function attachMap(
         }
       }),
     );
+    if (onZoom) {
+      onZoom(current.zoom);
+      offs.push(current.onViewportChange((vp) => onZoom(vp.zoom)));
+    }
     onReady();
   }
 

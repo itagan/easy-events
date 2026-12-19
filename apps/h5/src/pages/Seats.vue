@@ -30,6 +30,7 @@ const store = useBuyerStore();
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 const seatMapRef = ref<InstanceType<typeof SeatMap> | null>(null);
 const mapReady = ref(false);
+const mapZoomPct = ref(100);
 const webglError = ref<string | null>(null);
 const pendingFocusSeatId = ref<string | null>(null);
 const sessionSheetOpen = ref(false);
@@ -554,6 +555,7 @@ async function handleSimClaim() {
             @place="handlePlacePick"
             @ready="handleMapReady"
             @failure="handleMapFailure"
+            @zoom="(pct) => (mapZoomPct = pct)"
           />
 
           <div
@@ -601,6 +603,14 @@ async function handleSimClaim() {
             >
               全图
             </button>
+            <div
+              v-if="mapReady"
+              class="tnum"
+              data-testid="map-zoom-badge"
+              style="font-size: 10px; font-weight: 600; color: #475569; background: rgba(255,255,255,0.92); border: 1px solid #e2e8f0; border-radius: 999px; padding: 1px 6px; text-align: center"
+            >
+              {{ mapZoomPct }}%
+            </div>
           </div>
         </template>
       </div>

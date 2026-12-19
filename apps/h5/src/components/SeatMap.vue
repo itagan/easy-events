@@ -17,6 +17,7 @@ const emit = defineEmits<{
   place: [placeId: string];
   ready: [];
   failure: [error: unknown];
+  zoom: [pct: number];
 }>();
 
 const hostEl = ref<HTMLElement | null>(null);
@@ -46,6 +47,7 @@ async function mountViewer() {
       emit("ready");
     },
     (err) => emit("failure", err),
+    (pct) => emit("zoom", pct),
   );
 }
 
