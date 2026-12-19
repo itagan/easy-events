@@ -26,7 +26,14 @@ export const browserStorage: MockStorage = {
     else localStorage.setItem(key, value);
   },
   async lock(key, fn) {
-    if (navigator.locks) return navigator.locks.request(key, fn);
+    if (navigator.locks) {
+      return navigator.locks.request(key, async () => {
+        // Web Locks and localStorage notifications use different browser queues.
+        // Yield a task for pending storage changes before reading the shared snapshot.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        return fn();
+      });
+    }
     if (key === plansKey) return fn();
     throw new DataError(
       "LOCK_UNAVAILABLE",

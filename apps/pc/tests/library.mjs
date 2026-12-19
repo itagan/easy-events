@@ -73,15 +73,27 @@ try {
   await click(second, "另存为新图");
   await saved(second);
   assert.deepEqual(await names(first), ["另一窗口的草稿", "主场最新版"]);
-  await rename(first, "新主场");
-  await rename(second, "新副场");
-  await Promise.all([first, second].map((p) => click(p, "保存")));
-  await first.waitForFunction(() =>
-    JSON.parse(localStorage.getItem("ep.plans.v1")).every((p) =>
-      p.name.startsWith("新"),
-    ),
-  );
-  assert.deepEqual((await names(first)).sort(), ["新主场", "新副场"].sort());
+  // Exercise consecutive handoffs between the two browser storage caches.
+  for (let round = 1; round <= 6; round++) {
+    const expected = ["新主场" + round, "新副场" + round].sort();
+    await rename(first, "新主场" + round);
+    await rename(second, "新副场" + round);
+    await Promise.all([first, second].map((p) => click(p, "保存")));
+    await Promise.all(
+      [first, second].map(async (p) => {
+        await p.waitForFunction(
+          (names) =>
+            JSON.stringify(
+              JSON.parse(localStorage.getItem("ep.plans.v1"))
+                .map((t) => t.name)
+                .sort(),
+            ) === JSON.stringify(names),
+          expected,
+        );
+        assert.deepEqual((await names(p)).sort(), expected);
+      }),
+    );
+  }
   await click(first, "关联票务");
   await click(first, "保存图与票务");
   await first.getByText("座位图与场次配置已保存到本机").waitFor();
