@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
+import { ElDialog, ElInputNumber } from "element-plus";
+import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/input-number/style/css";
 import { X } from "@lucide/vue";
 import { capacity, seats } from "@itagan/venue-engine/layout";
 import { world, type Point } from "@itagan/venue-engine/geometry";
@@ -7,8 +10,6 @@ import { stadiumLayers, type StadiumOptions } from "@itagan/venue-engine/core";
 import type { Editor } from "./editor";
 const props = defineProps<{ ed: Editor; center: Point; anchor: string }>();
 const emit = defineEmits<{ close: []; created: [spacing: number] }>();
-const dialog = ref<HTMLDialogElement>();
-onMounted(() => dialog.value?.showModal());
 const options = reactive<StadiumOptions>({
   shape: "圆形",
   count: 12,
@@ -125,7 +126,16 @@ function submit() {
 }
 </script>
 <template>
-  <dialog ref="dialog" aria-label="环形看台" @cancel.prevent="emit('close')">
+  <ElDialog
+    :model-value="true"
+    aria-label="环形看台"
+    width="min(834px, 95vw)"
+    :show-close="false"
+    append-to-body
+    align-center
+    class="ringBuilderDialog"
+    @close="emit('close')"
+  >
     <form @submit.prevent="submit" @input="error = ''">
       <div class="heading">
         <strong>体育场看台</strong>
@@ -203,13 +213,13 @@ function submit() {
           <div class="grid">
             <label v-for="[key, label, min, max, step] in fields" :key="key"
               >{{ label
-              }}<input
-                type="number"
-                required
-                v-model.number="options[key]"
+              }}<ElInputNumber
+                controls-position="right"
+                v-model="options[key]"
                 :min="min"
                 :max="max"
                 :step="step || 1"
+                style="width: 100%; margin-top: 7px"
             /></label>
           </div>
           <small
@@ -230,20 +240,24 @@ function submit() {
         ><button class="primary" :disabled="!model.layers">生成看台</button>
       </div>
     </form>
-  </dialog>
+  </ElDialog>
 </template>
-<style scoped>
-dialog {
-  width: min(834px, 95vw);
-  border: none;
-  border-radius: 16px;
+<style>
+.ringBuilderDialog.el-dialog {
   padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
   color: #1e3837;
   box-shadow: 0 24px 72px #122d3433;
 }
-dialog::backdrop {
-  background: #122d3459;
+.ringBuilderDialog .el-dialog__header {
+  display: none;
 }
+.ringBuilderDialog .el-dialog__body {
+  padding: 0;
+}
+</style>
+<style scoped>
 .heading,
 .foot,
 .modes {

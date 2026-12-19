@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ElOption, ElSelect } from "element-plus";
+import { ElCollapse, ElCollapseItem, ElInputNumber, ElOption, ElSelect } from "element-plus";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
+import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
+import { confirmAction } from "../confirm";
 import { useData } from "../data";
 const remote = useData().mode === "http";
+const openGroups = ref<string[]>([]);
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import {
   Minus,
@@ -384,7 +389,7 @@ function removeSelection(id:string) {
   const ids=new Set(group?.members??[id]);
   cart.value=cart.value.filter(i=>!ids.has(i.place.id));
 }
-function pick(p: Place, confirmed = false) {
+async function pick(p: Place, confirmed = false) {
   warning.value = "";
   if (!p.standing && chosen.value.has(p.id)) {
     removeSelection(p.id);
@@ -424,8 +429,14 @@ function pick(p: Place, confirmed = false) {
     if(!reason) {
       const groupItems=trial.filter(i=>group.members.includes(i.place.id));
       const label=group.name+" · "+groupItems.length+" 座合计 "+money(totalCents(offer,groupItems)/100);
-      if(confirm(label+"，整组加入？"+(group.mode==="mixed"?"取消则只选当前座位。":""))) {
-        cart.value=trial;
+      if (
+        await confirmAction(
+          label +
+            "，整组加入？" +
+            (group.mode === "mixed" ? "取消则只选当前座位。" : ""),
+        )
+      ) {
+        cart.value = trial;
         return;
       }
       if(group.mode==="whole") return;
@@ -660,12 +671,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="listSeats" v-if="list">
-        <details v-for="(group, n) in groups" :key="group.key" :open="n === 0">
-          <summary v-show="group.key !== 'all'">
-            {{ group.rows[0].section }} · 余 {{ left(group.rows) }}
-          </summary>
+        <template v-if="groups.length === 1 && groups[0].key === 'all'">
           <button
-            v-for="p in group.rows"
+            v-for="p in groups[0].rows"
             :aria-pressed="chosen.has(p.id)"
             :key="p.id"
             :class="{ active: chosen.has(p.id) }"
@@ -692,7 +700,48 @@ onBeforeUnmount(() => {
                       : "选择"
             }}
           </button>
-        </details>
+        </template>
+        <ElCollapse
+          v-else
+          :model-value="openGroups.length ? openGroups : groups[0] ? [groups[0].key] : []"
+          @update:model-value="openGroups = ($event as string[])"
+        >
+          <ElCollapseItem
+            v-for="group in groups"
+            :key="group.key"
+            :name="group.key"
+            :title="`${group.rows[0].section} · 余 ${left(group.rows)}`"
+          >
+            <button
+              v-for="p in group.rows"
+              :aria-pressed="chosen.has(p.id)"
+              :key="p.id"
+              :class="{ active: chosen.has(p.id) }"
+              :disabled="!available(p.band) || blocked(p)"
+              @click="pick(p)"
+            >
+              <Armchair />{{ p.section }} · {{ p.label }}
+              {{ p.accessible ? "轮椅位" : p.companion ? "陪同座位" : "" }}
+              {{ p.note }}<span class="space" />{{ bandName(p.band) }}
+              {{ available(p.band) ? money(lowest.get(p.band)!) + " 起" : "" }} ·
+              {{
+                blocked(p)
+                  ? used.sold.has(p.id)
+                    ? "已售"
+                    : stock.holds[p.id]
+                      ? "已预留"
+                      : "锁座中"
+                  : !available(p.band)
+                    ? "未开售"
+                    : p.standing
+                      ? "添加一张"
+                      : chosen.has(p.id)
+                        ? "已选"
+                        : "选择"
+              }}
+            </button>
+          </ElCollapseItem>
+        </ElCollapse>
         <p v-if="!visible.length">当前区域没有该价位的座位。</p>
       </div>
     </div>
@@ -702,12 +751,14 @@ onBeforeUnmount(() => {
         <div class="row">
           <button title="减少人数" :disabled="count <= 1" @click="count--">
             <Minus /></button
-          ><input
-            type="number"
+          ><ElInputNumber
+            size="small"
+            :controls="false"
             aria-label="连座人数"
-            v-model.number="count"
-            min="1"
+            v-model="count"
+            :min="1"
             :max="show.limit ?? undefined"
+            style="width: 56px"
           /><button
             title="增加人数"
             :disabled="!!show.limit && count >= show.limit"
@@ -793,38 +844,38 @@ onBeforeUnmount(() => {
           >
           <template v-if="counter.method !== '赠票'">
             <label class="row" v-if="original.office.override"
-              >改价 ¥<input
+              >改价 ¥<ElInputNumber
+                size="small"
+                :controls="false"
                 style="width: 120px"
-                type="number"
-                min="0"
-                step=".01"
+                :min="0"
+                :step="0.01"
                 placeholder="沿用总价"
-                :value="counter.override ?? ''"
-                @input="
-                  counter.override =
-                    ($event.target as HTMLInputElement).value === ''
-                      ? null
-                      : Number(($event.target as HTMLInputElement).value)
+                :model-value="counter.override ?? undefined"
+                @update:model-value="
+                  counter.override = $event == null ? null : Number($event)
                 "
             /></label>
             <label class="row" v-if="original.office.discount"
-              >优惠比例 %<input
-                style="width: 90px"
-                type="number"
-                min="0"
-                max="100"
-                v-model.number="counter.discount"
+              >优惠比例 %<ElInputNumber
+                size="small"
+                controls-position="right"
+                style="width: 96px"
+                :min="0"
+                :max="100"
+                v-model="counter.discount"
             /></label> </template
         ></template>
         <label v-if="review && show.extra" class="row"
           >{{ show.extra.name }} · {{ money(show.extra.price)
-          }}<input
-            style="width: 75px"
+          }}<ElInputNumber
+            size="small"
+            controls-position="right"
+            style="width: 84px"
             aria-label="附加项数量"
-            type="number"
-            min="0"
-            max="99"
-            v-model.number="extra"
+            :min="0"
+            :max="99"
+            v-model="extra"
         /></label>
         <button
           v-if="shared && review"

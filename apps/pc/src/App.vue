@@ -3,22 +3,29 @@ import {
   ElAlert,
   ElButton,
   ElCheckbox,
+  ElCollapse,
+  ElCollapseItem,
   ElDialog,
   ElInput,
   ElInputNumber,
   ElOption,
   ElSelect,
+  ElSlider,
   ElSwitch,
 } from "element-plus";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/alert/style/css";
 import "element-plus/es/components/checkbox/style/css";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
 import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
+import "element-plus/es/components/slider/style/css";
 import "element-plus/es/components/switch/style/css";
+import { confirmAction } from "./confirm";
 import {
   ref,
   watch,
@@ -679,13 +686,15 @@ function setCuts(parts: number[]) {
 }
 
 let session: { before: string; block: Block; original: Block } | undefined;
+let revertingLive = false;
 function live(
   b: Block,
   field: (typeof fields.value)[number] | typeof fanField,
-  e: Event,
+  e: Event | number,
 ) {
+  if (revertingLive) return;
   const [key, , min, max] = field;
-  const v = value(e),
+  const v = typeof e === "number" ? String(e) : value(e),
     n = ["fanAngle", "rise", "z", "rotation"].includes(key)
       ? Number(Number(v).toFixed(2))
       : Math.round(+v);
@@ -693,7 +702,11 @@ function live(
   const original = session?.original ?? { ...b };
   const next = { ...original, [key]: n };
   function reject(message: string) {
-    if (e.target instanceof HTMLInputElement && e.target.type === "range")
+    if (
+      typeof e !== "number" &&
+      e.target instanceof HTMLInputElement &&
+      e.target.type === "range"
+    )
       e.target.value = String(b[key] ?? 90);
     notify(message);
   }
@@ -750,20 +763,25 @@ function editBand(b: { name: string }, e: Event) {
   }
   textChange(b, e);
 }
+const numberListOpen = ref<string[]>([]);
 function togglePreview() {
   preview.value = !preview.value;
   choose();
 }
-function back() {
+async function back() {
   if (props.snapshot) {
-    if (!dirty.value || confirm("放弃本场座位图修改？")) emit("cancel");
+    if (!dirty.value || (await confirmAction("放弃本场座位图修改？")))
+      emit("cancel");
     return;
   }
   if (preview.value) {
     togglePreview();
     return;
   }
-  if (dirty.value && !confirm("当前修改尚未保存。放弃修改并返回座位图库？"))
+  if (
+    dirty.value &&
+    !(await confirmAction("当前修改尚未保存。放弃修改并返回座位图库？"))
+  )
     return;
   if (dirty.value)
     ed.open(
@@ -797,7 +815,9 @@ function key(e: KeyboardEvent) {
       const { block, original } = session;
       Object.assign(block, original, { layout: original.layout });
       session = undefined;
+      revertingLive = true;
       e.target.blur();
+      revertingLive = false;
       return;
     }
     gallery.value = false;
@@ -1118,17 +1138,14 @@ function tierNumber(key: "rows" | "rise") {
   const n = selected.value[0]?.[key];
   return selected.value.every((b) => b[key] === n) ? n : "";
 }
-function changeTier(key: "rows" | "rise", e: Event) {
-  const el = e.target as HTMLInputElement;
-  ed.changeTier(key, el.valueAsNumber);
-  el.value = String(tierNumber(key));
+function changeTier(key: "rows" | "rise", v: number | null | undefined) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return;
+  ed.changeTier(key, v);
   if (key === "rows") fit();
 }
-function setElevation(e: Event) {
-  const el = e.target as HTMLInputElement;
-  if (Number.isFinite(el.valueAsNumber))
-    edit(() => (area.value.elevation = el.valueAsNumber));
-  else el.value = String(area.value.elevation);
+function setElevation(v: number | null | undefined) {
+  if (typeof v === "number" && Number.isFinite(v))
+    edit(() => (area.value.elevation = v));
 }
 function restoreSeats(key?: string) {
   const b = rowBlock.value;
@@ -1647,40 +1664,45 @@ function restoreSeats(key?: string) {
               <template v-if="rowBlock">
                 <div class="slider-line">
                   <label>{{ mode === "扇形" ? "展开角度" : "弧深" }}</label>
-                  <strong v-if="mode === '扇形'"
-                    ><input
-                      type="number"
+                  <strong v-if="mode === '扇形'" class="angle-strong"
+                    ><ElInputNumber
+                      size="small"
+                      :controls="false"
                       class="angle-value"
                       aria-label="扇形角度数值"
-                      min="10"
-                      max="180"
-                      step="0.01"
-                      :value="Number((rowBlock.fanAngle ?? 90).toFixed(2))"
-                      @input="live(rowBlock, fanField, $event)"
+                      :min="10"
+                      :max="180"
+                      :step="0.01"
+                      :precision="2"
+                      :model-value="Number((rowBlock.fanAngle ?? 90).toFixed(2))"
+                      @update:model-value="
+                        (v) => v != null && rowBlock && live(rowBlock, fanField, v)
+                      "
                       @blur="finishLive($event)"
                     />°</strong
                   >
                   <strong v-else>{{ rowBlock.curve }}</strong>
                 </div>
-                <input
+                <ElSlider
                   class="slider"
-                  type="range"
                   :step="mode === '扇形' ? 0.01 : 1"
                   :min="mode === '扇形' ? 10 : -200"
                   :max="mode === '扇形' ? 180 : 200"
+                  :show-tooltip="false"
                   :aria-label="mode === '扇形' ? '展开角度' : '弧深调节'"
-                  :value="
+                  :model-value="
                     mode === '扇形' ? rowBlock.fanAngle || 90 : rowBlock.curve
                   "
                   @input="
-                    live(
-                      rowBlock,
-                      mode === '扇形' ? fanField : curveField,
-                      $event,
-                    )
+                    (v) =>
+                      rowBlock &&
+                      live(
+                        rowBlock,
+                        mode === '扇形' ? fanField : curveField,
+                        Array.isArray(v) ? v[0] : v,
+                      )
                   "
                   @change="finishLive()"
-                  @blur="finishLive()"
                 />
                 <p v-if="mode === '扇形'">
                   首排 {{ rowBlock.cols }} 座 → 末排
@@ -1701,12 +1723,14 @@ function restoreSeats(key?: string) {
                 </p>
                 <div v-if="mode === '扇形'" class="join-stand">
                   <label
-                    >拼接间隔 (°)<input
-                      type="number"
-                      min="0"
-                      max="180"
-                      step="0.5"
-                      v-model.number="seam"
+                    >拼接间隔 (°)<ElInputNumber
+                      size="small"
+                      controls-position="right"
+                      :min="0"
+                      :max="180"
+                      :step="0.5"
+                      v-model="seam"
+                      style="width: 100%"
                   /></label>
                   <div>
                     <button @click="join(-1)">↶ 逆时针拼接</button
@@ -1723,22 +1747,24 @@ function restoreSeats(key?: string) {
                 </p>
                 <div class="pair">
                   <label
-                    >排数<input
-                      class="field"
-                      type="number"
-                      min="1"
-                      max="100"
+                    >排数<ElInputNumber
+                      size="small"
+                      controls-position="right"
+                      :min="1"
+                      :max="100"
                       aria-label="精确绘制排数"
-                      v-model.number="drawRows"
+                      v-model="drawRows"
+                      style="width: 100%"
                   /></label>
                   <label
-                    >首排座数<input
-                      class="field"
-                      type="number"
-                      min="1"
-                      max="150"
+                    >首排座数<ElInputNumber
+                      size="small"
+                      controls-position="right"
+                      :min="1"
+                      :max="150"
                       aria-label="精确绘制首排座数"
-                      v-model.number="drawCols"
+                      v-model="drawCols"
+                      style="width: 100%"
                   /></label>
                 </div>
                 <button
@@ -2067,31 +2093,36 @@ function restoreSeats(key?: string) {
           </template>
           <template v-if="current.kind === 'text'"
             ><label>字号</label
-            ><input
+            ><ElInputNumber
+              size="small"
+              controls-position="right"
               aria-label="字号"
-              class="field"
-              type="number"
-              min="8"
-              max="96"
-              :value="current.fontSize || 14"
-              @change="fieldChange('fontSize', $event)"
+              :min="8"
+              :max="96"
+              :model-value="current.fontSize || 14"
+              style="width: 100%"
+              @change="(v) => v != null && fieldChange('fontSize', String(v))"
           /></template>
           <div class="pair">
             <div v-for="f in fields" :key="f[0]">
-              <label>{{ f[1] }}</label><input
-                class="field"
+              <label>{{ f[1] }}</label
+              ><ElInputNumber
+                size="small"
+                controls-position="right"
                 :aria-label="f[1]"
-                type="number"
                 :step="['rise', 'z', 'rotation'].includes(f[0]) ? 0.01 : 1"
                 :min="f[2]"
                 :max="f[3]"
                 :disabled="f[0] === 'first' && current.numbering === '中心奇偶'"
-                :value="
+                :model-value="
                   f[0] === 'first' && current.numbering === '中心奇偶'
                     ? 1
                     : Number(current[f[0]].toFixed(2))
                 "
-                @input="live(current, f, $event)"
+                style="width: 100%"
+                @update:model-value="
+                  (v) => v != null && current && live(current, f, v)
+                "
                 @blur="finishLive($event)"
               />
             </div>
@@ -2164,32 +2195,40 @@ function restoreSeats(key?: string) {
             <p v-else-if="current.numbering === '跨排'">
               逐排累加，移除座位保留原号。
             </p>
-            <details class="number-list" v-if="sampleNumbers.length">
-              <summary class="row-preview" title="展开逐排编号预览">
-                {{ sampleNumbers[0].labels }} · {{ sampleNumbers[0].numbers }}
-              </summary>
-              <div aria-label="逐排编号预览">
-                <p
-                  class="row-preview"
-                  v-for="line in sampleNumbers"
-                  :key="line.index"
-                >
-                  {{ line.labels }} · {{ line.full }}
-                  <button
-                    type="button"
-                    class="slot-restore"
-                    v-for="slot in line.removed"
-                    :key="slot.key"
-                    :aria-label="
-                      '恢复第 ' + (line.index + 1) + ' 行 ' + slot.num + ' 座'
-                    "
-                    @click="restoreSeats(slot.key)"
+            <ElCollapse
+              v-if="sampleNumbers.length"
+              v-model="numberListOpen"
+              class="number-list"
+            >
+              <ElCollapseItem name="preview">
+                <template #title>
+                  <span class="row-preview" title="展开逐排编号预览">
+                    {{ sampleNumbers[0].labels }} · {{ sampleNumbers[0].numbers }}
+                  </span>
+                </template>
+                <div aria-label="逐排编号预览">
+                  <p
+                    class="row-preview"
+                    v-for="line in sampleNumbers"
+                    :key="line.index"
                   >
-                    恢复 {{ slot.num }} 座
-                  </button>
-                </p>
-              </div>
-            </details>
+                    {{ line.labels }} · {{ line.full }}
+                    <button
+                      type="button"
+                      class="slot-restore"
+                      v-for="slot in line.removed"
+                      :key="slot.key"
+                      :aria-label="
+                        '恢复第 ' + (line.index + 1) + ' 行 ' + slot.num + ' 座'
+                      "
+                      @click="restoreSeats(slot.key)"
+                    >
+                      恢复 {{ slot.num }} 座
+                    </button>
+                  </p>
+                </div>
+              </ElCollapseItem>
+            </ElCollapse>
             <p v-if="removedCount || current.aisles || current.boundaryId">
               [座号] 为移除缺口，│ 为过道，· 为裁剪位置。
             </p>
@@ -2260,30 +2299,36 @@ function restoreSeats(key?: string) {
               />
             </ElSelect>
             <label
-              >本层标高 (m)<input
-                type="number"
-                step="0.1"
-                :value="area.elevation"
+              >本层标高 (m)<ElInputNumber
+                size="small"
+                controls-position="right"
+                :step="0.1"
+                :model-value="area.elevation"
+                style="width: 100%"
                 @change="setElevation"
             /></label>
             <label
-              >整层排数<input
-                type="number"
-                min="1"
-                max="100"
+              >整层排数<ElInputNumber
+                size="small"
+                controls-position="right"
+                :min="1"
+                :max="100"
                 placeholder="混合"
-                :value="tierNumber('rows')"
-                @change="changeTier('rows', $event)"
+                :model-value="tierNumber('rows') === '' ? undefined : Number(tierNumber('rows'))"
+                style="width: 100%"
+                @change="(v) => changeTier('rows', v)"
             /></label>
             <label
-              >整层逐排升高 (m)<input
-                type="number"
-                step="0.01"
-                min="0"
-                max="10"
+              >整层逐排升高 (m)<ElInputNumber
+                size="small"
+                controls-position="right"
+                :step="0.01"
+                :min="0"
+                :max="10"
                 placeholder="混合"
-                :value="tierNumber('rise')"
-                @change="changeTier('rise', $event)"
+                :model-value="tierNumber('rise') === '' ? undefined : Number(tierNumber('rise'))"
+                style="width: 100%"
+                @change="(v) => changeTier('rise', v)"
             /></label>
             <p>调整排数时固定首排。下方价位区可应用到本层整圈。</p>
           </div>
@@ -2335,12 +2380,13 @@ function restoreSeats(key?: string) {
             maxlength="24"
           />
           <label>楼层标高 (m)</label>
-          <input
-            class="field"
-            type="number"
-            step="0.1"
+          <ElInputNumber
+            size="small"
+            controls-position="right"
+            :step="0.1"
             aria-label="楼层标高 (m)"
-            :value="area.elevation"
+            :model-value="area.elevation"
+            style="width: 100%"
             @change="setElevation"
           />
           <div class="metric">

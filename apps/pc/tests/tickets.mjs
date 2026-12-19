@@ -92,11 +92,11 @@ try {
     await page.locator(".bottom .warn").innerText(),
     /最多选择 2 张/,
   );
-  page.once("dialog", (d) => d.dismiss());
   await selectEp(page, "studio-show-select", { index: 1 });
+  await page.locator(".el-message-box__btns button", { hasText: "取消" }).click();
   assert.equal(await page.getByTestId("buyer-ticket-select").count(), 2);
-  page.once("dialog", (d) => d.accept());
   await selectEp(page, "studio-show-select", { index: 1 });
+  await page.locator(".el-message-box__btns button", { hasText: "确定" }).click();
   await page.waitForSelector(".mapHost canvas");
   assert.equal(await page.getByTestId("buyer-ticket-select").count(), 0);
   await click("查找连座");

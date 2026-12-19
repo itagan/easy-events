@@ -1,4 +1,4 @@
-import { selectEp } from "./ep.mjs";
+import { selectEp, openCollapse } from "./ep.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -47,7 +47,7 @@ try {
   await selectEp(page, "row-direction-select", "右侧");
   await selectEp(page, "row-numbering-select", "跨排连续");
   await fill("过道位置", "6");
-  await page.locator(".number-list summary").click();
+  await openCollapse(page, ".number-list .el-collapse-item__header");
   const rows = page.locator(".number-list p");
   const sequence = async (i) =>
     (await rows.nth(i).innerText()).replace(/\s+/g, " ");
@@ -69,7 +69,7 @@ try {
   await button("移除座位");
   await button("选择并移动");
   await page.mouse.click(286, 300);
-  await page.locator(".number-list summary").click();
+  await openCollapse(page, ".number-list .el-collapse-item__header");
   assert.match(await sequence(0), /7 \[6\] │ 5 4/);
   assert.match(await sequence(1), /12 11 │ 10 9 8/);
   assert.equal(await cuts.inputValue(), "6");
@@ -80,7 +80,7 @@ try {
   await drag(600, 300, 667, 345);
   await page.keyboard.press("Control+a");
   await selectEp(page, "bn-mode", "并排排块 · 同排座号接续");
-  await page.getByText("逐排核对座号", { exact: true }).click();
+  await openCollapse(page, ".inspect .el-collapse-item__header");
   await fill("核对第几排", 2);
   const slices = page.locator(".sequences");
   assert.match(await slices.innerText(), /6 7 8/);

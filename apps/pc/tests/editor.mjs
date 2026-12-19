@@ -162,8 +162,8 @@ try {
   assert.ok((await zoom()) > 100);
   await button("适应屏幕");
   console.log("Sample & camera verified");
-  page.once("dialog", (d) => d.accept());
   await button("返回座位图库");
+  await page.locator(".el-message-box__btns button", { hasText: "确定" }).click();
   await click("新建空白座位图");
   await button("显示或隐藏标尺");
   const ticks = page.locator(".axes g");
@@ -267,9 +267,9 @@ try {
   await button("区域选项");
   await click("添加区域");
   await input("区域名称", "三楼");
-  page.once("dialog", (d) => d.accept());
   await button("区域选项");
   await click("删除当前区域");
+  await page.locator(".el-message-box__btns button", { hasText: "确定" }).click();
   await save();
   await page.reload();
   await page.waitForSelector("canvas");
@@ -428,17 +428,21 @@ try {
   await total(66);
   const fanValue = page.getByLabel("扇形角度数值");
   await fanValue.fill("135");
-  assert.equal(
-    await page.getByLabel("展开角度", { exact: true }).inputValue(),
-    "135",
-  );
+  const sliderVal = async (name) => {
+    const el = page.getByLabel(name, { exact: true });
+    const roleEl =
+      (await el.getAttribute("role")) === "slider"
+        ? el
+        : el.locator("[role='slider']");
+    return roleEl.getAttribute("aria-valuenow");
+  };
+  assert.equal(await sliderVal("展开角度"), "135");
   await fanValue.press("Escape");
   await total(66);
   await page.waitForTimeout(100);
   await page.screenshot({ path: output + "fan.png" });
   await drag(776, 365, 776, 305);
-  const angle = page.getByLabel("展开角度", { exact: true });
-  assert.ok(Number(await angle.inputValue()) > 90);
+  assert.ok(Number(await sliderVal("展开角度")) > 90);
   const cols = page.getByLabel("首排座位数", { exact: true });
   const expandedCols = await cols.inputValue();
   assert.ok(Number(expandedCols) > 10);
@@ -479,8 +483,8 @@ try {
   await page.keyboard.press("v");
   await page.mouse.click(534, 371);
   await click("扇形");
-  await angle.fill("90");
-  await angle.blur();
+  await fanValue.fill("90");
+  await fanValue.blur();
   await page.keyboard.press("b");
   await count(21);
   await page.mouse.move(100, 800);
