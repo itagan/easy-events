@@ -26,17 +26,13 @@
     "render:design": "npm run render -w @ep/design",
     "test:pc": "npm test -w @ep/pc",
     "test:core": "tsx tests/core.mjs",
-    "test": "npm run test:core && npm run test:scenarios && npm run build -w @ep/playground && npm test -w @ep/playground && npm run test:data && npm run test:http && npm run test:contract && npm run test:pc && npm run test:h5",
+    "test": "npm run test:core && npm run test:scenarios && npm run test:data && npm run test:http && npm run test:contract && npm run test:pc && npm run test:h5",
     "api:types": "openapi-typescript docs/api/openapi.yaml -o docs/api/generated.d.ts",
     "test:contract": "npm run api:types && tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 docs/api/mapping.ts && tsx tests/contract.mjs",
     "test:docs": "node tests/docs.mjs",
     "verify": "npm run typecheck && npm run test:docs && npm test",
     "test:data": "tsx tests/data.mjs",
     "test:http": "tsx tests/http.mjs",
-    "dev:playground": "npm run dev -w @ep/playground",
-    "build:playground": "npm run build -w @ep/playground",
-    "test:playground": "npm run build:playground && npm test -w @ep/playground",
-    "bench:playground": "npm run build:playground && node apps/playground/test.mjs --bench",
     "test:scenarios": "tsx tests/meeting.mjs && tsx tests/venue-baseline.mjs"
   },
   "devDependencies": {
