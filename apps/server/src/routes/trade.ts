@@ -1,4 +1,4 @@
-import { incompleteGroup } from "@ep/venue-sdk/performance";
+import { incompleteGroup, orphanChecker, wholeSeatIds } from "@ep/venue-sdk/performance";
 import crypto from "node:crypto";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
@@ -149,6 +149,18 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       throw new ApiError(409, "SEAT_UNAVAILABLE", "部分座位已被抢占或余票不足", {
         placeIds: conflictIds,
       });
+    }
+
+    if (show.preventSingles) {
+      const [free]=await conn.query<RowDataPacket[]>(
+        "SELECT place_id FROM inventory_places WHERE show_id=? AND kind='seat' AND locked=0 AND sold=0 AND held=0 FOR UPDATE",[showId]);
+      const available=new Set(free.map(r=>String(r.place_id)));
+      const whole=wholeSeatIds(show.saleGroups);
+      const check=orphanChecker(doc.seats.filter(p=>available.has(p.id) && !whole.has(p.id) &&
+        !p.accessible && !p.companion && Object.keys(show.linksCents[p.styleId??""]??{}).length>0)
+        .map(p=>({id:p.id,index:p.floorId,block:p.entityId,row:p.rowIndex??p.rowLabel,
+          col:p.columnIndex??NaN,band:p.styleId??"",aisle:p.aisleBefore,distance:p.stageDistance??0})));
+      if(check(uniquePlaceIds)) throw new ApiError(422,"VALIDATION_FAILED","会留下单个空座，请调整选座");
     }
 
     // Server-side price calculation

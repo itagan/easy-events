@@ -82,3 +82,7 @@ window.easyEventsAccessToken = () => session.getAccessToken()
 - `npm run test:http` 使用[本地 HTTP 服务](../tests/http.mjs)测试分页、请求重放、版本冲突、库存和订单读写。PC 测试另有[浏览器模式切换](../apps/pc/tests/http.mjs)，拦截请求验证凭据、保存及存储隔离。
 - `npm run test:data` 运行[数据层测试](../tests/data.mjs)，覆盖旧格式、失败回滚、版本冲突、渠道限制、重复提交、换座、库存隔离和页面存储访问边界。
 - `npm run test:pc` 包含[图库与读取重试](../apps/pc/tests/library.mjs)、[跨窗口抢座](../apps/pc/tests/stock.mjs)与[订单流程](../apps/pc/tests/parity.mjs)。均使用隔离浏览器上下文。
+
+## HTTP 场次改图保护
+
+更新已有场次前先核对所属场馆并清理过期锁。仍有临时锁时拒绝保存，已售及预留位置不得被删除、跨层移动或改变价区与座号等身份信息，站区容量不得低于已占用量。遇到 409 时保留草稿并核对最新场次。服务端仅在本地隔离数据库做集成验证。

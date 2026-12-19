@@ -8,6 +8,7 @@ const db = getPool(),
   app = createApp();
 const id = crypto.randomUUID();
 const plan = sample();
+plan.id=crypto.randomUUID();
 const seat = toVenueDocument(plan).seats[0];
 const show = {
   id,
@@ -61,6 +62,14 @@ try {
   );
   assert.deepEqual([stock.locked, stock.sold], [0, 1]);
   console.log("50 claims, 49 conflicts, 10 order retries, 1 sale");
+  const changed=structuredClone(plan);
+  changed.areas[0].blocks=changed.areas[0].blocks.filter(b=>b.id!==seat.entityId);
+  const update=await app.request("/api/v1/plans/"+plan.id,{
+    method:"PUT",headers:{Authorization:"Bearer dev-pc","Content-Type":"application/json"},
+    body:JSON.stringify({plan:changed,revision:0,bindings:[{map:changed,show}]})
+  });
+  assert.equal(update.status,409);
+  assert.equal((await update.json()).code,"REVISION_CONFLICT");
   const members = toVenueDocument(plan)
     .seats.slice(1, 7)
     .map((s) => s.id);
@@ -101,10 +110,23 @@ try {
   );
   assert.equal(n, claims[0].status === 201 ? 2 : 6);
   console.log("Whole-only validation and mixed claims passed");
+  const {block}=await import("@ep/venue-sdk/layout");
+  const zone=block("standing","后区",0,500,seat.styleId,{capacity:1});
+  plan.areas[0].blocks.push(zone);
+  await db.query("UPDATE shows SET map_json=? WHERE show_id=?",[JSON.stringify(plan),id]);
+  await db.query("INSERT INTO inventory_places (show_id,place_id,kind) VALUES (?,?,'standing')",[id,zone.id]);
+  const line={placeId:zone.id,qty:1,ticketId:"full"};
+  const last=await Promise.all([1,2].map(n=>post("locks","standing-"+n,{revision:1,items:[line]})));
+  assert.deepEqual(last.map(r=>r.status).sort(),[201,409]);
+  const lock=(await last.find(r=>r.status===201).json()).lockId;
+  await db.query("UPDATE locks SET expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND WHERE lock_id=?",[lock]);
+  assert.equal((await post("locks","after-expiry",{revision:1,items:[line]})).status,201);
+  console.log("Sold-seat edit protection, last standing ticket and expiry passed");
 } finally {
   await db.query("DELETE FROM idempotency_keys WHERE scope_key LIKE ?", [
     "POST:/shows/" + id + "/%",
   ]);
   await db.query("DELETE FROM shows WHERE show_id=?", [id]);
+  await db.query("DELETE FROM workspaces WHERE plan_id=?",[plan.id]);
   await db.end();
 }

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
 import { requireAdmin } from "../auth";
-import { getPool, parseJson, withTx } from "../db";
+import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
 
 export interface WireShow {
@@ -134,6 +134,31 @@ plansRoute.put("/:planId", async (c) => {
       const invalid = groupIssue(b.show.saleGroups,doc.seats.map(s=>s.id),b.show.limit);
       if (invalid) throw new ApiError(422,"VALIDATION_FAILED",invalid);
 
+      const [old] = await conn.query<RowDataPacket[]>(
+        "SELECT plan_id,map_json,show_json FROM shows WHERE show_id=? FOR UPDATE",[b.show.id]);
+      if(old.length) {
+        if(old[0].plan_id!==planId) throw new ApiError(409,"REVISION_CONFLICT","场次已关联其他场馆");
+        await sweepExpiredLocks(conn,b.show.id);
+        const [used]=await conn.query<RowDataPacket[]>(
+          "SELECT place_id,locked,sold,held FROM inventory_places WHERE show_id=? AND (sold>0 OR held>0 OR locked>0) FOR UPDATE",[b.show.id]);
+        if(used.length) {
+          const previous=toVenueDocument(parseJson<Plan>(old[0].map_json));
+          const describe=(d: typeof doc) => {
+            const positions=new Map<string,string>();
+            for(const p of d.seats) positions.set(p.id,JSON.stringify([p.floorId,p.entityId,p.rowLabel,p.seatLabel,p.styleId,p.accessible,p.companion]));
+            for(const p of d.entities) if(p.kind==="standing") positions.set(p.id,JSON.stringify([p.floorId,p.styleId,p.name]));
+            return positions;
+          };
+          const before=describe(previous), after=describe(doc);
+          const capacities=new Map(doc.entities.filter(e=>e.kind==="standing").map(e=>[e.id,e.capacity]));
+          for(const row of used) {
+            const id=String(row.place_id);
+            if(row.locked>0 || !after.has(id) || before.get(id)!==after.get(id) ||
+                (capacities.get(id)??1)<Number(row.sold)+Number(row.held))
+              throw new ApiError(409,"REVISION_CONFLICT","请先释放临时锁，并保留已售和预留位置 "+id);
+          }
+        }
+      }
       const startsAt = b.show.startsAt ? new Date(b.show.startsAt) : null;
       await conn.query(
         `INSERT INTO shows (show_id, plan_id, name, time_zone, starts_at, revision, map_json, show_json, stock_version)
