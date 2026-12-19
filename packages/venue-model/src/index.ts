@@ -4,6 +4,7 @@ export * from "@ep/venue-layout";
 export * from "./document";
 export * from "./spatial";
 export * from "./seat-state";
+export * from "./handoff";
 export interface Plan {
   id: string;
   name: string;

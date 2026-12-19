@@ -1,57 +1,21 @@
 import {
+  analyzeVenueForHandoff,
+  encodeVenueBundle,
   findStandingOverlaps as detectStandingOverlaps,
-  summarizeVenueEntities,
   toVenueDocument,
   type Plan,
+  type VenueHandoffBundle,
+  type VenueHandoffStats,
 } from "@ep/venue-model";
 import type { Show } from "./sales";
 
-export interface PcH5Bundle {
-  schema: "ep-pc-h5-v1";
-  plan: Plan;
-  show?: Show;
-}
-
-export interface BundleStats {
-  floors: number;
-  seatCount: number;
-  standingZones: number;
-  standingCapacity: number;
-  bandCount: number;
-  recommendedMode: "direct" | "zone-first";
-  warnings: string[];
-}
+export type PcH5Bundle = VenueHandoffBundle<Show>;
+export type BundleStats = VenueHandoffStats;
 
 export function analyzePlanForH5(plan: Plan, show?: Show): BundleStats {
-  const doc = toVenueDocument(plan);
-  const summaries = summarizeVenueEntities(doc);
-  let standingZones = 0;
-  let standingCapacity = 0;
-  for (const s of summaries) {
-    if (s.kind === "standing") {
-      standingZones++;
-      standingCapacity += s.totalCount;
-    }
-  }
-  const seatCount = doc.seats.length;
-  const warnings = detectStandingOverlaps(doc).map(
-    (issue) => `${issue.message}，建议移开后再导出`,
-  );
-  if (seatCount === 0 && standingCapacity === 0) {
-    warnings.push("当前设计暂无可选座位或站立区，导入 H5 后观众无法下单");
-  }
-  if (show && (!show.tickets || show.tickets.length === 0)) {
-    warnings.push("所选场次尚未配置票种，H5 将使用默认演示票种规则");
-  }
-  return {
-    floors: doc.floors.length,
-    seatCount,
-    standingZones,
-    standingCapacity,
-    bandCount: plan.bands.length,
-    recommendedMode: seatCount >= 1000 ? "zone-first" : "direct",
-    warnings,
-  };
+  return analyzeVenueForHandoff(plan, {
+    hasTickets: show ? Boolean(show.tickets?.length) : undefined,
+  });
 }
 
 export function findStandingOverlaps(plan: Plan): string[] {
@@ -60,34 +24,15 @@ export function findStandingOverlaps(plan: Plan): string[] {
   );
 }
 
-function toBase64Url(bytes: Uint8Array): string {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
-  }
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-export async function encodeH5Bundle(bundle: PcH5Bundle): Promise<string> {
-  const json = JSON.stringify(bundle);
-  const raw = new TextEncoder().encode(json);
-
-  if (typeof CompressionStream !== "undefined") {
-    const stream = new Blob([raw])
-      .stream()
-      .pipeThrough(new CompressionStream("gzip"));
-    const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
-    return "gz_" + toBase64Url(compressed);
-  }
-  return "raw_" + toBase64Url(raw);
-}
+export const encodeH5Bundle = (bundle: PcH5Bundle) => encodeVenueBundle(bundle);
 
 export async function buildH5PreviewUrl(
   bundle: PcH5Bundle,
   h5Origin = "http://localhost:5181",
   target: "seats" | "detail" = "seats",
 ): Promise<string> {
-  const encoded = await encodeH5Bundle(bundle);
-  const route = target === "detail" ? "/#/shows/pc-custom" : "/#/shows/pc-custom/seats";
+  const encoded = await encodeVenueBundle(bundle);
+  const route =
+    target === "detail" ? "/#/shows/pc-custom" : "/#/shows/pc-custom/seats";
   return `${h5Origin.replace(/\/$/, "")}${route}?bundle=${encodeURIComponent(encoded)}`;
 }
