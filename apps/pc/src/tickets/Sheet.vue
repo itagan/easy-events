@@ -1,38 +1,50 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ElDialog } from "element-plus";
+import "element-plus/es/components/dialog/style/css";
 defineProps<{ title: string }>();
 defineEmits(["close"]);
-const el = ref<HTMLDialogElement>();
-onMounted(() => el.value?.showModal());
 </script>
 <template>
-  <dialog
-    ref="el"
-    class="ticketSheet"
+  <ElDialog
+    :model-value="true"
     :aria-label="title"
+    :show-close="false"
+    width="auto"
+    append-to-body
+    align-center
+    class="ticketSheet"
     @keydown.esc.stop
-    @cancel.prevent="$emit('close')"
+    @close="$emit('close')"
   >
-    <h3>
-      {{ title }}<span class="space" /><button @click="$emit('close')">
-        关闭
-      </button>
-    </h3>
+    <template #header>
+      <div class="sheetHead">
+        <span class="el-dialog__title">{{ title }}</span>
+        <button type="button" @click="$emit('close')">关闭</button>
+      </div>
+    </template>
     <slot />
-  </dialog>
+  </ElDialog>
 </template>
-<style scoped>
-.ticketSheet {
-  border: 1px solid var(--line);
-  padding: 22px;
-  border-radius: 14px;
+<style>
+.ticketSheet.el-dialog {
   min-width: 390px;
   max-width: 85vw;
   max-height: 85vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   color: #203b39;
   box-shadow: 0 16px 55px #193b4233;
 }
-.ticketSheet::backdrop {
-  background: #16333660;
+.ticketSheet .sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ticketSheet .el-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #203b39;
 }
 </style>

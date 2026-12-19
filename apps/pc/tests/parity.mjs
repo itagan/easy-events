@@ -60,7 +60,7 @@ try {
   await click("关闭");
   await click("列表选座");
   await page
-    .locator(".listSeats summary")
+    .locator(".listSeats .el-collapse-item__header")
     .filter({ hasText: "无障碍席" })
     .click();
   const partner = page

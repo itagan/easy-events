@@ -1,4 +1,4 @@
-import { selectEp } from "./ep.mjs";
+import { selectEp, openCollapse } from "./ep.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -70,7 +70,7 @@ try {
   await click("默认价位 池座");
   await click("绘制座位排");
   await drag(300, 300, 451, 350);
-  await page.locator(".number-list summary").click();
+  await openCollapse(page, ".number-list .el-collapse-item__header");
   assert.equal(await page.locator(".number-list p").count(), 2);
   await selectEp(page, "row-numbering-select", "跨排连续");
   assert.match(await page.locator(".number-list p").last().innerText(), /7  8/);

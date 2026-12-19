@@ -3,14 +3,21 @@ import {
   ElCheckbox,
   ElCollapse,
   ElCollapseItem,
+  ElDatePicker,
+  ElDialog,
+  ElInputNumber,
   ElOption,
   ElSelect,
 } from "element-plus";
 import "element-plus/es/components/checkbox/style/css";
 import "element-plus/es/components/collapse/style/css";
 import "element-plus/es/components/collapse-item/style/css";
+import "element-plus/es/components/date-picker/style/css";
+import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
+import { confirmAction } from "../confirm";
 import { useData } from "../data";
 const remote = useData().mode === "http";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
@@ -57,12 +64,12 @@ function switchShow(next: number) {
   changeShow(next);
 }
 const officePanel = ref<string[]>([]);
-function changeShow(next: number) {
+async function changeShow(next: number) {
   if (next === index.value) return;
   if (
     preview.value &&
     buyer.value?.total &&
-    !confirm("切换场次会清空试选票座，确定切换？")
+    !(await confirmAction("切换场次会清空试选票座，确定切换？"))
   ) {
     return;
   }
@@ -127,10 +134,12 @@ const unlinked = computed(() =>
 );
 const mapError = computed(() => validate(map.value));
 const issue = computed(() => validateShow(show.value,map.value) || mapError.value);
-function sync() {
+async function sync() {
   if (
     binding.value.custom &&
-    !confirm("用当前座位图覆盖本场副本？本场独立编辑的布局将被替换。")
+    !(await confirmAction(
+      "用当前座位图覆盖本场副本？本场独立编辑的布局将被替换。",
+    ))
   )
     return;
   applyMap(props.plan);
@@ -161,10 +170,10 @@ function addTicket() {
     quota: null,
   });
 }
-function drop(id: string) {
+async function drop(id: string) {
   if (
     Object.values(show.value.links).some((g) => Object.hasOwn(g, id)) &&
-    !confirm("删除该票种并解除本场所有相关价位区的关联？")
+    !(await confirmAction("删除该票种并解除本场所有相关价位区的关联？"))
   )
     return;
   for (const group of Object.values(show.value.links)) delete group[id];
@@ -175,9 +184,8 @@ function link(b: string, t: string) {
   if (Object.hasOwn(options, t)) delete options[t];
   else options[t] = null;
 }
-function numeric(e: Event) {
-  const text = (e.target as HTMLInputElement).value;
-  return text === "" ? null : Number(text);
+function nullableNumber(v: number | null | undefined) {
+  return v == null || !Number.isFinite(v) ? null : Number(v);
 }
 async function save() {
   if (saving.value) return;
@@ -217,7 +225,7 @@ function enterControl() {
   }
   control.value = true;
 }
-function back() {
+async function back() {
   if (saving.value) return;
   if (control.value) {
     control.value = false;
@@ -228,7 +236,10 @@ function back() {
     preview.value = false;
     return;
   }
-  if (!dirty.value || confirm("票务配置尚未保存，确定放弃修改？"))
+  if (
+    !dirty.value ||
+    (await confirmAction("票务配置尚未保存，确定放弃修改？"))
+  )
     emit("close");
 }
 function keydown(e: KeyboardEvent) {
@@ -259,15 +270,17 @@ onBeforeUnmount(() => {
     ><div class="snapshotEditor">
       <App :snapshot="map" @apply="applyMap" @cancel="editing = false" /></div
   ></Teleport>
-  <dialog
+  <ElDialog
     v-else
-    open
-    :inert="saving"
-    :aria-busy="saving"
-    class="tickets"
+    :model-value="true"
+    fullscreen
+    :show-close="false"
+    :close-on-click-modal="false"
+    :close-on-press-escape="false"
     aria-label="场次票务"
-    @cancel.prevent
+    class="ticketsDialog"
   >
+    <div :inert="saving" :aria-busy="saving" class="tickets">
     <div class="bar">
       <button
         @click="back"
@@ -420,15 +433,19 @@ onBeforeUnmount(() => {
             ><span class="space" />
             <template v-if="Object.hasOwn(show.links[b.id], t.id)">
               <span>分区价 ¥</span
-              ><input
+              ><ElInputNumber
+                size="small"
+                :controls="false"
                 class="price"
-                type="number"
-                min="0"
-                step=".01"
+                :min="0"
+                :step="0.01"
                 :aria-label="b.name + t.name + '分区价'"
                 :placeholder="String(t.price)"
-                :value="show.links[b.id][t.id] ?? ''"
-                @input="show.links[b.id][t.id] = numeric($event)"
+                :model-value="show.links[b.id][t.id] ?? undefined"
+                style="width: 90px"
+                @update:model-value="
+                  show.links[b.id][t.id] = nullableNumber($event)
+                "
               /><button
                 v-if="show.links[b.id][t.id] !== null"
                 title="使用票种价格"
@@ -449,14 +466,16 @@ onBeforeUnmount(() => {
             aria-label="场次名称"
         /></label>
         <label
-          >每单限购（含站区）<input
-            type="number"
-            :value="show.limit ?? ''"
+          >每单限购（含站区）<ElInputNumber
+            size="small"
+            controls-position="right"
+            :model-value="show.limit ?? undefined"
             placeholder="不限"
-            @input="show.limit = numeric($event)"
-            min="1"
-            max="100"
+            :min="1"
+            :max="100"
             aria-label="每单限购"
+            style="width: 100%; margin-top: 6px"
+            @update:model-value="show.limit = nullableNumber($event)"
         /></label>
         <ElCheckbox
           v-model="show.preventSingles"
@@ -466,9 +485,13 @@ onBeforeUnmount(() => {
         <p>同区同价位仍有不留孤座的连座方案时，核单前提示调整。</p>
         <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
         <label
-          >开场时间（本地时间）<input
-            type="datetime-local"
+          >开场时间（本地时间）<ElDatePicker
             v-model="show.startsAt"
+            type="datetime"
+            format="YYYY-MM-DD HH:mm"
+            value-format="YYYY-MM-DDTHH:mm"
+            placeholder="选择开场时间"
+            style="width: 100%; margin-top: 6px"
         /></label>
         <ElCheckbox
           v-model="show.allowMove"
@@ -525,14 +548,22 @@ onBeforeUnmount(() => {
                   maxlength="120"
               /></label>
               <label
-                >现场销售开始<input
-                  type="datetime-local"
+                >现场销售开始<ElDatePicker
                   v-model="show.office.start"
+                  type="datetime"
+                  format="YYYY-MM-DD HH:mm"
+                  value-format="YYYY-MM-DDTHH:mm"
+                  placeholder="选择开始时间"
+                  style="width: 100%; margin-top: 6px"
               /></label>
               <label
-                >现场销售结束<input
-                  type="datetime-local"
+                >现场销售结束<ElDatePicker
                   v-model="show.office.end"
+                  type="datetime"
+                  format="YYYY-MM-DD HH:mm"
+                  value-format="YYYY-MM-DDTHH:mm"
+                  placeholder="选择结束时间"
+                  style="width: 100%; margin-top: 6px"
               /></label>
             </template>
           </ElCollapseItem>
@@ -551,10 +582,12 @@ onBeforeUnmount(() => {
           <label
             >附加项名称<input v-model="show.extra.name" maxlength="32" /></label
           ><label
-            >单价 ¥<input
-              type="number"
-              v-model.number="show.extra.price"
-              min="0"
+            >单价 ¥<ElInputNumber
+              size="small"
+              controls-position="right"
+              v-model="show.extra.price"
+              :min="0"
+              style="width: 100%; margin-top: 6px"
           /></label>
         </div>
         <h3>
@@ -578,30 +611,36 @@ onBeforeUnmount(() => {
           </div>
           <div class="row">
             <label
-              >原价 ¥<input
-                type="number"
-                min="0"
-                step=".01"
+              >原价 ¥<ElInputNumber
+                size="small"
+                controls-position="right"
+                :min="0"
+                :step="0.01"
                 aria-label="票种原价"
-                v-model.number="t.price"
+                v-model="t.price"
+                style="width: 100%; margin-top: 6px"
             /></label>
             <label
-              >额外限量<input
-                type="number"
-                min="1"
+              >额外限量<ElInputNumber
+                size="small"
+                controls-position="right"
+                :min="1"
                 placeholder="不限"
                 aria-label="票种限量"
-                :value="t.quota ?? ''"
-                @input="t.quota = numeric($event)"
+                :model-value="t.quota ?? undefined"
+                style="width: 100%; margin-top: 6px"
+                @update:model-value="t.quota = nullableNumber($event)"
             /></label>
           </div>
           <label
-            >每单票种上限<input
-              type="number"
-              min="1"
+            >每单票种上限<ElInputNumber
+              size="small"
+              controls-position="right"
+              :min="1"
               placeholder="不限"
-              :value="t.perOrder ?? ''"
-              @input="t.perOrder = numeric($event)"
+              :model-value="t.perOrder ?? undefined"
+              style="width: 100%; margin-top: 6px"
+              @update:model-value="t.perOrder = nullableNumber($event)"
           /></label>
           <label
             >票种说明<input
@@ -631,17 +670,29 @@ onBeforeUnmount(() => {
             : "本机模拟场次 · 保存时同时保存座位图及全部场次")
       }}
     </div>
-  </dialog>
+    </div>
+  </ElDialog>
 </template>
 <style scoped>
 .snapshotEditor {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 2500;
   background: white;
 }
 </style>
 <style>
+.ticketsDialog.el-dialog {
+  padding: 0;
+  margin: 0;
+}
+.ticketsDialog .el-dialog__header {
+  display: none;
+}
+.ticketsDialog .el-dialog__body {
+  padding: 0;
+  height: 100vh;
+}
 .tickets {
   position: fixed;
   display: flex;

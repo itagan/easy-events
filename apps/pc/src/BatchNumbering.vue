@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import {
+  ElCollapse,
+  ElCollapseItem,
   ElInput,
   ElInputNumber,
   ElOption,
   ElSelect,
 } from "element-plus";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
 import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
@@ -49,6 +53,7 @@ const preview = computed(() =>
     start: rowIndex(options.value.mode, start.value.trim()),
   }),
 );
+const inspectOpen = ref<string[]>([]);
 const inspect = ref(1);
 const rowLimit = computed(() =>
   Math.max(
@@ -222,37 +227,38 @@ function apply() {
         ><strong>{{ r.range }}</strong>
       </div>
     </div>
-    <details v-show="preview.length" class="inspect">
-      <summary>逐排核对座号</summary>
-      <div class="row-index">
-        第
-        <ElInputNumber
-          size="small"
-          aria-label="核对第几排"
-          v-model="inspect"
-          :min="1"
-          :max="rowLimit"
-          :precision="0"
-          value-on-clear="min"
-        />
-        排
-      </div>
-      <div class="sequences">
-        <div v-for="line in slices" :key="line.id">
-          <b
-            >{{ line.name
-            }}{{
-              line.section && line.section !== line.name
-                ? " · " + line.section
-                : ""
-            }}
-            {{ line.row }}</b
-          >
-          <div>{{ line.sequence }}</div>
+    <ElCollapse v-show="preview.length" v-model="inspectOpen" class="inspect">
+      <ElCollapseItem title="逐排核对座号" name="inspect">
+        <div class="row-index">
+          第
+          <ElInputNumber
+            size="small"
+            aria-label="核对第几排"
+            v-model="inspect"
+            :min="1"
+            :max="rowLimit"
+            :precision="0"
+            value-on-clear="min"
+          />
+          排
         </div>
-      </div>
-      <p>[座号] 为移除缺口，│ 为过道，· 为裁剪位置。</p>
-    </details>
+        <div class="sequences">
+          <div v-for="line in slices" :key="line.id">
+            <b
+              >{{ line.name
+              }}{{
+                line.section && line.section !== line.name
+                  ? " · " + line.section
+                  : ""
+              }}
+              {{ line.row }}</b
+            >
+            <div>{{ line.sequence }}</div>
+          </div>
+        </div>
+        <p>[座号] 为移除缺口，│ 为过道，· 为裁剪位置。</p>
+      </ElCollapseItem>
+    </ElCollapse>
     <p v-if="options.serial">
       {{
         preview.length

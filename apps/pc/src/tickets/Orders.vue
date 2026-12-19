@@ -112,7 +112,7 @@ async function move() {
             aria-label="目标座位"
             data-testid="move-target-select"
             v-model="target"
-            :teleported="false"
+            class="ticket-select"
             :placeholder="options.length ? '选择空座' : '暂无可换空座'"
             style="min-width: 180px; flex: 1"
           >

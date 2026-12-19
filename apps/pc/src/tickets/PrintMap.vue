@@ -258,7 +258,7 @@ onBeforeUnmount(() =>
 .printView {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 3000;
   overflow: auto;
   background: #e8efee;
   color: #223e3d;

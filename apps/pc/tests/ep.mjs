@@ -28,3 +28,9 @@ export async function setEpCheckbox(page, label, checked) {
     await cb.click();
   }
 }
+
+export async function openCollapse(page, selector) {
+  const header = page.locator(selector).first();
+  if ((await header.getAttribute("aria-expanded")) !== "true")
+    await header.click();
+}

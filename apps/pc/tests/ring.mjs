@@ -55,7 +55,7 @@ try {
   await click("新建空白座位图");
   await page.waitForTimeout(250);
   await button("创建环形看台");
-  await page.waitForSelector("dialog[open]");
+  await page.locator(".ringBuilderDialog").waitFor();
   await page.screenshot({ path: output + "ring-preview.png" });
   await click("生成看台");
   await page.waitForTimeout(500);

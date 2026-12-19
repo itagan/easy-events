@@ -9,6 +9,7 @@ import {
   type Cell,
 } from "@itagan/venue-engine/core";
 import { useData, DataError, type Workspace } from "./data";
+import { confirmAction } from "./confirm";
 export { tools, names } from "@itagan/venue-engine/core";
 // The domain model contains only plain data. Vue refs never enter saved plans.
 const state: StateFactory = { ref: <T>(v: T) => ref(v) as Ref<T>, computed };
@@ -45,8 +46,8 @@ export function editor(
     core.open(p, fresh);
     gallery.value = false;
   }
-  function dropArea() {
-    if (confirm("删除区域「" + area.value.name + "」及其全部内容？"))
+  async function dropArea() {
+    if (await confirmAction("删除区域「" + area.value.name + "」及其全部内容？"))
       core.dropArea();
   }
   function create(copy?: Plan) {
