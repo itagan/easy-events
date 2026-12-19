@@ -111,6 +111,10 @@ async function run() {
   const unavailable=new Map(invMapA);
   unavailable.set(members[0],{status:"SOLD"});
   assert.ok(quoteGroup(members,[],placesA,grouped,unavailable).error);
+  const capped={...grouped,tickets:grouped.tickets.map(t=>({...t,quota:1}))};
+  const splitQuote=quoteGroup(members,[],placesA,capped,invMapA);
+  assert.equal(new Set(splitQuote.items.map(i=>i.ticketId)).size,2);
+  assert.ok(quoteGroup(members,[],placesA,{...capped,tickets:capped.tickets.slice(0,1)},invMapA).error);
   const studentCart = [
     { placeId: stdSeats[0].placeId, kind: "seat", ticketId: "student", qty: 1 },
     { placeId: stdSeats[1].placeId, kind: "seat", ticketId: "student", qty: 1 },

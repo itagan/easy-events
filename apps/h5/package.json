@@ -7,7 +7,7 @@
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
     "build": "vue-tsc --noEmit && vite build",
-    "test": "tsx tests/unit.mjs && node tests/e2e.mjs",
+    "test": "tsx tests/unit.mjs && tsx tests/rush-bench.mjs && node tests/e2e.mjs",
     "bench": "node tests/bench.mjs",
     "prebuild": "npm --prefix ../.. run api:types",
     "pretypecheck": "npm --prefix ../.. run api:types",

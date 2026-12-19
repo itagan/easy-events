@@ -282,9 +282,11 @@ export function stageMetric(area: Plan["areas"][number], scale: number) {
       (b.objectType === "舞台" || (!b.objectType && b.name.includes("舞台"))),
   );
   return (point: { x: number; y: number }, localX: number, depth: number) => {
-    let distance = Infinity;
-    for (const t of stages)
-      distance = Math.min(distance, Math.hypot(point.x - t.x, point.y - t.y));
-    return scale * (stages.length ? distance : Math.hypot(localX, depth));
+    let squared = stages.length ? Infinity : localX * localX + depth * depth;
+    for (const t of stages) {
+      const x = point.x - t.x, y = point.y - t.y;
+      squared = Math.min(squared, x * x + y * y);
+    }
+    return scale * Math.sqrt(squared);
   };
 }

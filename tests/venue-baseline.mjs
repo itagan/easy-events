@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { createVenueTemplate } from "@ep/venue-core";
-import { block, toVenueDocument } from "@ep/venue-model";
+import { createEditor, createVenueTemplate } from "@ep/venue-core";
+import { block, readPlan } from "@ep/venue-model";
+import { inspectShow } from "../apps/pc/src/tickets/preflight.ts";
 import { inventory, recommend } from "../apps/pc/src/tickets/sales.ts";
 import { buildPlaceIndex } from "../apps/h5/src/domain/places.ts";
 import { findBestContiguousSeats } from "../apps/h5/src/domain/cart.ts";
@@ -43,7 +44,22 @@ for (const name of [
       delete b.seatNamespace;
     });
   const pc = inventory(plan);
-  const h5 = buildPlaceIndex(toVenueDocument(JSON.parse(JSON.stringify(plan))));
+  const editor = createEditor(plan);
+  const before = JSON.stringify(editor.exportPlan());
+  editor.edit(() => {
+    for (const b of editor.area.value.blocks) b.x += 20;
+  });
+  assert.notEqual(JSON.stringify(editor.exportPlan()), before);
+  editor.undo();
+  assert.equal(JSON.stringify(editor.exportPlan()), before);
+  editor.redo();
+  const saved = JSON.stringify(editor.exportPlan());
+  editor.destroy();
+  const imported = readPlan(saved);
+  const reopened = createEditor(imported.plan);
+  assert.equal(JSON.stringify(reopened.exportPlan()), saved);
+  reopened.destroy();
+  const h5 = buildPlaceIndex(imported.document);
   assert.equal(pc.length, h5.byId.size);
   for (const p of pc) {
     const q = h5.byId.get(p.id);
@@ -65,6 +81,8 @@ for (const name of [
   ];
   const links = Object.fromEntries(plan.bands.map((b) => [b.id, { free: 0 }]));
   const show = { tickets, links, linksCents: links, limit: 8 };
+  assert.ok(inspectShow(plan, { ...show, links: {} }).some(f=>f.message.includes("未关联票种")));
+  assert.ok(!inspectShow(plan, show).some(f=>f.message.includes("未关联票种")));
   const inv = new Map(
     pc.map((p, i) => [
       p.id,

@@ -8,6 +8,7 @@ import {
   type ZoneSummary,
 } from "../domain/places";
 import {
+  quoteGroup,
   cartSubtotalCents,
   cartTotalQty,
   findBestContiguousSeats,
@@ -17,7 +18,7 @@ import {
   type CartItem,
   type PlaceInventory,
 } from "../domain/cart";
-import { priceOptions, type ShowConfig } from "../domain/pricing";
+import { type ShowConfig } from "../domain/pricing";
 import {
   BuyerApiError,
   type BuyerApi,
@@ -513,22 +514,9 @@ export const useBuyerStore = defineStore("buyer", () => {
       };
     }
 
-    const nextItems: CartItem[] = [];
-    for (const seat of candidates) {
-      const opts = priceOptions(show.value, seat.styleId);
-      if (!opts.length) continue;
-      nextItems.push({
-        placeId: seat.placeId,
-        kind: "seat",
-        ticketId: opts[0].id,
-        qty: 1,
-      });
-    }
-    if (nextItems.length !== count) {
-      return { ok: false, reason: "连座票种匹配失败" };
-    }
-
-    cart.value = nextItems;
+    const quote = quoteGroup(candidates.map(p=>p.placeId), [], places.value, show.value, inventoryMap.value);
+    if (!quote.items) return { ok: false, reason: quote.error };
+    cart.value = quote.items;
     activeFloorId.value = candidates[0].floorId;
     if (show.value.mode === "zone-first") {
       activeZoneId.value = candidates[0].entityId;

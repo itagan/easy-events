@@ -2,7 +2,7 @@ import { incompleteGroup, groupIssue } from "@ep/venue-sdk/performance";
 import { readPlan, type Plan } from "@ep/venue-sdk";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";
-import { countAccessible, type PlaceInventory } from "../domain/cart";
+import { countAccessible, validateCheckoutPairing, type PlaceInventory } from "../domain/cart";
 import {
   buildCustomCatalogFromPlan,
   createDemoCatalogs,
@@ -281,6 +281,17 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       throw new BuyerApiError(409, "SEAT_UNAVAILABLE", "部分座位已被抢占或余票不足", {
         placeIds: conflictIds,
       });
+    }
+
+    const cart = input.items.map(item => ({
+      ...item, kind: places.byId.get(item.placeId)!.kind,
+    }));
+    const issue = validateCheckoutPairing(cart, places, cat.show, inv);
+    if (issue) throw new BuyerApiError(422, "ORPHAN_SEAT", issue);
+    for (const t of cat.show.tickets) {
+      const n = cart.filter(i=>i.ticketId===t.id).reduce((sum,i)=>sum+i.qty,0);
+      if(n>Math.min(t.perOrder??Infinity,t.quota??Infinity))
+        throw new BuyerApiError(422, "LIMIT_EXCEEDED", t.name+" 超过可购数量");
     }
 
     // Apply lock mutations atomically

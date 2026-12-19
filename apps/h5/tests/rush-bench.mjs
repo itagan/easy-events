@@ -14,6 +14,7 @@ async function runScenario(label, contenders, task) {
   let ok = 0;
   let conflict = 0;
   let other = 0;
+  let orphan = 0;
   const t0 = performance.now();
 
   const results = await Promise.all(
@@ -28,6 +29,10 @@ async function runScenario(label, contenders, task) {
         latencies.push(performance.now() - s);
         if (err && (err.status === 409 || err.code === "SEAT_CONFLICT" || err.code === "INSUFFICIENT_STOCK")) {
           conflict++;
+          return { ok: false, status: err.status, code: err.code };
+        }
+        if (err?.status === 422 && err.code === "ORPHAN_SEAT") {
+          orphan++;
           return { ok: false, status: err.status, code: err.code };
         }
         other++;
@@ -45,6 +50,7 @@ async function runScenario(label, contenders, task) {
       ok,
       conflict,
       other,
+      orphan,
       totalMs,
       rps,
       p50Ms: percentile(latencies, 50),
@@ -99,7 +105,7 @@ const rows = [];
 // 3. Overlapping seat pairs: 200 concurrent buyers picking from 10 adjacent seats
 {
   const pool = availSeats.slice(2, 12).map((s) => s.placeId);
-  const { summary } = await runScenario("重叠连座抢购 (10座/200人)", 200, (i) => {
+  const { summary, results } = await runScenario("重叠连座抢购 (10座/200人)", 200, (i) => {
     const a = pool[i % (pool.length - 1)];
     const b = pool[(i % (pool.length - 1)) + 1];
     return api.createLock(showId, {
@@ -112,7 +118,10 @@ const rows = [];
     });
   });
   assert.ok(summary.ok >= 1 && summary.ok <= 5, "Disjoint winning pairs cannot exceed 5 for 10 seats");
-  assert.equal(summary.ok + summary.conflict, 200);
+  assert.equal(summary.ok + summary.conflict + summary.orphan, 200);
+  assert.ok(summary.orphan > 0, "Fixture includes newly isolated seats");
+  const won = results.filter(r=>r.ok).flatMap(r=>r.res.items.map(i=>i.placeId));
+  assert.equal(new Set(won).size, summary.ok * 2, "No overlapping winning pairs");
   assert.equal(summary.other, 0);
   rows.push(summary);
 }

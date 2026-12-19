@@ -216,7 +216,13 @@ const h5Stats = ref<BundleStats | null>(null);
 const h5SizeText = ref("");
 const h5Copied = ref("");
 
+let exportRequest = 0;
 async function rebuildH5Bundle() {
+  const request = ++exportRequest;
+  h5Url.value = "";
+  h5Json.value = "";
+  h5SizeText.value = "";
+  h5Copied.value = "";
   const draft = ed.exportPlan();
   const selectedShow = h5Shows.value[h5ShowIndex.value];
   const stats = analyzePlanForH5(draft, selectedShow);
@@ -228,8 +234,11 @@ async function rebuildH5Bundle() {
     plan: draft,
     show: selectedShow,
   };
+  if (findings.value.some(f => f.floor < 0)) return;
+  const url = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
+  if (request !== exportRequest) return;
   h5Json.value = JSON.stringify(bundle, null, 2);
-  h5Url.value = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
+  h5Url.value = url;
   const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
   const urlKb = (h5Url.value.length / 1024).toFixed(1);
   h5SizeText.value = `JSON ${rawKb} KB · 压缩链接 ${urlKb} KB`;
@@ -2673,6 +2682,7 @@ function restoreSeats(key?: string) {
           <option value="detail">演出详情页</option>
         </select>
       </div>
+      <template v-if="h5Url">
       <div>
         <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #6b7280; margin-bottom: 4px">
           <span>H5 直达试选链接（含压缩后的完整 Plan + Show 快照）：</span>
@@ -2718,6 +2728,7 @@ function restoreSeats(key?: string) {
           style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #dcdfe6; font-family: monospace; font-size: 11px"
         />
       </div>
+      </template>
       <div v-if="h5Copied" style="font-size: 12px; color: #10b981">
         {{ h5Copied }}
       </div>

@@ -131,7 +131,7 @@ function handleOnline() {
   isOffline.value = false;
   void store.refreshInventory();
   bindInventoryStream(showIdParam.value);
-  showToast("网络已恢复，已同步最新库存");
+  showToast("网络已恢复，正在同步余票");
 }
 function handleOffline() {
   isOffline.value = true;

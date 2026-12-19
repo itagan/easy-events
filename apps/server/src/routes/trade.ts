@@ -160,7 +160,7 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
         !p.accessible && !p.companion && Object.keys(show.linksCents[p.styleId??""]??{}).length>0)
         .map(p=>({id:p.id,index:p.floorId,block:p.entityId,row:p.rowIndex??p.rowLabel,
           col:p.columnIndex??NaN,band:p.styleId??"",aisle:p.aisleBefore,distance:p.stageDistance??0})));
-      if(check(uniquePlaceIds)) throw new ApiError(422,"VALIDATION_FAILED","会留下单个空座，请调整选座");
+      if(check(uniquePlaceIds)) throw new ApiError(422,"ORPHAN_SEAT","会留下单个空座，请调整选座");
     }
 
     // Server-side price calculation

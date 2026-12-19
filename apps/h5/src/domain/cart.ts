@@ -131,17 +131,18 @@ export function validateAddOrUpdate(
   }
 
   // Per-ticket limit
-  if (ticket.perOrder !== null) {
+  const ticketLimit = Math.min(ticket.perOrder ?? Infinity, ticket.quota ?? Infinity);
+  if (Number.isFinite(ticketLimit)) {
     const ticketTotalAfter =
       cart
         .filter((c) => c.ticketId === ticketId)
         .reduce((s, c) => s + c.qty, 0) -
       prevQty +
       nextQty;
-    if (ticketTotalAfter > ticket.perOrder) {
+    if (ticketTotalAfter > ticketLimit) {
       return {
         ok: false,
-        reason: `「${ticket.name}」每单限购 ${ticket.perOrder} 张`,
+        reason: `「${ticket.name}」每单限购 ${ticketLimit} 张`,
       };
     }
   }
@@ -163,7 +164,7 @@ export function validateAddOrUpdate(
     show.preventSingles &&
     place.kind === "seat" &&
     !prevItem &&
-    wouldCreateOrphanSeat(cart, place, places, invMap)
+    wouldCreateOrphanSeat(cart, place, places, invMap, show)
   ) {
     warning = "提示：该选法将在同排留下单个孤立空座";
   }
@@ -176,8 +177,9 @@ export function wouldCreateOrphanSeat(
   candidate: PlaceRecord,
   places: PlaceIndex,
   invMap: ReadonlyMap<string, PlaceInventory>,
+  show?: ShowConfig,
 ): boolean {
-  return orphanChecker(availableSeats(places, invMap))([
+  return orphanChecker(availableSeats(places, invMap, show))([
     ...cart.map((i) => i.placeId),
     candidate.placeId,
   ]);
@@ -300,6 +302,7 @@ function availableSeats(
   show?: ShowConfig,
 ) {
   const whole = wholeSeatIds(show?.saleGroups);
+  const linked = show ? new Set(Object.keys(show.linksCents).filter(id=>priceOptions(show,id).length)) : undefined;
   const available = [];
   for (const place of places.byId.values()) {
     if (
@@ -308,7 +311,7 @@ function availableSeats(
       place.companion ||
       place.accessible ||
       invMap.get(place.placeId)?.status !== "AVAILABLE" ||
-      (show && !priceOptions(show, place.styleId).length)
+      (linked && !linked.has(place.styleId))
     )
       continue;
     available.push({
@@ -335,6 +338,8 @@ export function quoteGroup(
   inv: ReadonlyMap<string, PlaceInventory>,
   preferred?: string,
 ) {
+  // Check the complete selection at checkout. Avoid rebuilding the full row index for each member.
+  const offer = { ...show, preventSingles: false };
   const trial = [...cart];
   const group = new Set(members);
   const ordered = members
@@ -349,7 +354,7 @@ export function quoteGroup(
     );
     let reason = "未关联票种";
     const ticket = options.find((t) => {
-      const res = validateAddOrUpdate(trial, p, t.id, 1, places, show, inv);
+      const res = validateAddOrUpdate(trial, p, t.id, 1, places, offer, inv);
       reason = res.reason ?? reason;
       return res.ok;
     });
