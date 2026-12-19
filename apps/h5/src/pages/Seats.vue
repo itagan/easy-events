@@ -429,7 +429,7 @@ function handleRecommend(count: number) {
   }
   if (lastTicketId.value && store.cart.some(i => i.ticketId !== lastTicketId.value))
     showToast("偏好票种不可用或余量不足，已搭配其他票种，请核对金额");
-  else showToast(`已为您优选 ${count} 连座`);
+  else showToast({ message: `已为您优选 ${count} 连座`, position: "bottom" });
 }
 
 async function handleSimClaim() {
@@ -735,9 +735,9 @@ async function handleSimClaim() {
         </template>
       </div>
 
-      <div class="legend-strip">
-        <span class="leg"><i style="background: #10b981" />可选</span>
-        <span class="leg"><i style="background: #ff3b5c" />已选</span>
+      <div v-if="!store.fallbackListMode" class="legend-strip">
+        <span class="leg"><i style="background: #e98549" />价位色=可选</span>
+        <span class="leg"><i style="background: #0f172a; box-shadow: inset 0 0 0 2px #fff; border: 1.5px solid #0f172a; box-sizing: border-box" />描边=已选</span>
         <span class="leg"><i style="background: #d1d5db" />已售</span>
         <span class="leg"><i style="background: #9ca3af" />不可售</span>
         <span class="leg"><i style="background: transparent; border: 1.5px solid #248d86; box-sizing: border-box" />无障碍/陪同</span>

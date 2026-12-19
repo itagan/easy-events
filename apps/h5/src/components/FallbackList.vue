@@ -22,7 +22,7 @@ const emit = defineEmits<{
 const PAGE_SIZE = 60;
 const selectedSection = ref<string>("all");
 const sortMode = ref<"default" | "price" | "row">("default");
-const onlyAvailable = ref(false);
+const onlyAvailable = ref(true);
 const onlyAccessible = ref(false);
 const visibleLimit = ref(PAGE_SIZE);
 
@@ -233,9 +233,14 @@ function priceText(p: PlaceRecord): string {
   gap: 6px;
   padding: 8px 12px;
   overflow-x: auto;
+  scrollbar-width: none;
   background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
   flex-shrink: 0;
+}
+
+.entity-filter::-webkit-scrollbar {
+  display: none;
 }
 
 .ef-chip {
