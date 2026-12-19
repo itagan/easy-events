@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import {
+  ElButton,
+  ElCheckbox,
+  ElOption,
+  ElSelect,
+} from "element-plus";
+import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/checkbox/style/css";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { geometry } from "@itagan/venue-engine/layout";
 import { world, polygonPoints } from "@itagan/venue-engine/geometry";
@@ -100,22 +110,22 @@ onBeforeUnmount(() =>
       @keydown.esc.stop="emit('close')"
     >
       <div class="printTools">
-        <button @click="emit('close')">返回售控</button>
-        <select v-model="paper" aria-label="纸型">
-          <option>A4</option>
-          <option>Letter</option>
-        </select>
-        <select v-model="sales" aria-label="打印内容">
-          <option :value="true">销售状态</option>
-          <option :value="false">场馆图</option>
-        </select>
-        <label><input type="checkbox" v-model="vertical" />纵向</label>
-        <label><input type="checkbox" v-model="eco" />省墨</label>
+        <ElButton @click="emit('close')">返回售控</ElButton>
+        <ElSelect v-model="paper" aria-label="纸型" data-testid="print-paper-select" :teleported="false" style="width: 100px">
+          <ElOption value="A4" label="A4" />
+          <ElOption value="Letter" label="Letter" />
+        </ElSelect>
+        <ElSelect v-model="sales" aria-label="打印内容" data-testid="print-content-select" :teleported="false" style="width: 112px">
+          <ElOption :value="true" label="销售状态" />
+          <ElOption :value="false" label="场馆图" />
+        </ElSelect>
+        <ElCheckbox v-model="vertical" label="纵向" />
+        <ElCheckbox v-model="eco" label="省墨" />
         <template v-if="sales">
-          <label><input type="checkbox" v-model="holds" />保留附录</label>
-          <label><input type="checkbox" v-model="names" />已售观众附录</label>
+          <ElCheckbox v-model="holds" label="保留附录" />
+          <ElCheckbox v-model="names" label="已售观众附录" />
         </template>
-        <button class="primary" @click="print">打印 / 保存 PDF</button>
+        <ElButton type="primary" @click="print">打印 / 保存 PDF</ElButton>
       </div>
       <article
         v-for="page in pages"

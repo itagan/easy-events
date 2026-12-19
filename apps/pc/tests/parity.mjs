@@ -95,7 +95,8 @@ try {
     .first()
     .waitFor();
   await page.getByRole("button", { name: "换座", exact: true }).first().click();
-  await label("目标座位").selectOption({ index: 1 });
+  await page.getByTestId("move-target-select").click();
+  await page.locator(".el-select-dropdown__item:visible").first().click();
   await click("确认换座");
   await page.getByText(/换座成功/).waitFor();
   await click("关闭");
@@ -111,12 +112,13 @@ try {
   await page.getByText("已预留 1 座").waitFor();
   await click("打印座位图");
   assert.equal(await page.locator(".printView article").count(), 3);
-  await page.getByLabel("已售观众附录").check();
+  await page.locator(".el-checkbox", { hasText: "已售观众附录" }).click();
   assert.equal(await page.locator(".appendix p").count(), 3);
   await shot("print-report");
-  await label("打印内容").selectOption({ index: 1 });
+  await page.getByTestId("print-content-select").click();
+  await page.getByRole("option", { name: "场馆图" }).click();
   assert.equal(await page.locator(".printView article").count(), 2);
-  await page.getByLabel("省墨").check();
+  await page.locator(".el-checkbox", { hasText: "省墨" }).click();
   const pdf = await page.pdf({ format: "A4", landscape: true });
   assert.equal(
     (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length,

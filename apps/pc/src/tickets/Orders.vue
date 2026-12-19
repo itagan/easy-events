@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { ElButton, ElOption, ElSelect } from "element-plus";
+import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import { useData } from "../data";
 const remote = useData().mode === "http";
 import { computed, ref } from "vue";
@@ -102,24 +106,32 @@ async function move() {
         </button>
       </div>
       <div v-if="edit?.order === o.id" class="row">
-        <label
-          >{{ label(edit.from) }} 换至
-          <select aria-label="目标座位" v-model="target">
-            <option value="">
-              {{ options.length ? "选择空座" : "暂无可换空座" }}
-            </option>
-            <option v-for="p in options" :key="p.id" :value="p.id">
-              {{ label(p) }} {{ p.note }}
-            </option>
-          </select></label
-        >
-        <button
-          class="primary"
+        <div class="move-label">
+          <span>{{ label(edit.from) }} 换至</span>
+          <ElSelect
+            aria-label="目标座位"
+            data-testid="move-target-select"
+            v-model="target"
+            :teleported="false"
+            :placeholder="options.length ? '选择空座' : '暂无可换空座'"
+            style="min-width: 180px; flex: 1"
+          >
+            <ElOption
+              v-for="p in options"
+              :key="p.id"
+              :value="p.id"
+              :label="`${label(p)} ${p.note || ''}`.trim()"
+            />
+          </ElSelect>
+        </div>
+        <ElButton
+          type="primary"
+          size="small"
           :disabled="busy || !options.some((p) => p.id === target)"
           @click="move"
         >
           确认换座
-        </button>
+        </ElButton>
       </div>
     </section>
   </Sheet>

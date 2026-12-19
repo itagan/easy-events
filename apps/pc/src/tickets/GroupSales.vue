@@ -1,5 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import {
+  ElButton,
+  ElCollapse,
+  ElCollapseItem,
+  ElOption,
+  ElSelect,
+} from "element-plus";
+import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/collapse/style/css";
+import "element-plus/es/components/collapse-item/style/css";
+import "element-plus/es/components/option/style/css";
+import "element-plus/es/components/select/style/css";
 import { seats } from "@itagan/venue-engine/layout";
 import { type Plan } from "@itagan/venue-engine";
 import type { SaleGroup } from "@ep/scenarios/performance";
@@ -7,6 +19,7 @@ import type { SaleGroup } from "@ep/scenarios/performance";
 const props = defineProps<{ map: Plan }>();
 const groups = defineModel<SaleGroup[]>({ default: () => [] });
 const key = ref("");
+const activePanel = ref<string[]>([]);
 const options = computed(() =>
   props.map.areas.flatMap((area) =>
     area.blocks
@@ -41,59 +54,44 @@ function add(mode: SaleGroup["mode"]) {
 </script>
 
 <template>
-  <details class="sale-groups">
-    <summary>桌席与包厢 · {{ groups.length }} 组</summary>
-    <p>默认单座售卖。选择一张桌或一个独立排块作为整组，按各座票价合计。</p>
-    <select v-model="key" aria-label="组合座席">
-      <option v-for="o in options" :key="o.id" :value="o.id">
-        {{ o.name }}
-      </option>
-    </select>
-    <div v-if="selected" class="actions">
-      <span>{{ members.length }} 座</span>
-      <button
-        type="button"
-        :disabled="members.length < 2"
-        @click="add('whole')"
+  <ElCollapse v-model="activePanel" class="sale-groups">
+    <ElCollapseItem :title="`桌席与包厢 · ${groups.length} 组`" name="groups">
+      <p>默认单座售卖。选择一张桌或一个独立排块作为整组，按各座票价合计。</p>
+      <ElSelect
+        v-model="key"
+        aria-label="组合座席"
+        data-testid="sale-group-select"
+        style="width: 100%"
       >
-        仅整组
-      </button>
-      <button
-        type="button"
-        :disabled="members.length < 2"
-        @click="add('mixed')"
-      >
-        单座与整组
-      </button>
-    </div>
-    <div v-for="(g, i) in groups" :key="g.members[0]" class="actions">
-      <span
-        >{{ g.name }} · {{ g.members.length }} 座 ·
-        {{ g.mode === "whole" ? "仅整组" : "混售" }}</span
-      >
-      <button type="button" @click="groups = groups.filter((_, n) => n !== i)">
-        恢复单座
-      </button>
-    </div>
-  </details>
+        <ElOption v-for="o in options" :key="o.id" :value="o.id" :label="o.name" />
+      </ElSelect>
+      <div v-if="selected" class="actions">
+        <span>{{ members.length }} 座</span>
+        <ElButton size="small" :disabled="members.length < 2" @click="add('whole')">
+          仅整组
+        </ElButton>
+        <ElButton size="small" :disabled="members.length < 2" @click="add('mixed')">
+          单座与整组
+        </ElButton>
+      </div>
+      <div v-for="(g, i) in groups" :key="g.members[0]" class="actions">
+        <span
+          >{{ g.name }} · {{ g.members.length }} 座 ·
+          {{ g.mode === "whole" ? "仅整组" : "混售" }}</span
+        >
+        <ElButton size="small" @click="groups = groups.filter((_, n) => n !== i)">
+          恢复单座
+        </ElButton>
+      </div>
+    </ElCollapseItem>
+  </ElCollapse>
 </template>
 
 <style scoped>
 .sale-groups {
   margin: 12px 0;
-  padding: 12px;
-  border: 1px solid #d8e3e1;
   border-radius: 8px;
   font-size: 13px;
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-select {
-  width: 100%;
-  max-width: 100%;
-  padding: 6px;
 }
 .actions {
   display: flex;
