@@ -1,7 +1,7 @@
 import { groupIssue } from "@ep/scenarios/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
-import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
+import { toVenueDocument, type Plan } from "@ep/venue-sdk";
 import { requireAdmin } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
@@ -31,6 +31,14 @@ export interface WireWorkspace {
   plan: Plan;
   revision: number;
   bindings: { map: Plan; show: WireShow }[];
+}
+
+function checkedDocument(plan: Plan) {
+  try {
+    return toVenueDocument(plan);
+  } catch (error) {
+    throw new ApiError(422, "VALIDATION_FAILED", error instanceof Error ? error.message : "座位图无效");
+  }
 }
 
 export const plansRoute = new Hono();
@@ -87,12 +95,9 @@ plansRoute.put("/:planId", async (c) => {
   if (!body?.plan || body.plan.id !== planId) {
     throw new ApiError(422, "VALIDATION_FAILED", "路径 planId 与正文 plan.id 不一致");
   }
-  const err = identityError(body.plan);
-  if (err) {
-    throw new ApiError(422, "VALIDATION_FAILED", err);
-  }
-  // Validate plan projection via shared SDK
-  toVenueDocument(body.plan);
+  checkedDocument(body.plan);
+  if (!Array.isArray(body.bindings))
+    throw new ApiError(422, "VALIDATION_FAILED", "场次列表格式无效");
 
   const clientRev = Number(body.revision ?? 0);
   if (!Number.isInteger(clientRev) || clientRev < 0) {
@@ -125,12 +130,13 @@ plansRoute.put("/:planId", async (c) => {
       [planId, body.plan.name || planId, JSON.stringify(body.plan), updatedRev],
     );
 
-    const bindings = Array.isArray(body.bindings) ? body.bindings : [];
+    const bindings = body.bindings;
+    const seen = new Set<string>();
     for (const b of bindings) {
-      if (!b?.map || !b?.show?.id) continue;
-      const mapErr = identityError(b.map);
-      if (mapErr) throw new ApiError(422, "VALIDATION_FAILED", mapErr);
-      const doc = toVenueDocument(b.map);
+      if (b?.map?.id !== planId || !b?.show?.id || seen.has(b.show.id))
+        throw new ApiError(422, "VALIDATION_FAILED", "场次与图不匹配，或场次重复");
+      seen.add(b.show.id);
+      const doc = checkedDocument(b.map);
       const invalid = groupIssue(b.show.saleGroups,doc.seats.map(s=>s.id),b.show.limit);
       if (invalid) throw new ApiError(422,"VALIDATION_FAILED",invalid);
 

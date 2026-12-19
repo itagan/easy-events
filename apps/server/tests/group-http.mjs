@@ -58,6 +58,18 @@ try {
   });
   const cat = await buyer.getCatalog(id);
   assert.deepEqual(cat.show.saleGroups, show.saleGroups);
+  const invalid = structuredClone(plan);
+  invalid.areas[0].blocks[0].rotation = null;
+  for (const [root, map] of [[invalid, plan], [plan, invalid]]) {
+    const rejected = await fetch(baseUrl + "/plans/" + plan.id, {
+      method: "PUT",
+      headers: { Authorization: "Bearer dev-pc", "Content-Type": "application/json" },
+      body: JSON.stringify({plan: root, revision: 1, bindings: [{ map, show }]}),
+    });
+    assert.equal(rejected.status, 422);
+    assert.match((await rejected.json()).message, /rotation/);
+  }
+  assert.deepEqual(await buyer.getCatalog(id), cat);
   const inv = await buyer.getInventory(id);
   const quote = quoteGroup(
     members,

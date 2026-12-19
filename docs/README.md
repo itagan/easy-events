@@ -6,6 +6,7 @@
 
 |现在要做什么|从这里开始|对应代码|
 |---|---|---|
+|M0–M6 实现核对|[阶段证据和剩余工作](venue-milestones.md)|[五类样本基线](venue-baseline.md)|
 |H5 观众选座端开发交接|[技术架构、SDK 示例与验收任务](h5-handoff.md)|[H5 应用目录](../apps/h5/README.md)|
 |PC 设计产出到 H5 选座全链路 & 第三方接入|[表设计、业务扩展与未来字段演进](pc-to-h5-integration-guide.md)|[schema.sql](../apps/server/schema.sql) · [@ep/venue-sdk](../packages/venue-sdk/src/index.ts)|
 |第一次运行、定位页面|[架构与代码导航](architecture.md)|[PC 入口](../apps/pc/src/main.ts)|

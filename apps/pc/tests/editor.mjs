@@ -199,8 +199,10 @@ try {
   await button("向右镜像复制");
   await total(100);
   await input("物体名称", "座位排 1");
+  const storedPlans = await page.evaluate(() => localStorage.getItem("ep.plans.v1"));
   await click("保存");
-  await has("座号重复");
+  await page.getByRole("status").filter({ hasText: "座号重复" }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("ep.plans.v1")), storedPlans);
   await page.keyboard.press("Delete");
   await total(50);
   await page.mouse.click(534, 369);

@@ -1,18 +1,22 @@
 import {
-  identityError,
+  toVenueDocument,
   type Plan,
   type Block,
   type Seat,
   seats,
 } from "@ep/venue-model";
 export function validate(p: Plan) {
+  try {
+    toVenueDocument(p);
+  } catch (error) {
+    return error instanceof Error ? error.message : "座位图无效";
+  }
   if (!p.name.trim() || [...p.areas, ...p.bands].some((i) => !i.name.trim()))
     return "请填写图名、区域和样式组名称";
   for (const group of [p.areas, p.bands])
     if (new Set(group.map((i) => i.name.trim())).size !== group.length)
       return "区域或样式组名称重复";
-  const error = identityError(p);
-  if (error) return error;
+
   for (const a of p.areas) {
     const conflict = numberConflict(a.name, areaSeats(a.blocks));
     if (conflict) return "座号重复，请调整分区或起始编号 · " + conflict.label;

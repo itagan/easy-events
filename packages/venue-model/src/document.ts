@@ -18,22 +18,28 @@ export function identityError(plan: Plan) {
     return true;
   };
   for (const a of plan.areas) {
-    if (!a.id?.trim() || floors.has(a.id)) return "区域 ID 无效或重复";
+    if (!a.id?.trim() || floors.has(a.id))
+      return "区域 ID 无效或重复 · " + a.name + " / " + a.id;
     floors.add(a.id);
     for (const b of a.blocks) {
-      if (!reserve(b.id)) return "对象 ID 无效或重复";
+      if (!reserve(b.id))
+        return "对象 ID 无效或重复 · " + a.name + " / " + b.name + " / " + b.id;
       if (b.kind !== "rows" && b.kind !== "table") continue;
       if (
         b.seatNamespace !== undefined &&
         (typeof b.seatNamespace !== "string" || !b.seatNamespace.trim())
       )
-        return "座位命名空间无效";
+        return "座位命名空间无效 · " + a.name + " / " + b.id;
       for (let r = 0; r < (b.kind === "table" ? 1 : b.rows); r++) {
         const count = rowCount(b, r);
+        if (!Number.isSafeInteger(count) || count < 1)
+          return a.name + " / " + b.id + " 第 " + (r + 1) + " 排座位数无效";
         for (let c = 0; c < count; c++) {
           if (!reserve(seatId(b, r + "-" + c)))
             return (
               "座位 ID 无效或重复 · " +
+              seatId(b, r + "-" + c) +
+              " / " +
               a.name +
               " / " +
               b.id +
@@ -124,6 +130,7 @@ export interface VenueDocument {
 
 // One-way projection. Plan retains the parametric authoring data and style palette.
 export function toVenueDocument(plan: Plan): VenueDocument {
+  const styles = checkStructure(plan);
   if (
     plan.version !== 1 ||
     !Number.isFinite(plan.metersPerUnit) ||
@@ -160,6 +167,9 @@ export function toVenueDocument(plan: Plan): VenueDocument {
       return point;
     };
     for (const b of a.blocks) {
+      const location = a.name + " / " + b.name + " / " + b.id;
+      if (b.kind === "standing" && !styles.has(b.band))
+        throw new RangeError(location + " 引用了未知样式组");
       const shape = geometry(b);
       doc.entities.push({
         id: b.id,
@@ -194,6 +204,8 @@ export function toVenueDocument(plan: Plan): VenueDocument {
         outline: polygonPoints(b)?.map((p) => position(world(b, p), b.z)),
       });
       for (const s of shape.list) {
+        if (!styles.has(s.band))
+          throw new RangeError(location + " / " + s.id + " 引用了未知样式组");
         const point = world(b, s);
         doc.seats.push({
           rowIndex: s.rowIndex,
@@ -229,6 +241,10 @@ export function readPlan(input: unknown): {
   const plan = JSON.parse(
     typeof input === "string" ? input : (JSON.stringify(input) ?? "null"),
   ) as Plan;
+  return { plan, document: toVenueDocument(plan) };
+}
+
+function checkStructure(plan: Plan) {
   const validId = (id: unknown) =>
     typeof id === "string" && id.trim().length > 0;
   if (
@@ -243,20 +259,55 @@ export function readPlan(input: unknown): {
   const bands = new Set<string>();
   for (const band of plan.bands) {
     if (!validId(band?.id) || bands.has(band.id))
-      throw new RangeError("样式组 ID 无效或重复");
+      throw new RangeError(
+        "样式组 ID 无效或重复 · " + (band?.id ?? bands.size + 1),
+      );
     bands.add(band.id);
   }
-  for (const area of plan.areas) {
+  for (const [index, area] of plan.areas.entries()) {
     if (!validId(area?.id) || !Array.isArray(area.blocks))
-      throw new TypeError("区域或对象列表无效");
-    for (const b of area.blocks) {
+      throw new TypeError("区域或对象列表无效 · " + (index + 1));
+    if (!Number.isFinite(area.elevation))
+      throw new RangeError(area.name + " / " + area.id + " elevation 无效");
+    for (const [i, b] of area.blocks.entries()) {
       if (
         !validId(b?.id) ||
         !["rows", "table", "standing", "stage", "text", "boundary"].includes(
           b.kind,
         )
       )
-        throw new TypeError(area.name + " 存在无效对象");
+        throw new TypeError(area.name + " 第 " + (i + 1) + " 个对象无效");
+      const where = area.name + " / " + b.name + " / " + b.id;
+      for (const field of [
+        "x",
+        "y",
+        "z",
+        "rotation",
+        "height",
+        "w",
+        "h",
+      ] as const)
+        if (!Number.isFinite(b[field]))
+          throw new RangeError(where + " " + field + " 无效");
+      if (b.kind === "rows") {
+        for (const field of ["gap", "step"] as const)
+          if (!Number.isFinite(b[field]) || b[field] <= 0)
+            throw new RangeError(where + " " + field + " 必须大于零");
+        for (const field of ["extra", "curve", "rise"] as const)
+          if (!Number.isFinite(b[field]))
+            throw new RangeError(where + " " + field + " 无效");
+      }
+      for (const field of ["polygon", "path"] as const) {
+        const points = b[field];
+        if (
+          points !== undefined &&
+          (!Array.isArray(points) ||
+            points.some(
+              (p) => !Number.isFinite(p?.x) || !Number.isFinite(p?.y),
+            ))
+        )
+          throw new RangeError(where + " " + field + " 坐标无效");
+      }
       if (
         (b.kind === "rows" && (!Number.isSafeInteger(b.rows) || b.rows < 1)) ||
         (["rows", "table"].includes(b.kind) &&
@@ -267,13 +318,5 @@ export function readPlan(input: unknown): {
         throw new RangeError(area.name + " / " + b.id + " 行列或容量无效");
     }
   }
-  const document = toVenueDocument(plan);
-  for (const item of [
-    ...document.seats,
-    ...document.entities.filter((e) => e.kind === "standing"),
-  ]) {
-    if (!item.styleId || !bands.has(item.styleId))
-      throw new RangeError(item.id + " 引用了未知样式组");
-  }
-  return { plan, document };
+  return bands;
 }

@@ -239,6 +239,10 @@ async function run() {
   const bundleImport = api.importCustomPlan(decoded);
   assert.equal(bundleImport.overlapWarnings.length, 0);
   const syncedCat = await api.getCatalog("pc-custom");
+  const invalidBundle = structuredClone(pcBundle);
+  invalidBundle.plan.areas[0].blocks[0].rotation = null;
+  assert.throws(() => api.importCustomPlan(JSON.stringify(invalidBundle)), /rotation/);
+  assert.deepEqual(await api.getCatalog("pc-custom"), syncedCat);
   assert.equal(syncedCat.show.limit, 4);
   assert.equal(syncedCat.show.extra?.priceCents, 3500);
   assert.equal(priceOptions(syncedCat.show, "0")[0].unitCents, 68000);

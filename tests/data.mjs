@@ -35,6 +35,9 @@ const store = {
 const api = createMockApi(store);
 const [plan] = await api.listPlans();
 const draft = await api.getWorkspace(plan);
+const invalidPlan = structuredClone(plan);
+invalidPlan.areas[0].blocks[0].rotation = null;
+await assert.rejects(api.savePlan(invalidPlan), /rotation/);
 assert.equal(draft.revision, null);
 assert.equal(draft.bindings.length, 2);
 assert.notEqual(draft.bindings[0].map, draft.bindings[1].map);

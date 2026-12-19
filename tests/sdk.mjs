@@ -269,3 +269,34 @@ import { readPlan } from "@ep/venue-model";
   assert.throws(() => readPlan(result.document), /Plan/);
   assert.throws(() => readPlan(bad), /座位 ID/);
 }
+
+// JSON null must never silently become zero during coordinate arithmetic.
+for (const [key, value] of [
+  ["x", null],
+  ["rotation", "90"],
+  ["height", null],
+  ["gap", null],
+  ["step", 0],
+  ["rows", 1.2],
+  ["cols", -1],
+  ["extra", -8],
+]) {
+  const invalid = structuredClone(plan);
+  const target = invalid.areas[0].blocks[0];
+  target[key] = value;
+  const matches = (message) =>
+    message?.includes(target.id) && message.includes(invalid.areas[0].name);
+  assert.throws(
+    () => readPlan(invalid),
+    (e) => matches(e.message),
+  );
+  assert.ok(matches(validate(invalid)));
+}
+{
+  const duplicate = structuredClone(plan);
+  duplicate.areas[0].blocks.push(structuredClone(row));
+  assert.throws(
+    () => readPlan(duplicate),
+    (e) => e.message.includes(row.id) && e.message.includes("东看台"),
+  );
+}
