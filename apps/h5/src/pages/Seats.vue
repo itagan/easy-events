@@ -10,7 +10,7 @@ import {
   showToast,
 } from "vant";
 import { useBuyerStore } from "../session/useBuyer";
-import { countAccessible } from "../domain/cart";
+import { countAccessible, quoteGroup } from "../domain/cart";
 import type { PlaceRecord, ZoneSummary } from "../domain/places";
 import {
   formatCents,
@@ -28,6 +28,10 @@ const route = useRoute();
 const router = useRouter();
 const store = useBuyerStore();
 
+const conflictLabels=computed(()=>store.cart.filter(c=>c.conflictReason).map(c=>{
+  const p=store.places?.byId.get(c.placeId);
+  return p ? [p.sectionName,p.rowLabel,p.seatLabel].join(" ") : c.placeId;
+}).join("、"));
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 const seatMapRef = ref<InstanceType<typeof SeatMap> | null>(null);
 const mapReady = ref(false);
@@ -185,7 +189,7 @@ const sessionActions = computed(() =>
   })),
 );
 
-function handlePlacePick(placeId: string) {
+async function handlePlacePick(placeId: string) {
   if (!store.places || !store.show) return;
   const place = store.places.byId.get(placeId);
   if (!place) return;
@@ -210,6 +214,40 @@ function handlePlacePick(placeId: string) {
     return;
   }
 
+  const group=store.show.saleGroups?.find(g=>g.members.includes(placeId));
+  if (group) {
+    const show=store.show;
+    const quote=()=>quoteGroup(group.members, store.cart, store.places!, show, store.inventoryMap,lastTicketId.value);
+    const proposal=quote();
+    if (proposal.items) {
+      let single=false;
+      try {
+        await showConfirmDialog({
+          title:group.name,
+          message:group.members.length+" 座合计 "+formatCents(proposal.price)+"，按各座票价结算",
+          confirmButtonText:"整组加入",
+          cancelButtonText:group.mode==="mixed"?"只选此座":"取消",
+          closeOnClickOverlay:false,
+        });
+      } catch(action) {
+        if(group.mode!=="mixed" || action!=="cancel") return;
+        single=true;
+      }
+      if(store.show!==show || !store.places) return;
+      if(!single) {
+        const latest=quote();
+        if(!latest.items || latest.price!==proposal.price) {
+          showToast(latest.error || "票价已变化，请重新选择");
+          return;
+        }
+        store.cart=latest.items;
+        return;
+      }
+    } else if (group.mode==="whole") {
+      showToast(proposal.error);
+      return;
+    }
+  }
   if (place.companion) {
     const acc = countAccessible(store.cart, store.places);
     if (acc.companion + 1 > acc.wheelchair) {
@@ -549,12 +587,16 @@ async function handleSimClaim() {
         <span>网络已断开，已保留当前选座，恢复后自动同步库存</span>
       </div>
 
+      <div v-if="!isOffline && store.inventoryStale" class="conflict-bar" role="status">
+        <span>余票同步失败，已保留选座</span>
+        <button type="button" class="conflict-btn" @click="store.refreshInventory()">重新同步</button>
+      </div>
       <div v-if="store.overlapWarnings.length" class="overlap-bar" data-testid="overlap-warning">
         <span>⚠ {{ store.overlapWarnings[0] }}</span>
       </div>
 
-      <div v-if="store.hasConflicts" class="conflict-bar">
-        <span>部分已选座位状态已变化，请先移除冲突座位</span>
+      <div v-if="store.hasConflicts" class="conflict-bar" role="alert">
+        <span>部分已选座位状态已变化，请先移除冲突座位。{{ conflictLabels }}</span>
         <button type="button" class="conflict-btn" @click="store.clearConflicts()">
           一键移除
         </button>

@@ -1,4 +1,4 @@
-import { incompleteGroup } from "@ep/venue-sdk/performance";
+import { incompleteGroup, groupIssue } from "@ep/venue-sdk/performance";
 import { readPlan, type Plan } from "@ep/venue-sdk";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";
@@ -473,6 +473,8 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       const imported = readPlan(plan);
       plan = imported.plan;
       const doc = imported.document;
+      const issue=groupIssue(pcShow?.saleGroups,doc.seats.map(s=>s.id),pcShow?.limit??null);
+      if(issue) throw new Error(issue);
       const overlapWarnings = findStandingOverlaps(plan);
       const prevRev = catalogs.get("pc-custom")?.revision ?? 0;
       const nextCat = buildCustomCatalogFromPlan(plan, "pc-custom", prevRev + 1, pcShow);

@@ -326,3 +326,47 @@ function availableSeats(
   }
   return available;
 }
+
+export function quoteGroup(
+  members: readonly string[],
+  cart: readonly CartItem[],
+  places: PlaceIndex,
+  show: ShowConfig,
+  inv: ReadonlyMap<string, PlaceInventory>,
+  preferred?: string,
+) {
+  const trial = [...cart];
+  const group = new Set(members);
+  const ordered = members
+    .map((id) => places.byId.get(id))
+    .sort((a, b) => Number(!!a?.companion) - Number(!!b?.companion));
+  for (const p of ordered) {
+    if (!p || p.kind !== "seat" || inv.get(p.placeId)?.status !== "AVAILABLE")
+      return { error: "部分座位已不可售" } as const;
+    if (trial.some((c) => c.placeId === p.placeId)) continue;
+    const options = priceOptions(show, p.styleId).sort(
+      (a, b) => Number(b.id === preferred) - Number(a.id === preferred),
+    );
+    let reason = "未关联票种";
+    const ticket = options.find((t) => {
+      const res = validateAddOrUpdate(trial, p, t.id, 1, places, show, inv);
+      reason = res.reason ?? reason;
+      return res.ok;
+    });
+    if (!ticket) return { error: reason } as const;
+    trial.push({
+      placeId: p.placeId,
+      ticketId: ticket.id,
+      kind: "seat",
+      qty: 1,
+    });
+  }
+  return {
+    items: trial,
+    price: cartSubtotalCents(
+      trial.filter((i) => group.has(i.placeId)),
+      places,
+      show,
+    ),
+  } as const;
+}

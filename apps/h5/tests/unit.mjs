@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
 import { formatCents, priceOptions } from "../src/domain/pricing.ts";
 import {
+  quoteGroup,
   findBestContiguousSeats,
   reconcileCartWithInventory,
   validateAddOrUpdate,
@@ -101,6 +102,15 @@ async function run() {
   const stdSeats = Array.from(placesA.byId.values()).filter(
     (p) => p.kind === "seat" && p.styleId === "1" && invMapA.get(p.placeId)?.status === "AVAILABLE",
   );
+  const members=stdSeats.slice(0,2).map(s=>s.placeId);
+  const grouped={...catA.show,saleGroups:[{name:"双人包厢",mode:"whole",members}]};
+  const quote=quoteGroup(members,[],placesA,grouped,invMapA);
+  assert.equal(quote.items.length,2);
+  assert.equal(quote.price,2*priceOptions(grouped,"1")[0].unitCents);
+  assert.match(validateCheckoutPairing(quote.items.slice(1),placesA,grouped,invMapA),/整组/);
+  const unavailable=new Map(invMapA);
+  unavailable.set(members[0],{status:"SOLD"});
+  assert.ok(quoteGroup(members,[],placesA,grouped,unavailable).error);
   const studentCart = [
     { placeId: stdSeats[0].placeId, kind: "seat", ticketId: "student", qty: 1 },
     { placeId: stdSeats[1].placeId, kind: "seat", ticketId: "student", qty: 1 },

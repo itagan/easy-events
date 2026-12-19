@@ -92,6 +92,8 @@ export const useBuyerStore = defineStore("buyer", () => {
   const shows = ref<ShowSummary[]>([]);
   const showId = ref<string>("demo-a");
   const revision = ref<number>(0);
+  const inventoryStale = ref(false);
+  let refreshSeq = 0;
   const stockVersion = ref<number>(0);
 
   // Heavy geometry & indexes kept in shallowRef
@@ -223,6 +225,7 @@ export const useBuyerStore = defineStore("buyer", () => {
       const nextInvMap = new Map(finalInv.places.map((p) => [p.placeId, p]));
 
       revision.value = finalCat.revision;
+      inventoryStale.value = false;
       stockVersion.value = finalInv.stockVersion;
       document.value = finalCat.document;
       show.value = finalCat.show;
@@ -245,17 +248,22 @@ export const useBuyerStore = defineStore("buyer", () => {
   }
 
   async function refreshInventory() {
+    const request = ++refreshSeq;
     const seq = sessionSeq;
     const currentId = showId.value;
     try {
       const since = stockVersion.value > 0 ? stockVersion.value : undefined;
-      const inv = await api.getInventory(currentId, undefined, since);
+      let inv = await api.getInventory(currentId, undefined, inventoryStale.value ? undefined : since);
+      if (inv.incremental && inv.stockVersion > (since ?? 0) + 1) {
+        inv = await api.getInventory(currentId);
+      }
       if (seq !== sessionSeq || showId.value !== currentId) return;
       if (inv.revision !== revision.value) {
         await loadShow(currentId, true);
         return;
       }
       if (inv.stockVersion < stockVersion.value) return;
+      if (request === refreshSeq) inventoryStale.value = false;
       if (inv.incremental && inv.places.length === 0 && inv.stockVersion === stockVersion.value) {
         return;
       }
@@ -276,7 +284,7 @@ export const useBuyerStore = defineStore("buyer", () => {
         );
       }
     } catch {
-      // Non-fatal background refresh failure
+      if (seq === sessionSeq && request === refreshSeq) inventoryStale.value = true;
     }
   }
 
@@ -328,8 +336,9 @@ export const useBuyerStore = defineStore("buyer", () => {
   }
 
   function removeItem(placeId: string, ticketId?: string): string | null {
+    const group=show.value?.saleGroups?.find(g=>g.mode==="whole" && g.members.includes(placeId));
     cart.value = cart.value.filter((c) =>
-      ticketId
+      group ? !group.members.includes(c.placeId) : ticketId
         ? !(c.placeId === placeId && c.ticketId === ticketId)
         : c.placeId !== placeId,
     );
@@ -340,7 +349,12 @@ export const useBuyerStore = defineStore("buyer", () => {
   }
 
   function clearConflicts() {
-    cart.value = cart.value.filter((c) => !c.conflictReason);
+    const invalid=new Set(cart.value.filter(c=>c.conflictReason).map(c=>c.placeId));
+    for(const group of show.value?.saleGroups??[]) {
+      if(group.mode==="whole" && group.members.some(id=>invalid.has(id)))
+        for(const id of group.members) invalid.add(id);
+    }
+    cart.value = cart.value.filter(c=>!invalid.has(c.placeId));
   }
 
   async function checkoutLock(): Promise<LockReceipt> {
@@ -548,6 +562,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     shows,
     showId,
     revision,
+    inventoryStale,
     stockVersion,
     document,
     show,
