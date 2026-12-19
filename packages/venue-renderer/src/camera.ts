@@ -109,7 +109,9 @@ export class CameraContainer extends Container {
           e.ctrlKey && allowPinch
             ? Math.exp(-e.deltaY * 0.01)
             : Math.pow(1.0015, -e.deltaY);
-        const next = this.clampScale((this.scale.x || 1) * factor);
+        const prev = this.scale.x || 1;
+        const next = this.clampScale(prev * factor);
+        if (next === prev) return;
         this.scale.set(next);
         this.position.set(sx - anchor.x * next, sy - anchor.y * next);
         this.emit("zoomed", this);

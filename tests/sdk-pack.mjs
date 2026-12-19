@@ -72,11 +72,14 @@ try {
     for (const path of ["meeting", "performance"]) {
       await assert.rejects(import("@ep/venue-sdk/" + path), {code:"ERR_PACKAGE_PATH_NOT_EXPORTED"});
     }
-    import { clockwiseDegToYawRad, yawRadToClockwiseDeg } from "@ep/venue-sdk/geometry";
+    import { clockwiseDegToYawRad, yawRadToClockwiseDeg, gridStep, viewportCull } from "@ep/venue-sdk/geometry";
     for (const deg of [-135, -90, -15, 0, 15, 45, 90, 135]) {
       assert.equal(yawRadToClockwiseDeg(clockwiseDegToYawRad(deg)), deg);
     }
     assert.equal(clockwiseDegToYawRad(90), -Math.PI / 2);
+    assert.equal(gridStep(0.05), 2);
+    assert.equal(gridStep(0.2), 5);
+    assert.equal(viewportCull([{minX:0,maxX:2,minZ:0,maxZ:2},{minX:20,maxX:25,minZ:20,maxZ:25}],{x:0,z:0,width:10,depth:10}).length, 1);
     assert.equal(typeof sdk.validateVenueDocument, "function");
   `,
   ]);

@@ -232,8 +232,16 @@ export function createPixiViewer(data: VenueDocument) {
       renderedOverlayKey = "";
       return;
     }
-    const showLabels = view.scale.x >= 0.85;
-    const key = `${floor}|${overlayVersion}|${showLabels ? 1 : 0}`;
+    const scaleX = view.scale.x || 1;
+    const showLabels = scaleX >= 0.85;
+    // Quantize overscan rect so small pans don't trigger unnecessary text rebuilds.
+    const unitSize = 192 / scaleX;
+    const edge = (px: number) => Math.floor(px / 192) * unitSize;
+    const minX = edge(-view.x) - unitSize;
+    const minY = edge(-view.y) - unitSize;
+    const maxX = edge(app.screen.width - view.x) + 2 * unitSize;
+    const maxY = edge(app.screen.height - view.y) + 2 * unitSize;
+    const key = `${floor}|${overlayVersion}|${showLabels ? 1 : 0}|${minX}|${minY}|${maxX}|${maxY}`;
     if (key === renderedOverlayKey) {
       overlayLayer.visible = true;
       return;
@@ -244,13 +252,14 @@ export function createPixiViewer(data: VenueDocument) {
     for (const child of overlayLabels.removeChildren()) {
       child.destroy();
     }
-    const px = 1 / (view.scale.x || 1);
+    const px = 1 / scaleX;
     const strokeW = Math.min(3, Math.max(1.2, 2 * px));
     for (const [id, ov] of overlays) {
       const seat = model.getSeat(id);
       if (!seat || seat.floorId !== floor) continue;
       const sx = seat.position.x / metersPerUnit;
       const sy = seat.position.z / metersPerUnit;
+      if (sx < minX || sx > maxX || sy < minY || sy > maxY) continue;
       if (ov.ringColor) {
         overlayGfx
           .circle(sx, sy, 11)

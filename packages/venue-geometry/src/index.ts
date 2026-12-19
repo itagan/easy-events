@@ -5,7 +5,12 @@ export * from "./spatial-index";
 export { visibleSvgViewport, type Viewport } from "./fit";
 export { pointDistance } from "./measure";
 export { rulerTicks } from "./ruler";
-export { fitViewport, focusViewport } from "./fit";
+export {
+  fitViewport,
+  focusViewport,
+  viewportCull,
+  gridStep,
+} from "./fit";
 export {
   pointerRotation,
   clockwiseDegToYawRad,
