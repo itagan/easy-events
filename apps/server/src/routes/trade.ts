@@ -268,6 +268,7 @@ tradeRoute.delete("/shows/:showId/locks/:lockId", async (c) => {
   const lockId = c.req.param("lockId");
 
   const result = await withTx(async (conn) => {
+    await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM locks WHERE lock_id = ? AND show_id = ? FOR UPDATE`,
       [lockId, showId],
@@ -336,7 +337,6 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
 
     await sweepExpiredLocks(conn, showId);
 
-    await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
     const [lockRows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM locks WHERE lock_id = ? AND show_id = ? FOR UPDATE`,
       [body.lockId, showId],
