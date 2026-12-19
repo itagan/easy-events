@@ -268,6 +268,8 @@ export function relocate(
   const { map, show } = binding;
   if (!operator && !canMove(show, Date.now())) throw Error("当前不可自助换座");
   const order = data.orders[orderId];
+  const whole = wholeSeatIds(show.saleGroups);
+  if (whole.has(from) || whole.has(to)) throw Error("整组专售座位不能单独换座");
   const item = order?.items.find((i) => i.id === from);
   const places = inventory(map);
   const p = places.find((p) => p.id === from),

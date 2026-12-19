@@ -139,6 +139,7 @@ import {
   rowIndex,
   rowText,
 } from "@ep/venue-model";
+import { inspectShow, type Finding } from "./tickets/preflight";
 import { readPlan, type Plan } from "@ep/venue-model";
 import { useData, type Workspace } from "./data";
 const props = defineProps<{ snapshot?: Plan; plans?: Plan[] }>();
@@ -201,6 +202,15 @@ const h5Origin = ref("http://localhost:5181");
 const h5Target = ref<"seats" | "detail">("seats");
 const h5Json = ref("");
 const h5Url = ref("");
+const findings = ref<Finding[]>([]);
+function locateFinding(item: Finding) {
+  h5Modal.value = false;
+  if (item.floor < 0) { void openTickets(); return; }
+  ed.switchArea(item.floor);
+  choose(item.seat ? "seat" : "select");
+  ed.select(item.ids);
+  focusSelection();
+}
 const h5Warnings = ref<string[]>([]);
 const h5Stats = ref<BundleStats | null>(null);
 const h5SizeText = ref("");
@@ -211,7 +221,8 @@ async function rebuildH5Bundle() {
   const selectedShow = h5Shows.value[h5ShowIndex.value];
   const stats = analyzePlanForH5(draft, selectedShow);
   h5Stats.value = stats;
-  h5Warnings.value = stats.warnings;
+  findings.value = inspectShow(draft,selectedShow);
+  h5Warnings.value = stats.warnings.filter(w=>!findings.value.some(i=>w.startsWith(i.message)));
   const bundle: PcH5Bundle = {
     schema: "ep-pc-h5-v1",
     plan: draft,
@@ -2619,6 +2630,13 @@ function restoreSeats(key?: string) {
           </div>
         </div>
       </div>
+      <div v-if="findings.length" class="preflight">
+        <strong>导出前检查 · {{ findings.length }} 项</strong>
+        <div v-for="(item,n) in findings" :key="n">
+          <span>{{ item.message }}</span>
+          <ElButton size="small" @click="locateFinding(item)">{{ item.floor < 0 ? '检查票务' : '定位' }}</ElButton>
+        </div>
+      </div>
       <ElAlert
         v-for="(w, idx) in h5Warnings"
         :key="idx"
@@ -2707,6 +2725,8 @@ function restoreSeats(key?: string) {
   </ElDialog>
 </template>
 <style scoped>
+.preflight { background: #fff7e8; color: #82470f; padding: 12px; border-radius: 8px; max-height: 180px; overflow: auto; }
+.preflight > div { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 12px; }
 .path-board {
   position: absolute;
   inset: 0;

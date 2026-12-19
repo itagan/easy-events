@@ -105,7 +105,7 @@ export function createMockApi(store: MockStorage = browserStorage): DataApi {
             ids = new Set<string>();
           for (const next of bindings) {
             const { show, map } = next;
-            const issue = validateShow(show) || validate(map);
+            const issue = validateShow(show,map) || validate(map);
             if (issue) throw Error(issue);
             if (
               map.id !== plan.id ||

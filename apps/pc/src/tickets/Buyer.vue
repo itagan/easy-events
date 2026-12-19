@@ -376,10 +376,15 @@ function switchArea(index: number) {
   refresh();
   warning.value = "";
 }
+function removeSelection(id:string) {
+  const group=props.show.saleGroups?.find(g=>g.mode==="whole" && g.members.includes(id));
+  const ids=new Set(group?.members??[id]);
+  cart.value=cart.value.filter(i=>!ids.has(i.place.id));
+}
 function pick(p: Place, confirmed = false) {
   warning.value = "";
   if (!p.standing && chosen.value.has(p.id)) {
-    cart.value = cart.value.filter((i) => i.place.id !== p.id);
+    removeSelection(p.id);
     return;
   }
   if (filter.value && filter.value !== p.band) {
@@ -400,6 +405,31 @@ function pick(p: Place, confirmed = false) {
   ) {
     warning.value = "站区余量不足";
     return;
+  }
+  const group = props.show.saleGroups?.find(g=>g.members.includes(p.id));
+  if(group && !confirmed) {
+    const trial=cart.value.map(i=>({...i}));
+    const offer=remaining();
+    let reason="";
+    for(const id of group.members) {
+      if(chosen.value.has(id)) continue;
+      const member=byId.get(id);
+      if(!member || blocked(member)) {reason="有座位不可售";break;}
+      reason=addItem(offer,trial,member,preferred.value)||"";
+      if(reason) break;
+    }
+    if(!reason) {
+      const groupItems=trial.filter(i=>group.members.includes(i.place.id));
+      const label=group.name+" · "+groupItems.length+" 座合计 "+money(totalCents(offer,groupItems)/100);
+      if(confirm(label+"，整组加入？"+(group.mode==="mixed"?"取消则只选当前座位。":""))) {
+        cart.value=trial;
+        return;
+      }
+      if(group.mode==="whole") return;
+    } else if(group.mode==="whole") {
+      warning.value=group.name+" 无法整组购买，"+reason;
+      return;
+    }
   }
   if (!confirmed && (p.companion || p.accessible) && available(p.band)) {
     detail.value = p;
@@ -461,7 +491,8 @@ function changeTicket(i: Item, e: Event) {
   warning.value = "";
 }
 function remove(i: Item) {
-  if (--i.qty <= 0) cart.value.splice(cart.value.indexOf(i), 1);
+  if (!i.place.standing) removeSelection(i.place.id);
+  else if (--i.qty <= 0) cart.value.splice(cart.value.indexOf(i), 1);
   warning.value = "";
 }
 scene.onPick((id) => {

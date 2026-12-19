@@ -8,6 +8,7 @@ import { clone, validate } from "@ep/venue-core";
 import App from "../App.vue";
 import type { Workspace } from "../data";
 const editing = ref(false);
+import GroupSales from "./GroupSales.vue";
 import Buyer from "./Buyer.vue";
 import {
   officeShow,
@@ -113,7 +114,7 @@ const unlinked = computed(() =>
   ),
 );
 const mapError = computed(() => validate(map.value));
-const issue = computed(() => validateShow(show.value) || mapError.value);
+const issue = computed(() => validateShow(show.value,map.value) || mapError.value);
 function sync() {
   if (
     binding.value.custom &&
@@ -170,7 +171,7 @@ async function save() {
   if (saving.value) return;
   const names = new Set<string>();
   for (const [i, record] of records.value.entries()) {
-    const issue = validateShow(record.show) || validate(record.map);
+    const issue = validateShow(record.show,record.map) || validate(record.map);
     if (issue || names.has(record.show.name.trim())) {
       index.value = i;
       message.value = issue || "场次名称重复";
@@ -449,6 +450,7 @@ onBeforeUnmount(() => {
             v-model="show.preventSingles"
           />避免留下单个空座</label
         >
+        <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
         <p>同区同价位仍有不留孤座的连座方案时，核单前提示调整。</p>
         <label
           >开场时间（本地时间）<input

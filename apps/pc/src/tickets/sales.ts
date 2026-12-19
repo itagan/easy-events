@@ -1,4 +1,4 @@
-import { bestRun, wholeSeatIds } from "@ep/venue-model/performance";
+import { bestRun, wholeSeatIds, groupIssue } from "@ep/venue-model/performance";
 import { type Plan, seats, world, uid, stageMetric } from "@ep/venue-model";
 export type Ticket = {
   id: string;
@@ -67,7 +67,17 @@ export function priceOptions(show: Show, band: string) {
     .filter((t) => Object.hasOwn(links, t.id))
     .map((t) => ({ ...t, price: links[t.id] ?? t.price }));
 }
-export function validateShow(show: Show) {
+export function validateShow(show: Show, plan?: Plan) {
+  if (plan && show.saleGroups?.length) {
+    const issue = groupIssue(
+      show.saleGroups,
+      inventory(plan)
+        .filter((p) => !p.standing)
+        .map((p) => p.id),
+      show.limit,
+    );
+    if (issue) return issue;
+  }
   const price = (n: number) =>
     Number.isFinite(n) &&
     n >= 0 &&
