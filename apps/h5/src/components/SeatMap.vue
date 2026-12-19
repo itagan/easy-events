@@ -95,8 +95,16 @@ defineExpose({
 .seat-map-host {
   width: 100%;
   height: 100%;
+  max-width: 100%;
+  overflow: hidden;
   position: relative;
   touch-action: none;
   background: #eef1f6;
+}
+
+.seat-map-host :deep(canvas) {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
 }
 </style>
