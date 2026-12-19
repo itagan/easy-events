@@ -7,6 +7,7 @@
 |现在要做什么|从这里开始|对应代码|
 |---|---|---|
 |H5 观众选座端开发交接|[技术架构、SDK 示例与验收任务](h5-handoff.md)|[H5 应用目录](../apps/h5/README.md)|
+|PC 设计产出到 H5 选座全链路 & 第三方接入|[表设计、业务扩展与未来字段演进](pc-to-h5-integration-guide.md)|[schema.sql](../apps/server/schema.sql) · [@ep/venue-sdk](../packages/venue-sdk/src/index.ts)|
 |第一次运行、定位页面|[架构与代码导航](architecture.md)|[PC 入口](../apps/pc/src/main.ts)|
 |确认已经支持哪些操作、怎样验收|[功能与交互](interactions.md)|[编辑器](../apps/pc/src/App.vue) · [票务](../apps/pc/src/tickets/TicketStudio.vue)|
 |理解排座、三维参数、定价和库存|[数据字典](model.md)|[Plan](../packages/venue-model/src/index.ts) · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
