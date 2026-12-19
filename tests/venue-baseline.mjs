@@ -176,3 +176,25 @@ assert.equal(incompleteGroup([{ ...group, mode: "mixed" }], ["a"]), undefined);
   assert.equal(quote.price,totalCents(show,pc));
   assert.equal(quote.price,0);
 }
+
+{
+  const plan = createVenueTemplate("镜框剧场");
+  const doc = readPlan(plan).document;
+  const ids = doc.seats.slice(0, 3).map(s => s.id);
+  const show = {limit: 6, tickets: [], links: {}, saleGroups:[
+    {name:"甲包厢",mode:"mixed",members:[...ids,"missing"]},
+    {name:"乙包厢",mode:"whole",members:[ids[0],ids[1]]},
+    {name:"已拆除",mode:"whole",members:["old-a","old-b"]},
+  ]};
+  const issues = inspectShow(plan,show).filter(i=>i.blocking);
+  assert.equal(issues.length,3);
+  assert.deepEqual(issues[0].ids,ids);
+  assert.ok(issues[0].seat && issues[0].floor===0);
+  assert.match(issues[1].message,/乙包厢/);
+  assert.equal(issues[2].floor,-1);
+  assert.deepEqual(issues[2].ids,[]);
+  const upper = doc.seats.find(s=>s.floorId !== doc.seats[0].floorId);
+  const across = {name:"跨层",mode:"mixed",members:[ids[0],upper.id,"gone"]};
+  assert.deepEqual(inspectShow(plan,{...show,saleGroups:[across]}).filter(i=>i.blocking)
+    .map(i=>[i.floor,i.ids]), [[0,[ids[0]]],[1,[upper.id]]]);
+}

@@ -4,7 +4,7 @@ import {
   toVenueDocument,
   type Plan,
 } from "@ep/venue-model";
-import { groupIssue } from "@ep/scenarios/performance";
+import { groupProblems } from "@ep/scenarios/performance";
 import { priceOptions, type Show } from "./sales";
 
 export interface Finding {
@@ -12,6 +12,7 @@ export interface Finding {
   floor: number;
   ids: string[];
   seat: boolean;
+  blocking?: boolean;
 }
 
 export function inspectShow(plan: Plan, show: Show) {
@@ -55,12 +56,48 @@ export function inspectShow(plan: Plan, show: Show) {
       seat: "entityId" in p,
     });
   }
-  const invalid = groupIssue(
-    show.saleGroups,
-    doc.seats.map((s) => s.id),
-    show.limit,
-  );
-  if (invalid)
-    findings.push({ message: invalid, floor: -1, ids: [], seat: false });
+  if (show.saleGroups !== undefined) {
+    const floorBySeat = new Map(doc.seats.map((s) => [s.id, s.floorId]));
+    const problems = groupProblems(
+      show.saleGroups,
+      floorBySeat.keys(),
+      show.limit,
+    );
+    for (const problem of problems) {
+      if (!problem.members.length) {
+        findings.push({
+          message: problem.message,
+          floor: -1,
+          ids: [],
+          seat: false,
+          blocking: true,
+        });
+        continue;
+      }
+      const byFloor = new Map<string, string[]>();
+      for (const id of problem.members) {
+        const key = floorBySeat.get(id)!;
+        const list = byFloor.get(key) ?? [];
+        list.push(id);
+        byFloor.set(key, list);
+      }
+      for (const [key, ids] of byFloor) {
+        const floor = plan.areas.findIndex((a) => a.id === key);
+        findings.push({
+          message:
+            problem.message +
+            " · " +
+            plan.areas[floor].name +
+            " 可定位 " +
+            ids.length +
+            " 座",
+          floor,
+          ids,
+          seat: true,
+          blocking: true,
+        });
+      }
+    }
+  }
   return [...findings, ...missing.values()];
 }

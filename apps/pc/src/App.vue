@@ -139,6 +139,7 @@ import {
   rowIndex,
   rowText,
 } from "@ep/venue-model";
+import PreflightList from "./tickets/PreflightList.vue";
 import { inspectShow, type Finding } from "./tickets/preflight";
 import { readPlan, type Plan } from "@ep/venue-model";
 import { useData, type Workspace } from "./data";
@@ -234,7 +235,7 @@ async function rebuildH5Bundle() {
     plan: draft,
     show: selectedShow,
   };
-  if (findings.value.some(f => f.floor < 0)) return;
+  if (findings.value.some(f => f.blocking)) return;
   const url = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
   if (request !== exportRequest) return;
   h5Json.value = JSON.stringify(bundle, null, 2);
@@ -276,8 +277,9 @@ async function openH5Export() {
     h5Shows.value = ws.bindings.length
       ? ws.bindings.map((b) => b.show)
       : [newShow(draft, 0)];
-  } catch {
-    h5Shows.value = [newShow(draft, 0)];
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "读取场次失败，请重试");
+    return;
   }
   h5ShowIndex.value = 0;
   await rebuildH5Bundle();
@@ -2639,13 +2641,7 @@ function restoreSeats(key?: string) {
           </div>
         </div>
       </div>
-      <div v-if="findings.length" class="preflight">
-        <strong>导出前检查 · {{ findings.length }} 项</strong>
-        <div v-for="(item,n) in findings" :key="n">
-          <span>{{ item.message }}</span>
-          <ElButton size="small" @click="locateFinding(item)">{{ item.floor < 0 ? '检查票务' : '定位' }}</ElButton>
-        </div>
-      </div>
+      <PreflightList :findings="findings" @locate="locateFinding" />
       <ElAlert
         v-for="(w, idx) in h5Warnings"
         :key="idx"
@@ -2656,6 +2652,7 @@ function restoreSeats(key?: string) {
       <div style="display: flex; align-items: center; gap: 8px">
         <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">关联场次规则</span>
         <select
+          aria-label="关联场次规则"
           v-model.number="h5ShowIndex"
           style="flex: 1; height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid #dcdfe6"
           @change="rebuildH5Bundle"
@@ -2736,8 +2733,6 @@ function restoreSeats(key?: string) {
   </ElDialog>
 </template>
 <style scoped>
-.preflight { background: #fff7e8; color: #82470f; padding: 12px; border-radius: 8px; max-height: 180px; overflow: auto; }
-.preflight > div { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 12px; }
 .path-board {
   position: absolute;
   inset: 0;

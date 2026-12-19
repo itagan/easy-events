@@ -117,29 +117,53 @@ export interface SaleGroup {
   members: string[];
 }
 
+export interface GroupProblem {
+  message: string;
+  members: string[];
+}
+
+export function groupProblems(
+  groups: readonly SaleGroup[] | undefined,
+  seats: Iterable<string>,
+  limit: number | null,
+): GroupProblem[] {
+  if (groups === undefined) return [];
+  if (!Array.isArray(groups)) return [{ message: "组合配置无效", members: [] }];
+  const available = new Set(seats);
+  const used = new Set<string>();
+  const problems: GroupProblem[] = [];
+  for (const [index, group] of groups.entries()) {
+    const members: string[] = Array.isArray(group?.members)
+      ? group.members
+      : [];
+    const valid = new Set<string>();
+    const name = typeof group?.name === "string" ? group.name.trim() : "";
+    let message = "";
+    if (
+      !name ||
+      !["whole", "mixed"].includes(group?.mode) ||
+      members.length < 2
+    )
+      message = "第 " + (index + 1) + " 组的组合名称、模式或成员无效";
+    else if (limit !== null && members.length > limit)
+      message = name + " 人数超过场次限购，请调整限购或组合";
+    for (const id of members) {
+      if (!available.has(id) || used.has(id))
+        message ||= name + " 含重复或失效座位 " + id;
+      if (available.has(id)) valid.add(id);
+      used.add(id);
+    }
+    if (message) problems.push({ message, members: [...valid] });
+  }
+  return problems;
+}
+
 export function groupIssue(
   groups: readonly SaleGroup[] | undefined,
   seats: Iterable<string>,
   limit: number | null,
 ) {
-  if (groups === undefined) return;
-  if (!Array.isArray(groups)) return "组合配置无效";
-  const available = new Set(seats);
-  for (const g of groups) {
-    if (
-      !g ||
-      typeof g.name !== "string" ||
-      !g.name.trim() ||
-      !["whole", "mixed"].includes(g.mode) ||
-      !Array.isArray(g.members) ||
-      g.members.length < 2
-    )
-      return "组合名称、模式或成员无效";
-    if (limit !== null && g.members.length > limit)
-      return g.name + " 人数超过场次限购，请调整限购或组合";
-    for (const id of g.members)
-      if (!available.delete(id)) return g.name + " 含重复或失效座位 " + id;
-  }
+  return groupProblems(groups, seats, limit)[0]?.message;
 }
 
 export function incompleteGroup(
