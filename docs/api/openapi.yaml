@@ -1149,6 +1149,20 @@ components:
           format: date-time
         allowMove:
           type: boolean
+        saleGroups:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, mode, members]
+            properties:
+              name: { type: string, minLength: 1 }
+              mode: { type: string, enum: [whole, mixed] }
+              members:
+                type: array
+                minItems: 2
+                uniqueItems: true
+                items: { type: string }
         preventSingles:
           type: boolean
         extra:
@@ -1292,6 +1306,20 @@ components:
               format: date-time
             allowMove:
               type: boolean
+            saleGroups:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, mode, members]
+                properties:
+                  name: { type: string, minLength: 1 }
+                  mode: { type: string, enum: [whole, mixed] }
+                  members:
+                    type: array
+                    minItems: 2
+                    uniqueItems: true
+                    items: { type: string }
             preventSingles:
               type: boolean
             extra:

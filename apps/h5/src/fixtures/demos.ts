@@ -259,6 +259,7 @@ export function buildCustomCatalogFromPlan(
     startsAt: pcShow?.startsAt || "2026-12-28T19:30:00+08:00",
     timeZone: "Asia/Shanghai",
     limit: pcShow ? (pcShow.limit ?? null) : 6,
+    saleGroups: pcShow?.saleGroups,
     preventSingles: pcShow ? !!pcShow.preventSingles : true,
     extra: pcShow?.extra
       ? { name: pcShow.extra.name, priceCents: toCents(pcShow.extra.price) }

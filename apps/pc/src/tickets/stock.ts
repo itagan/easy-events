@@ -1,4 +1,8 @@
-import { orphanChecker } from "@ep/venue-model/performance";
+import {
+  incompleteGroup,
+  orphanChecker,
+  wholeSeatIds,
+} from "@ep/venue-model/performance";
 import { uid, type Plan } from "@ep/venue-model";
 import {
   inventory,
@@ -87,6 +91,11 @@ export function conflicts(
   cart: Item[],
   used: ReturnType<typeof usage>,
 ) {
+  const incomplete = incompleteGroup(
+    show.saleGroups,
+    cart.map((i) => i.place.id),
+  );
+  if (incomplete) return incomplete;
   if (balance(cart) < 0) return "每个陪同座位需配一个轮椅位";
   if (show.limit && cart.reduce((n, i) => n + i.qty, 0) > show.limit)
     return "超过场次限购";
@@ -135,9 +144,11 @@ export function orphanRule(
   occupied: Map<string, number>,
 ) {
   if (!show.preventSingles) return () => false;
+  const whole = wholeSeatIds(show.saleGroups);
   const check = orphanChecker(
     places.filter(
       (p) =>
+        !whole.has(p.id) &&
         !p.standing &&
         !p.accessible &&
         !p.companion &&

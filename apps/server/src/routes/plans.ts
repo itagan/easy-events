@@ -1,3 +1,4 @@
+import { groupIssue } from "@ep/venue-sdk/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import { identityError, toVenueDocument, type Plan } from "@ep/venue-sdk";
@@ -12,6 +13,7 @@ export interface WireShow {
   currency: string;
   timeZone: string;
   startsAt?: string;
+  saleGroups?: import("@ep/venue-sdk/performance").SaleGroup[];
   preventSingles?: boolean;
   extra?: { name: string; priceCents: number };
   tickets: {
@@ -129,6 +131,8 @@ plansRoute.put("/:planId", async (c) => {
       const mapErr = identityError(b.map);
       if (mapErr) throw new ApiError(422, "VALIDATION_FAILED", mapErr);
       const doc = toVenueDocument(b.map);
+      const invalid = groupIssue(b.show.saleGroups,doc.seats.map(s=>s.id),b.show.limit);
+      if (invalid) throw new ApiError(422,"VALIDATION_FAILED",invalid);
 
       const startsAt = b.show.startsAt ? new Date(b.show.startsAt) : null;
       await conn.query(

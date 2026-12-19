@@ -1,4 +1,9 @@
-import { bestRun, orphanChecker } from "@ep/venue-sdk/performance";
+import {
+  bestRun,
+  orphanChecker,
+  wholeSeatIds,
+  incompleteGroup,
+} from "@ep/venue-sdk/performance";
 import type { PlaceIndex, PlaceRecord } from "./places";
 import { priceOptions, resolveUnitCents, type ShowConfig } from "./pricing";
 
@@ -232,6 +237,11 @@ export function validateCheckoutPairing(
   show?: ShowConfig | null,
   invMap?: ReadonlyMap<string, PlaceInventory>,
 ): string | null {
+  const incomplete = incompleteGroup(
+    show?.saleGroups,
+    cart.map((c) => c.placeId),
+  );
+  if (incomplete) return incomplete;
   if (cart.some((c) => !!c.conflictReason)) {
     return "购物车中存在冲突座位，请先处理后再确认";
   }
@@ -289,9 +299,11 @@ function availableSeats(
   invMap: ReadonlyMap<string, PlaceInventory>,
   show?: ShowConfig,
 ) {
+  const whole = wholeSeatIds(show?.saleGroups);
   const available = [];
   for (const place of places.byId.values()) {
     if (
+      whole.has(place.placeId) ||
       place.kind !== "seat" ||
       place.companion ||
       place.accessible ||

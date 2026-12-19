@@ -83,3 +83,18 @@ for (const name of [
   }
   console.log(name, pc.length, "1–8 人推荐一致");
 }
+
+import {
+  groupIssue,
+  incompleteGroup,
+  wholeSeatIds,
+} from "@ep/venue-sdk/performance";
+const members = ["a", "b", "c", "d", "e", "f"];
+const group = { name: "卡座", mode: "whole", members };
+assert.equal(groupIssue([group], members, 6), undefined);
+assert.match(groupIssue([group], members, 5), /限购/);
+assert.match(groupIssue([group, group], members, 6), /重复/);
+assert.deepEqual([...wholeSeatIds([group])], members);
+assert.match(incompleteGroup([group], ["a"]), /整组/);
+assert.equal(incompleteGroup([group], members), undefined);
+assert.equal(incompleteGroup([{ ...group, mode: "mixed" }], ["a"]), undefined);

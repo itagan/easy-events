@@ -24,6 +24,7 @@ export interface ShowConfig {
   startsAt?: string;
   timeZone?: string;
   limit: number | null;
+  saleGroups?: import("@ep/venue-sdk/performance").SaleGroup[];
   preventSingles?: boolean;
   extra?: { name: string; priceCents: number };
   tickets: TicketRule[];

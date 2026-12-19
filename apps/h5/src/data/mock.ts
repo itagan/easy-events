@@ -1,3 +1,4 @@
+import { incompleteGroup } from "@ep/venue-sdk/performance";
 import { readPlan, type Plan } from "@ep/venue-sdk";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";
@@ -216,6 +217,13 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     const inv = inventories.get(showId)!;
 
     // Validate limits & accessible pairing
+    const incomplete = incompleteGroup(cat.show.saleGroups,input.items.map(i=>i.placeId));
+    if (incomplete) throw new BuyerApiError(422,"VALIDATION_FAILED",incomplete);
+    const requested = new Map<string,number>();
+    for (const i of input.items) {
+      if(!Number.isSafeInteger(i.qty)||i.qty<1) throw new BuyerApiError(422,"VALIDATION_FAILED","数量无效");
+      requested.set(i.placeId,(requested.get(i.placeId)??0)+i.qty);
+    }
     const totalQty = input.items.reduce((s, it) => s + it.qty, 0);
     if (cat.show.limit !== null && totalQty > cat.show.limit) {
       throw new BuyerApiError(422, "LIMIT_EXCEEDED", `每单最多限购 ${cat.show.limit} 张`);
@@ -247,11 +255,11 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       }
       if (place.kind === "standing") {
         const rem = pInv.remaining ?? place.capacity;
-        if (reqItem.qty > rem) {
+        if (requested.get(reqItem.placeId)! > rem) {
           conflictIds.push(reqItem.placeId);
           continue;
         }
-      } else if (reqItem.qty !== 1) {
+      } else if (requested.get(reqItem.placeId)! !== 1) {
         throw new BuyerApiError(422, "VALIDATION_FAILED", "指定座数量必须为 1");
       }
       const unitCents = resolveUnitCents(cat.show, place.styleId, reqItem.ticketId);

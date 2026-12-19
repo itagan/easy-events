@@ -61,6 +61,46 @@ try {
   );
   assert.deepEqual([stock.locked, stock.sold], [0, 1]);
   console.log("50 claims, 49 conflicts, 10 order retries, 1 sale");
+  const members = toVenueDocument(plan)
+    .seats.slice(1, 7)
+    .map((s) => s.id);
+  for (const member of members)
+    await db.query(
+      "INSERT INTO inventory_places (show_id,place_id,kind) VALUES (?,?,'seat')",
+      [id, member],
+    );
+  const items = members.map((placeId) => ({
+    placeId,
+    ticketId: "full",
+    qty: 1,
+  }));
+  const setMode = (mode) =>
+    db.query("UPDATE shows SET show_json=? WHERE show_id=?", [
+      JSON.stringify({
+        ...show,
+        saleGroups: [{ name: "六人桌", mode, members }],
+      }),
+      id,
+    ]);
+  await setMode("whole");
+  assert.equal(
+    (await post("locks", "partial", { revision: 1, items: items.slice(0, 2) }))
+      .status,
+    422,
+  );
+  await setMode("mixed");
+  const claims = await Promise.all(
+    [2, 6].map((n) =>
+      post("locks", "group-" + n, { revision: 1, items: items.slice(0, n) }),
+    ),
+  );
+  assert.deepEqual(claims.map((r) => r.status).sort(), [201, 409]);
+  const [[{ n }]] = await db.query(
+    "SELECT COUNT(*) AS n FROM inventory_places WHERE show_id=? AND locked=1",
+    [id],
+  );
+  assert.equal(n, claims[0].status === 201 ? 2 : 6);
+  console.log("Whole-only validation and mixed claims passed");
 } finally {
   await db.query("DELETE FROM idempotency_keys WHERE scope_key LIKE ?", [
     "POST:/shows/" + id + "/%",

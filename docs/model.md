@@ -98,3 +98,7 @@ vip 成人每张 128 元，学生取票种原价，儿童免费。economy 没有
 ### 会务只读投影
 
 会务 v2 的西北地面原点、米制 XZ 平面保持不变，roomId 映射为楼层，rotationY 弧度转为负角度。锚点随实体旋转和平移后成为世界坐标，seatId 独立于编号。宿主传入的 available、assigned、locked、disabled 映射为 styleId，未传时回退到锚点锁。房间与特征用边界表示，设备无席位。VenueEntity.appearance.parts 可选，每项用局部中心 x、z 和正值 width、depth 描述米制桌面矩形，跟随实体旋转。省略时沿用原有整桌绘制。此扩展只用于 VenueDocument，演出 Plan 和 HTTP 契约保持不变。
+
+## 场次组合售卖
+
+可选 saleGroups 数组按场次存储名称 name、模式 mode 和成员位置 ID 列表 members。未配置时单座售卖。whole 仅整组，mixed 同时允许单座。成员不得跨组重复、使用站区或超过限购人数。购买整组按成员票价合计，沿用单座库存与限购人数，在一次锁座请求提交全部成员。没有独立整组折扣字段。旧客户端不得绕过 whole 模式拆单。

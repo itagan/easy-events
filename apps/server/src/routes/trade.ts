@@ -1,3 +1,4 @@
+import { incompleteGroup } from "@ep/venue-sdk/performance";
 import crypto from "node:crypto";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
@@ -83,6 +84,20 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       doc.entities.filter((e) => e.kind === "standing").map((e) => [e.id, e]),
     );
 
+    const incomplete = incompleteGroup(show.saleGroups, body.items.map(it=>it.placeId));
+    if (incomplete) throw new ApiError(422,"VALIDATION_FAILED",incomplete);
+    const counts = new Map<string, number>();
+    for (const item of body.items) {
+      if (!Number.isSafeInteger(item.qty) || item.qty<1 ||
+          (!seatById.has(item.placeId) && !standingById.has(item.placeId)))
+        throw new ApiError(422,"VALIDATION_FAILED","位置或数量无效");
+      counts.set(item.ticketId,(counts.get(item.ticketId)??0)+item.qty);
+    }
+    for (const ticket of show.tickets) {
+      const n=counts.get(ticket.id)??0;
+      if(n>Math.min(ticket.perOrder??Infinity,ticket.quota??Infinity))
+        throw new ApiError(422,"LIMIT_EXCEEDED",ticket.name+" 超过可购数量");
+    }
     const totalQty = body.items.reduce((s, it) => s + Number(it.qty || 0), 0);
     if (show.limit !== null && totalQty > show.limit) {
       throw new ApiError(422, "LIMIT_EXCEEDED", `每单最多限购 ${show.limit} 张`);

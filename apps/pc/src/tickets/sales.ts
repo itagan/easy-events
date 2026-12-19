@@ -1,4 +1,4 @@
-import { bestRun } from "@ep/venue-model/performance";
+import { bestRun, wholeSeatIds } from "@ep/venue-model/performance";
 import { type Plan, seats, world, uid, stageMetric } from "@ep/venue-model";
 export type Ticket = {
   id: string;
@@ -23,6 +23,7 @@ export type Show = {
     only?: string[];
   };
   extra?: { name: string; price: number };
+  saleGroups?: import("@ep/venue-model/performance").SaleGroup[];
   preventSingles?: boolean;
   tickets: Ticket[];
   // A missing key means unlinked. Null inherits the base price, zero is a free ticket.
@@ -208,8 +209,10 @@ export function recommend(
 ) {
   const taken = new Set(cart.map((i) => i.place.id));
   let best: Item[] | undefined;
+  const whole = wholeSeatIds(show.saleGroups);
   const eligible = places.filter(
     (p) =>
+      !whole.has(p.id) &&
       !p.standing &&
       !p.accessible &&
       !p.companion &&

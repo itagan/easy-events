@@ -107,3 +107,53 @@ export function orphanChecker(seats: readonly PerformanceSeat[]) {
     return false;
   };
 }
+
+/** An omitted group is sold as individual seats. A purchase always locks seat IDs. */
+export interface SaleGroup {
+  name: string;
+  mode: "whole" | "mixed";
+  members: string[];
+}
+
+export function groupIssue(
+  groups: readonly SaleGroup[] | undefined,
+  seats: Iterable<string>,
+  limit: number | null,
+) {
+  if (groups === undefined) return;
+  if (!Array.isArray(groups)) return "组合配置无效";
+  const available = new Set(seats);
+  for (const g of groups) {
+    if (
+      !g ||
+      typeof g.name !== "string" ||
+      !g.name.trim() ||
+      !["whole", "mixed"].includes(g.mode) ||
+      !Array.isArray(g.members) ||
+      g.members.length < 2
+    )
+      return "组合名称、模式或成员无效";
+    if (limit !== null && g.members.length > limit)
+      return g.name + " 人数超过场次限购，请调整限购或组合";
+    for (const id of g.members)
+      if (!available.delete(id)) return g.name + " 含重复或失效座位 " + id;
+  }
+}
+
+export function incompleteGroup(
+  groups: readonly SaleGroup[] | undefined,
+  selected: Iterable<string>,
+) {
+  if (!groups?.length) return;
+  const ids = new Set(selected);
+  for (const group of groups) {
+    if (group.mode !== "whole") continue;
+    const picked = group.members.filter((id) => ids.has(id)).length;
+    if (picked && picked !== group.members.length)
+      return group.name + " 仅支持整组购买";
+  }
+}
+
+export function wholeSeatIds(groups: readonly SaleGroup[] | undefined) {
+  return new Set(groups?.flatMap((g) => (g.mode === "whole" ? g.members : [])));
+}
