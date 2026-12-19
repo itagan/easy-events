@@ -44,6 +44,7 @@
   - `@ep/venue-sdk/editor`（`VenueEditor`）：有状态离线编辑器（内置工具与撤销栈），供 PC 及 Vue 2.7 等本地编辑宿主封装使用。
 - **通用空间扩展与旋转换算**：`VenueDocument` 支持可选的 `room?: VenueRoomBounds`（场地边界与原点声明）与 `features?: VenueSpatialFeature[]`（`boundary`/`zone`/`obstacle`/`corridor`/`entrance`/`exit` 通用空间语义）。右手系 Y 轴向上偏航角（弧度）与平面顺时针角度（度）之间的换算统一使用 `@ep/venue-sdk/geometry` 导出的 `clockwiseDegToYawRad` / `yawRadToClockwiseDeg`。
 - **静态样式与动态状态分离**：`styleId` 仅用于表达静态分类（如价位区、桌型/席位样式）；运行期动态状态（已售、锁定、已分配、停用等）应通过 `viewer.patchSeatStates` / `createSeatStateStore` 增量着色，避免改写文档或滥用 `styleId`。
+- **通用文档校验与座位覆盖层**：非 `Plan` 宿主直接构造 `VenueDocument` 时可调用根入口 `validateVenueDocument(doc)` 校验版本号、坐标系、楼层/对象/座位/要素 ID 唯一性、场地边界及引用完整性（返回首个错误文案或 `undefined`）。Viewer 提供 `setSeatOverlays` / `patchSeatOverlays`（`SeatOverlay`: `label`、`labelColor`、`ringColor`、`badgeColor`），在不改写 `VenueDocument` 或占用 `styleId` 的前提下叠加短标签、外圈高亮与角标圆点（放大后显示标签，清空时零绘制开销）。
 - **外部宿主从 `/meeting` 迁移**：将 `meetingColors`、`meetingDocument`、`meetingLayout` 迁入宿主自身适配器目录，仅依赖 `@ep/venue-sdk` 类型、`@ep/venue-sdk/geometry`、`@ep/venue-sdk/viewer` 与 `@ep/venue-sdk/objects`；动态四态改为通过 `viewer.patchSeatStates` 驱动。
 - `npm run test:sdk` 跑身份与快照回归，再通过 npm pack、临时离线安装、Node 导入、独立 TS 编译和 Chrome 挂载验证实际包。依赖本机 Chrome。临时目录自动清理。
 - `npm run verify` 包含上述检查、PC、接口和 Vue 2.7 回归。原 `npm run build:sdk` 仍用于 Vue 2.7 编辑器单文件示例。

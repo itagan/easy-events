@@ -20,4 +20,4 @@ export {
   type SeatVisualState,
   type SeatStateStore,
 } from "@ep/venue-model";
-export { createViewer } from "@ep/venue-model/viewer";
+export { createViewer, validateVenueDocument } from "@ep/venue-model/viewer";

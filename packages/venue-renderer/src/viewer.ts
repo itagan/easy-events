@@ -1,5 +1,5 @@
 import { bindPointers } from "./pointers";
-import { Application, Container } from "pixi.js";
+import { Application, Container, Graphics, Text } from "pixi.js";
 import { CameraContainer } from "./camera";
 import { createViewer } from "@ep/venue-model/viewer";
 import {
@@ -41,6 +41,21 @@ export interface FocusEntityOptions {
   padding?: number;
   /** 最大缩放比例上限，默认 2.8 */
   maxZoom?: number;
+}
+
+/**
+ * 轻量座位覆盖层：在不修改 VenueDocument 或占用 styleId 的前提下，
+ * 按 seatId 附加外圈高亮、角标圆点与短文本标签（如姓名、票价、分组标记）。
+ */
+export interface SeatOverlay {
+  /** 短标签文本（放大后显示） */
+  label?: string;
+  /** 标签文字颜色，默认 #17314d */
+  labelColor?: string;
+  /** 外圈高亮描边颜色 */
+  ringColor?: string;
+  /** 右上角角标圆点颜色 */
+  badgeColor?: string;
 }
 
 type EntityRef = {
@@ -97,6 +112,15 @@ export function createPixiViewer(data: VenueDocument) {
 
   const app = new Application();
   const layer = new Container();
+  const overlayLayer = new Container();
+  const overlayGfx = new Graphics();
+  const overlayLabels = new Container();
+  overlayLayer.addChild(overlayGfx, overlayLabels);
+  overlayLayer.eventMode = "none";
+  overlayLayer.visible = false;
+  const overlays = new Map<string, SeatOverlay>();
+  let overlayVersion = 0;
+  let renderedOverlayKey = "";
   const painted = createLayer(layer);
   const overview = createOverview();
   const seatAt = createSeatLookup();
@@ -202,6 +226,57 @@ export function createPixiViewer(data: VenueDocument) {
     floorSeatCount.set(fId, total);
   }
 
+  function drawOverlays() {
+    if (!view || overlays.size === 0) {
+      overlayLayer.visible = false;
+      renderedOverlayKey = "";
+      return;
+    }
+    const showLabels = view.scale.x >= 0.85;
+    const key = `${floor}|${overlayVersion}|${showLabels ? 1 : 0}`;
+    if (key === renderedOverlayKey) {
+      overlayLayer.visible = true;
+      return;
+    }
+    renderedOverlayKey = key;
+    overlayLayer.visible = true;
+    overlayGfx.clear();
+    for (const child of overlayLabels.removeChildren()) {
+      child.destroy();
+    }
+    const px = 1 / (view.scale.x || 1);
+    const strokeW = Math.min(3, Math.max(1.2, 2 * px));
+    for (const [id, ov] of overlays) {
+      const seat = model.getSeat(id);
+      if (!seat || seat.floorId !== floor) continue;
+      const sx = seat.position.x / metersPerUnit;
+      const sy = seat.position.z / metersPerUnit;
+      if (ov.ringColor) {
+        overlayGfx
+          .circle(sx, sy, 11)
+          .stroke({ color: ov.ringColor, width: strokeW });
+      }
+      if (ov.badgeColor) {
+        overlayGfx
+          .circle(sx + 7, sy - 7, 3.5)
+          .fill(ov.badgeColor);
+      }
+      if (showLabels && ov.label) {
+        const text = new Text({
+          text: ov.label,
+          style: {
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: 9,
+            fill: ov.labelColor ?? "#17314d",
+          },
+        });
+        text.anchor.set(0.5, 0);
+        text.position.set(sx, sy + 11);
+        overlayLabels.addChild(text);
+      }
+    }
+  }
+
   function draw() {
     frame = 0;
     if (!closed && view) {
@@ -241,6 +316,7 @@ export function createPixiViewer(data: VenueDocument) {
           view.scale.x >= 1.65,
         );
       }
+      drawOverlays();
       if (viewportDirty) {
         viewportDirty = false;
         emitViewport();
@@ -335,9 +411,12 @@ export function createPixiViewer(data: VenueDocument) {
     floorSpatial.clear();
     placeOwner.clear();
     baseBand.clear();
+    overlays.clear();
+    renderedOverlayKey = "";
     host = undefined;
     view = undefined;
     if (initialized) app.destroy(true, { children: true });
+    else overlayLayer.destroy({ children: true });
   }
 
   function hitTest(event: { clientX: number; clientY: number }): {
@@ -405,6 +484,7 @@ export function createPixiViewer(data: VenueDocument) {
       app.stage.addChild(view);
       view.addChild(overview.sprite);
       view.addChild(layer);
+      view.addChild(overlayLayer);
       view
         .wheel(app.canvas, { trackpadPinch: true })
         .clampZoom({ minScale: 0.001, maxScale: 10 });
@@ -498,6 +578,35 @@ export function createPixiViewer(data: VenueDocument) {
       changes: Iterable<readonly [string, SeatVisualState | null]>,
     ) {
       applyDirtyPlaces(stateStore.patch(changes));
+    },
+    setSeatOverlays(
+      next: ReadonlyMap<string, SeatOverlay> | Record<string, SeatOverlay>,
+    ) {
+      overlays.clear();
+      const entries =
+        next instanceof Map ? next.entries() : Object.entries(next);
+      for (const [id, ov] of entries) {
+        if (ov) overlays.set(id, { ...ov });
+      }
+      overlayVersion++;
+      redraw();
+    },
+    patchSeatOverlays(
+      changes: Iterable<readonly [string, SeatOverlay | null]>,
+    ) {
+      let changed = false;
+      for (const [id, ov] of changes) {
+        if (ov === null) {
+          if (overlays.delete(id)) changed = true;
+        } else {
+          overlays.set(id, { ...ov });
+          changed = true;
+        }
+      }
+      if (changed) {
+        overlayVersion++;
+        redraw();
+      }
     },
     focusSeat(id: string) {
       if (!view) throw new Error("Viewer is not mounted");

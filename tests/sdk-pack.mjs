@@ -77,6 +77,7 @@ try {
       assert.equal(yawRadToClockwiseDeg(clockwiseDegToYawRad(deg)), deg);
     }
     assert.equal(clockwiseDegToYawRad(90), -Math.PI / 2);
+    assert.equal(typeof sdk.validateVenueDocument, "function");
   `,
   ]);
   const plan =
@@ -99,7 +100,7 @@ try {
   writeFileSync(
     join(cwd, "main.ts"),
     `
- import {toVenueDocument,type VenueDocument,type VenueRoomBounds,type VenueSpatialFeature,type Plan} from "@ep/venue-sdk";
+ import {toVenueDocument,validateVenueDocument,type VenueDocument,type VenueRoomBounds,type VenueSpatialFeature,type Plan} from "@ep/venue-sdk";
  import {block} from "@ep/venue-sdk/layout";
  import {createPixiViewer} from "@ep/venue-sdk/viewer";
  import {mountObjectEditor} from "@ep/venue-sdk/objects";
@@ -122,6 +123,8 @@ try {
  const id=doc.seats.at(-1)!.id;
  viewer.focusSeat(id);
  viewer.select([id]);
+ viewer.setSeatOverlays({[id]:{label:"VIP",ringColor:"#2563eb",badgeColor:"#e11d48"}});
+ viewer.patchSeatOverlays([[id,null]]);
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  const rect=container.getBoundingClientRect();
  const hit=viewer.pick({clientX:rect.left+320,clientY:rect.top+240});
@@ -132,6 +135,9 @@ try {
  const room:VenueRoomBounds={width:20,depth:16,height:6,origin:"northwest-floor"};
  const features:VenueSpatialFeature[]=[{id:"col-1",floorId:"f",role:"obstacle",name:"Pillar",position:{x:2,y:0,z:2},rotation:0,width:1,depth:1,locked:true}];
  const raw:VenueDocument={schemaVersion:1,id:"venue",name:"demo",coordinates:doc.coordinates,room,features,floors:[{id:"f",name:"F",elevation:1}],entities:[{id:"zone",floorId:"f",kind:"standing",name:"Z",position:origin,width:5,depth:2,height:0,rotation:30}],seats:[]};
+ if(validateVenueDocument(raw))throw Error("valid document rejected");
+ if(!validateVenueDocument({...raw,room:{width:0,depth:10}}))throw Error("invalid room accepted");
+ if(!validateVenueDocument({...raw,features:[...features,features[0]]}))throw Error("duplicate feature accepted");
  const zone=createPixiViewer(raw);
  await zone.mount(container);
  if(zone.pick({clientX:rect.left+320,clientY:rect.top+240})!=="zone")throw Error("standalone document failed");
