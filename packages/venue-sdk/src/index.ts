@@ -8,9 +8,6 @@ export {
   summarizeVenueEntities,
   findContiguousSeats,
   createSeatStateStore,
-  analyzeVenueForHandoff,
-  encodeVenueBundle,
-  decodeVenueBundle,
   type Plan,
   type Block,
   type VenueDocument,
@@ -22,7 +19,5 @@ export {
   type ContiguousSeatOptions,
   type SeatVisualState,
   type SeatStateStore,
-  type VenueHandoffBundle,
-  type VenueHandoffStats,
 } from "@ep/venue-model";
 export { createViewer } from "@ep/venue-model/viewer";

@@ -5,9 +5,6 @@ import {
   seats,
   createSeatStateStore,
   createSpatialIndex,
-  analyzeVenueForHandoff,
-  encodeVenueBundle,
-  decodeVenueBundle,
 } from "@ep/venue-model";
 import {
   splitRows,
@@ -250,23 +247,3 @@ console.log(
   );
 }
 console.log("SeatStateStore and SpatialIndex unit assertions passed");
-
-// Handoff bundle round-trip & stats verification
-{
-  const plan = sample();
-  const stats = analyzeVenueForHandoff(plan, { hasTickets: true });
-  assert.equal(stats.floors, plan.areas.length);
-  assert.ok(stats.seatCount > 0);
-  assert.equal(stats.recommendedMode, "direct");
-  const encoded = await encodeVenueBundle({
-    schema: "ep-pc-h5-v1",
-    plan,
-    show: { name: "Test Show" },
-  });
-  assert.ok(encoded.startsWith("gz_") || encoded.startsWith("raw_"));
-  const decoded = JSON.parse(await decodeVenueBundle(encoded));
-  assert.equal(decoded.schema, "ep-pc-h5-v1");
-  assert.equal(decoded.plan.id, plan.id);
-  assert.equal(decoded.show.name, "Test Show");
-}
-console.log("Venue handoff bundle encode/decode and analyze assertions passed");
