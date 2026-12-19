@@ -54,7 +54,7 @@ try {
   await click("2099-02-04");
   await click("全屏选座");
   await page.keyboard.press("Escape");
-  await click("全部价格");
+  await click("价目表");
   assert.ok((await page.locator(".ticketSheet tbody tr").count()) >= 3);
   await click("关闭");
   await click("列表选座");

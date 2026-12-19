@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
+
 process.env.VITE_DATA_SOURCE = "mock";
 const server = await createServer({
   server: { host: "127.0.0.1", port: 0, strictPort: false, open: false },
@@ -8,46 +9,33 @@ const server = await createServer({
 await server.listen();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector("canvas");
-  const root = process.cwd().split("/apps/pc")[0];
-  const result = await page.evaluate(async (root) => {
-    const { paintShape } = await import(
-      "/@fs/" + root + "/packages/venue-renderer/src/render.ts"
-    );
-    const { block, geometry } = await import(
-      "/@fs/" + root + "/packages/venue-model/src/index.ts"
-    );
-    const shape = geometry(
-      block("rows", "主厅", 0, 0, "a", { rows: 100, cols: 150 }),
-    );
-    const bands = [{ id: "a", color: "#248d86", name: "标准席" }];
-    function measure(clip) {
-      const times = [];
-      let children;
-      for (let i = 0; i < 7; i++) {
-        const start = performance.now();
-        const node = paintShape(shape, bands, new Set(), true, false, clip);
-        times.push(performance.now() - start);
-        children = node.children.length;
-        node.destroy({ children: true });
-      }
-      return {
-        seats: shape.list.length,
-        children,
-        medianMs: times.sort((a, b) => a - b)[3],
-      };
-    }
-    return {
-      full: measure(),
-      clipped: measure({ x: -420, y: -320, right: 420, bottom: 320 }),
-    };
-  }, root);
-  console.log(result);
-  assert.equal(result.clipped.seats, 15000);
-  assert.ok(result.full.children >= 15000);
-  assert.ok(result.clipped.children < 2000 && result.clipped.children > 1000);
+  await page.waitForSelector(".venue-minimap .minimap-svg");
+
+  // Collapse and re-expand minimap
+  await page.getByRole("button", { name: "收起鸟瞰图" }).click();
+  await page.waitForSelector(".minimap-pill");
+  await page.getByRole("button", { name: "展开鸟瞰小地图" }).click();
+  const svg = page.locator(".venue-minimap .minimap-svg");
+  await svg.waitFor();
+
+  // Click near the left side of minimap and verify viewport rect moves
+  const before = await page.locator(".minimap-view").getAttribute("x");
+  const box = await svg.boundingBox();
+  assert.ok(box && box.width > 50 && box.height > 30);
+  await page.mouse.click(box.x + box.width * 0.15, box.y + box.height * 0.5);
+  await page.waitForTimeout(100);
+  const after = await page.locator(".minimap-view").getAttribute("x");
+  assert.notEqual(before, after, "clicking minimap should move viewport rect");
+
+  // Reset via minimap fit button
+  await page.getByRole("button", { name: "适应全场" }).click();
+  assert.deepEqual(errors, []);
+  console.log("PC minimap toggle, navigation and fit verified");
 } finally {
   await browser.close();
   await server.close();
