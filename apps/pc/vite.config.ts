@@ -1,6 +1,30 @@
+import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
+
+const localSdk =
+  process.env.VITE_LOCAL_VENUE_ENGINE === "1"
+    ? resolve(__dirname, "../../../venue-engine/packages/venue-engine/dist")
+    : undefined;
+
 export default {
   plugins: [vue()],
+  ...(localSdk
+    ? {
+        resolve: {
+          alias: [
+            { find: "@itagan/venue-engine/core", replacement: resolve(localSdk, "core.js") },
+            { find: "@itagan/venue-engine/editor", replacement: resolve(localSdk, "editor.js") },
+            { find: "@itagan/venue-engine/viewer", replacement: resolve(localSdk, "viewer.js") },
+            { find: "@itagan/venue-engine/objects", replacement: resolve(localSdk, "objects.js") },
+            { find: "@itagan/venue-engine/geometry", replacement: resolve(localSdk, "geometry.js") },
+            { find: "@itagan/venue-engine/layout", replacement: resolve(localSdk, "layout.js") },
+            { find: "@itagan/venue-engine/interaction", replacement: resolve(localSdk, "interaction.js") },
+            { find: "@itagan/venue-engine", replacement: resolve(localSdk, "index.js") },
+          ],
+        },
+        optimizeDeps: { exclude: ["@itagan/venue-engine"] },
+      }
+    : {}),
   server: {
     port: 5180,
     strictPort: true,

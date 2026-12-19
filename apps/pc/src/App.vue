@@ -124,6 +124,7 @@ const TicketStudio = defineAsyncComponent(
   () => import("./tickets/TicketStudio.vue"),
 );
 import CanvasRulers from "./CanvasRulers.vue";
+import VenueMinimap from "./VenueMinimap.vue";
 import { useScene } from "./scene";
 import { type Block } from "@itagan/venue-engine";
 import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan, rowCount, rowMode, rowIndex, rowText } from "@itagan/venue-engine/layout";
@@ -300,9 +301,11 @@ function dropAt(kind: "areas" | "bands", to: number) {
   sorting.value = null;
 }
 const rulers = ref(false);
+const minimapOpen = ref(true);
 const host = ref<HTMLElement>();
 const {
   camera,
+  moveCenter,
   measurement,
   focusSelection,
   zoom,
@@ -1466,6 +1469,17 @@ function restoreSeats(key?: string) {
           </button>
           <button @click="clearPolygon">取消</button>
         </div>
+        <VenueMinimap
+          v-if="ready"
+          :blocks="area.blocks"
+          :bands="plan.bands"
+          :camera="camera"
+          :selected-ids="ids"
+          :open="minimapOpen"
+          @toggle="minimapOpen = $event"
+          @navigate="moveCenter"
+          @fit="fit"
+        />
         <div class="zoom">
           <button
             v-if="ids.length && !preview"
