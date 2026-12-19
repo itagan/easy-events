@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { createEditor } from "@ep/venue-core";
+import { createEditor } from "@itagan/venue-engine/core";
 import { createVenueTemplate } from "@ep/scenarios/templates";
-import { block, readPlan } from "@ep/venue-model";
+import { block } from "@itagan/venue-engine/layout";
+import { readPlan } from "@itagan/venue-engine";
 import { inspectShow } from "../apps/pc/src/tickets/preflight.ts";
 import { inventory, recommend } from "../apps/pc/src/tickets/sales.ts";
 import { buildPlaceIndex } from "../apps/h5/src/domain/places.ts";

@@ -3,22 +3,21 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/*",
     "design",
     "examples/vue27"
   ],
   "scripts": {
     "dev": "npm run dev -w @ep/pc",
     "build": "npm run build -w @ep/pc",
-    "typecheck": "npm run build:venue-sdk && tsc -p packages && npm run typecheck -w @ep/scenarios && npm run typecheck -w @ep/pc && npm run typecheck -w @ep/h5 && npm run typecheck -w @ep/server",
+    "typecheck": "npm run typecheck -w @ep/scenarios && npm run typecheck -w @ep/pc && npm run typecheck -w @ep/h5 && npm run typecheck -w @ep/server",
     "dev:server": "npm run dev -w @ep/server",
     "test:server": "npm test -w @ep/server",
     "dev:pc": "npm run dev -w @ep/pc",
     "dev:pc:http": "VITE_DATA_SOURCE=http VITE_API_BASE_URL=/api/v1 VITE_API_TOKEN=dev-pc npm run dev -w @ep/pc",
     "build:pc": "npm run build -w @ep/pc",
-    "dev:h5": "npm run build:venue-sdk && npm run api:types && npm run dev -w @ep/h5",
+    "dev:h5": "npm run api:types && npm run dev -w @ep/h5",
     "dev:h5:http": "VITE_DATA_SOURCE=http VITE_API_BASE_URL=/api/v1 VITE_API_TOKEN=dev-buyer-1 npm run dev:h5",
-    "build:h5": "npm run build:venue-sdk && npm run api:types && npm run build -w @ep/h5",
+    "build:h5": "npm run api:types && npm run build -w @ep/h5",
     "test:h5": "npm run build:h5 && npm test -w @ep/h5",
     "bench:h5": "npm run build:h5 && npm run bench -w @ep/h5",
     "dev:design": "npm run dev -w @ep/design",
@@ -27,20 +26,15 @@
     "render:design": "npm run render -w @ep/design",
     "test:pc": "npm test -w @ep/pc",
     "test:core": "tsx tests/core.mjs",
-    "build:venue-sdk": "npm run build -w @ep/venue-sdk",
-    "test:sdk": "tsx tests/object-gestures.mjs && tsx tests/gestures.mjs && tsx tests/sdk.mjs && npm run build:venue-sdk && node tests/sdk-pack.mjs",
-    "build:sdk": "tsc -p packages && vite build --config packages/venue-renderer/vite.sdk.ts && rollup -c packages/venue-renderer/rollup.types.mjs",
-    "dev:vue27": "npm run build:sdk && npm run dev -w @ep/vue27-example",
-    "test:vue27": "npm run build:sdk && npm run build -w @ep/vue27-example && node examples/vue27/test.mjs",
-    "test": "npm run test:core && npm run test:sdk && npm run test:scenarios && npm run build -w @ep/playground && npm test -w @ep/playground && npm run test:data && npm run test:http && npm run test:contract && npm run test:pc && npm run test:vue27 && npm run test:h5",
+    "test": "npm run test:core && npm run test:scenarios && npm run build -w @ep/playground && npm test -w @ep/playground && npm run test:data && npm run test:http && npm run test:contract && npm run test:pc && npm run test:h5",
     "api:types": "openapi-typescript docs/api/openapi.yaml -o docs/api/generated.d.ts",
     "test:contract": "npm run api:types && tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 docs/api/mapping.ts && tsx tests/contract.mjs",
     "test:docs": "node tests/docs.mjs",
     "verify": "npm run typecheck && npm run test:docs && npm test",
     "test:data": "tsx tests/data.mjs",
     "test:http": "tsx tests/http.mjs",
-    "dev:playground": "npm run build:venue-sdk && npm run dev -w @ep/playground",
-    "build:playground": "npm run build:venue-sdk && npm run build -w @ep/playground",
+    "dev:playground": "npm run dev -w @ep/playground",
+    "build:playground": "npm run build -w @ep/playground",
     "test:playground": "npm run build:playground && npm test -w @ep/playground",
     "bench:playground": "npm run build:playground && node apps/playground/test.mjs --bench",
     "test:scenarios": "tsx tests/meeting.mjs && tsx tests/venue-baseline.mjs"
@@ -54,5 +48,8 @@
     "typescript": "^5.6.3",
     "vite": "^5.4.21",
     "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "@itagan/venue-engine": "^0.1.0-alpha.1"
   }
 }

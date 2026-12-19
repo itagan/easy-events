@@ -3,7 +3,8 @@ import {
   orphanChecker,
   wholeSeatIds,
 } from "@ep/scenarios/performance";
-import { uid, type Plan } from "@ep/venue-model";
+import { uid } from "@itagan/venue-engine/layout";
+import { type Plan } from "@itagan/venue-engine";
 import {
   inventory,
   officeClosed,

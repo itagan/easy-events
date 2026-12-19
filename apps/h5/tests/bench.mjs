@@ -36,21 +36,21 @@ writeFileSync(
 );
 writeFileSync(
   join(tempDir, "bench-entry.js"),
-  `import { toVenueDocument } from "@ep/venue-sdk";
-import { block } from "@ep/venue-sdk/layout";
-import { createPixiViewer } from "@ep/venue-sdk/viewer";
+  `import { toVenueDocument } from "@itagan/venue-engine";
+import { block } from "@itagan/venue-engine/layout";
+import { createPixiViewer } from "@itagan/venue-engine/viewer";
 window.__sdk = { toVenueDocument, block, createPixiViewer };
 `,
 );
 
-const sdkDist = resolve(repoRoot, "packages/venue-sdk/dist");
+const sdkDist = resolve(repoRoot, "node_modules/@itagan/venue-engine/dist");
 const server = await createServer({
   root: tempDir,
   resolve: {
     alias: {
-      "@ep/venue-sdk/layout": join(sdkDist, "layout.js"),
-      "@ep/venue-sdk/viewer": join(sdkDist, "viewer.js"),
-      "@ep/venue-sdk": join(sdkDist, "index.js"),
+      "@itagan/venue-engine/layout": join(sdkDist, "layout.js"),
+      "@itagan/venue-engine/viewer": join(sdkDist, "viewer.js"),
+      "@itagan/venue-engine": join(sdkDist, "index.js"),
     },
   },
   server: { host: "127.0.0.1", port: 0, fs: { allow: [repoRoot, tempDir] } },

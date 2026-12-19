@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { rulerTicks } from "@ep/venue-model";
+import { rulerTicks } from "@itagan/venue-engine/geometry";
 const props = defineProps<{
   camera: {
     x: number;

@@ -1,6 +1,6 @@
 # EasyEvents 轻量 Node.js + MySQL 8.x 后端 (`@ep/server`)
 
-使用 **Node 22 + TypeScript + Hono + mysql2/promise + MySQL 8.0/8.4 (InnoDB)** 实现的轻量票务与场馆同步后端，直接复用 `@ep/venue-sdk` 进行排座校验与投影，并通过 `SELECT ... ORDER BY place_id ASC FOR UPDATE` 行级锁与 `Idempotency-Key` 保证并发安全与幂等性。
+使用 **Node 22 + TypeScript + Hono + mysql2/promise + MySQL 8.0/8.4 (InnoDB)** 实现的轻量票务与场馆同步后端，直接复用 `@itagan/venue-engine` 进行排座校验与投影，并通过 `SELECT ... ORDER BY place_id ASC FOR UPDATE` 行级锁与 `Idempotency-Key` 保证并发安全与幂等性。
 
 ## 1. 本地初始化（使用本机 MySQL 8.4）
 

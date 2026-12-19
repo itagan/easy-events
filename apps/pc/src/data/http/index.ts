@@ -1,5 +1,6 @@
-import { clone, validate } from "@ep/venue-core";
-import { uid, type Plan } from "@ep/venue-model";
+import { clone, validate } from "@itagan/venue-engine/core";
+import { uid } from "@itagan/venue-engine/layout";
+import { type Plan } from "@itagan/venue-engine";
 import { validateShow } from "../../tickets/sales";
 import { DataError, type DataApi, type Workspace } from "../types";
 import {

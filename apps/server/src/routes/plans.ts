@@ -2,7 +2,7 @@ import { ticketUsage } from "../quota";
 import { groupIssue } from "@ep/scenarios/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
-import { toVenueDocument, type Plan } from "@ep/venue-sdk";
+import { toVenueDocument, type Plan } from "@itagan/venue-engine";
 import { requireAdmin } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";

@@ -1,4 +1,4 @@
-import type { VenueDocument } from "@ep/venue-sdk";
+import type { VenueDocument } from "@itagan/venue-engine";
 import type { PlaceInventory } from "../domain/cart";
 import type { ShowConfig } from "../domain/pricing";
 import type { ShowSummary } from "../fixtures/demos";

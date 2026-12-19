@@ -1,7 +1,7 @@
 import { remainingTickets } from "../quota";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
-import type { Plan } from "@ep/venue-sdk";
+import type { Plan } from "@itagan/venue-engine";
 import { requireAuth } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";

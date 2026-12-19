@@ -1,5 +1,5 @@
 import { watch, onMounted, onBeforeUnmount, type Ref } from "vue";
-import { createScene } from "@ep/venue-renderer";
+import { createScene } from "@itagan/venue-engine/editor";
 import type { Editor, VueBindings } from "./editor";
 
 export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {

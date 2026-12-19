@@ -1,7 +1,7 @@
 import "./style.css";
-import { toVenueDocument, type VenueDocument } from "@ep/venue-sdk";
-import { createPixiViewer } from "@ep/venue-sdk/viewer";
-import { VenueEditor, type Tool } from "@ep/venue-sdk/editor";
+import { toVenueDocument, type VenueDocument } from "@itagan/venue-engine";
+import { createPixiViewer } from "@itagan/venue-engine/viewer";
+import { VenueEditor, type Tool } from "@itagan/venue-engine/editor";
 import { bands, fixture } from "./fixtures";
 import { frame, measure } from "./benchmark";
 const el = (id: string) => document.getElementById(id)!;
@@ -217,14 +217,14 @@ el("source").onclick = () =>
   show(
     "接入示例",
     editing
-      ? `import { VenueEditor } from "@ep/venue-sdk/editor"
+      ? `import { VenueEditor } from "@itagan/venue-engine/editor"
 
 const editor = new VenueEditor({ container, data: plan })
 await editor.ready
 editor.setTool("rows")
 const snapshot = editor.exportDocument()
 editor.destroy()`
-      : `import { createPixiViewer } from "@ep/venue-sdk/viewer"
+      : `import { createPixiViewer } from "@itagan/venue-engine/viewer"
 
 const viewer = createPixiViewer(snapshot)
 viewer.onPick(id => viewer.select([id]))

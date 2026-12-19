@@ -1,4 +1,4 @@
-import type { createPixiViewer } from "@ep/venue-sdk/viewer";
+import type { createPixiViewer } from "@itagan/venue-engine/viewer";
 export const frame = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 function stats(samples: number[]) {

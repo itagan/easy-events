@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { sample } from "@ep/scenarios/fixtures";
-import { toVenueDocument } from "@ep/venue-sdk";
+import { toVenueDocument } from "@itagan/venue-engine";
 import { getPool } from "../src/db.ts";
 import { createApp } from "../src/index.ts";
 
@@ -130,7 +130,7 @@ try {
   );
   assert.equal(n, claims[0].status === 201 ? 2 : 6);
   console.log("Whole-only validation and mixed claims passed");
-  const {block}=await import("@ep/venue-sdk/layout");
+  const {block}=await import("@itagan/venue-engine/layout");
   const zone=block("standing","后区",0,500,seat.styleId,{capacity:1});
   plan.areas[0].blocks.push(zone);
   await db.query("UPDATE shows SET map_json=? WHERE show_id=?",[JSON.stringify(plan),id]);

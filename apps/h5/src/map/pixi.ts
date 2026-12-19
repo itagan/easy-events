@@ -1,4 +1,4 @@
-import type { SeatVisualState, VenueDocument } from "@ep/venue-sdk";
+import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import type { PaintState, SeatMapHandle } from "./port";
 
 export function attachMap(
@@ -10,7 +10,7 @@ export function attachMap(
   onFailure: (error: unknown) => void,
   onZoom?: (zoom: number) => void,
 ): SeatMapHandle {
-  type Viewer = ReturnType<typeof import("@ep/venue-sdk/viewer").createPixiViewer>;
+  type Viewer = ReturnType<typeof import("@itagan/venue-engine/viewer").createPixiViewer>;
   let viewer: Viewer | undefined;
   let offs: Array<() => void> = [];
   let disposed = false;
@@ -83,7 +83,7 @@ export function attachMap(
   }
 
   async function start() {
-    const { createPixiViewer } = await import("@ep/venue-sdk/viewer");
+    const { createPixiViewer } = await import("@itagan/venue-engine/viewer");
     if (disposed) return;
     const current = createPixiViewer(doc);
     viewer = current;

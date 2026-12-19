@@ -4,7 +4,8 @@ import {
   venueTemplates,
   type VenueTemplate,
 } from "@ep/scenarios/templates";
-import { seats, world } from "@ep/venue-model";
+import { seats } from "@itagan/venue-engine/layout";
+import { world } from "@itagan/venue-engine/geometry";
 defineEmits<{ choose: [name: VenueTemplate] }>();
 const cards = venueTemplates.map((name) => {
   const p = createVenueTemplate(name);

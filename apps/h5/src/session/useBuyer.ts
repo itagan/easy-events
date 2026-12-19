@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef } from "vue";
-import type { VenueDocument } from "@ep/venue-sdk";
+import type { VenueDocument } from "@itagan/venue-engine";
 import {
   buildPlaceIndex,
   listZoneSummaries,

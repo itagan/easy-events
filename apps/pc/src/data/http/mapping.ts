@@ -1,7 +1,7 @@
 import type { components } from "../../../../../docs/api/generated";
 import type { Show, Item, CounterSale } from "../../tickets/sales";
 import type { Binding } from "../../tickets/stock";
-import type { Plan } from "@ep/venue-model";
+import type { Plan } from "@itagan/venue-engine";
 type Schema = components["schemas"];
 // 时间转换由宿主注入，encode 处理场馆当地时间，decode 返回 datetime-local 字符串。
 export interface VenueClock {

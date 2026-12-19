@@ -5,7 +5,7 @@ import {
   type VenueEntity,
   type VenueEntitySummary,
   type VenueSeat,
-} from "@ep/venue-sdk";
+} from "@itagan/venue-engine";
 
 export type ZoneSummary = VenueEntitySummary;
 

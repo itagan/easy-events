@@ -1,9 +1,4 @@
-import {
-  findStandingOverlaps as detectStandingOverlaps,
-  summarizeVenueEntities,
-  toVenueDocument,
-  type Plan,
-} from "@ep/venue-model";
+import { findStandingOverlaps as detectStandingOverlaps, summarizeVenueEntities, toVenueDocument, type Plan } from "@itagan/venue-engine";
 import type { Show } from "./sales";
 
 export interface PcH5Bundle {

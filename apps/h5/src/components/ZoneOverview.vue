@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { VenueDocument, VenueEntity } from "@ep/venue-sdk";
+import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
 import type { ZoneSummary } from "../domain/places";
 import type { PlaceInventory } from "../domain/cart";
 import { formatCents, minBandCents, type ShowConfig } from "../domain/pricing";

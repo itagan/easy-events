@@ -1,5 +1,5 @@
-import type { VenueDocument, VenueEntity } from "@ep/venue-model";
-import { createViewer } from "@ep/venue-model/viewer";
+import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
+import { createViewer } from "@itagan/venue-engine";
 
 export type FurnitureKind =
   | "ROUND_TABLE"

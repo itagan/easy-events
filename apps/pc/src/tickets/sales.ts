@@ -1,5 +1,7 @@
 import { ticketCapacity, stageMetric, bestRun, wholeSeatIds, groupIssue } from "@ep/scenarios/performance";
-import { type Plan, seats, world, uid } from "@ep/venue-model";
+import { type Plan } from "@itagan/venue-engine";
+import { seats, uid } from "@itagan/venue-engine/layout";
+import { world } from "@itagan/venue-engine/geometry";
 export type Ticket = {
   id: string;
   name: string;

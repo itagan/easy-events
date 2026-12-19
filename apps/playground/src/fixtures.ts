@@ -1,5 +1,5 @@
-import { block, placeFan, type Block } from "@ep/venue-sdk/layout";
-import type { Plan } from "@ep/venue-sdk";
+import { block, placeFan, type Block } from "@itagan/venue-engine/layout";
+import type { Plan } from "@itagan/venue-engine";
 export const bands = ["#ec9054", "#169e8f", "#4d88d9", "#8875c9"].map(
   (color, i) => ({ id: String(i), name: "ABCD"[i] + " 区", color }),
 );

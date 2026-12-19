@@ -1,4 +1,4 @@
-import { clone } from "@ep/venue-core";
+import { clone } from "@itagan/venue-engine/core";
 import {
   emptyStock,
   type Binding,

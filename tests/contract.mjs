@@ -141,7 +141,7 @@ console.log(
 
 const { createVenueTemplate, venueTemplates } = await import("@ep/scenarios/templates");
 for (const name of venueTemplates) check("Plan", createVenueTemplate(name));
-const { block } = await import("@ep/venue-model");
+const { block } = await import("@itagan/venue-engine/layout");
 check("Block", block("boundary", "内场", 0, 0, "b"));
 check(
   "Block",
@@ -149,7 +149,7 @@ check(
 );
 check("Block", block("rows", "看台", 0, 0, "b", { rowOffsets: [-1] }), false);
 
-const { splitRows, fillBoundary } = await import("@ep/venue-core");
+const { splitRows, fillBoundary } = await import("@itagan/venue-engine/core");
 for (const part of splitRows(
   block("rows", "A", 12, 15, "1", {
     layout: "扇形",

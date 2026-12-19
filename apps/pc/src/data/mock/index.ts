@@ -1,6 +1,6 @@
 import { sample } from "@ep/scenarios/fixtures";
-import { type Plan } from "@ep/venue-model";
-import { clone, validate } from "@ep/venue-core";
+import { type Plan } from "@itagan/venue-engine";
+import { clone, validate } from "@itagan/venue-engine/core";
 import { newShow, validateShow } from "../../tickets/sales";
 import { checkUpdate, type Binding } from "../../tickets/stock";
 import { type DataApi, DataError } from "../types";

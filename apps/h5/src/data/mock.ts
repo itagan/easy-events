@@ -1,5 +1,5 @@
 import { incompleteGroup, groupIssue } from "@ep/scenarios/performance";
-import { readPlan, type Plan } from "@ep/venue-sdk";
+import { readPlan, type Plan } from "@itagan/venue-engine";
 import { buildPlaceIndex } from "../domain/places";
 import { resolveUnitCents } from "../domain/pricing";
 import { countAccessible, validateCheckoutPairing, type PlaceInventory } from "../domain/cart";

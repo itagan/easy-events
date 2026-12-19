@@ -3,9 +3,7 @@ import {
   meetingLayout,
   meetingDocument,
 } from "@ep/scenarios/meeting";
-import { projectDocument } from "../packages/venue-renderer/src/project.ts";
-import { createSeatLookup } from "@ep/venue-geometry";
-import { createViewer } from "@ep/venue-model/viewer";
+import { createViewer } from "@itagan/venue-engine";
 const kinds = {
   ROUND_TABLE: 10,
   LONG_TABLE: 8,
@@ -81,10 +79,10 @@ assert.deepEqual(doc.seats[0].position, { x: 5, y: 0, z: 3.8 });
 assert.equal(doc.seats[0].rotation, -90);
 assert.equal(doc.seats[0].styleId, "available");
 assert.equal(doc.seats[1].styleId, "locked");
-const shapes = projectDocument(doc).floors.get("f");
-assert.equal(shapes[4].b.parts.length, 3);
-assert.equal(shapes[5].b.parts.length, 2);
-assert.equal(createSeatLookup()(shapes[2], { x: 48, y: 0 }).id, id);
+const byId = new Map(doc.entities.map((e) => [e.id, e]));
+assert.equal(byId.get("U_SHAPE").appearance.parts.length, 3);
+assert.equal(byId.get("CLASSROOM").appearance.parts.length, 2);
+assert.equal(createViewer(doc).getSeat(id).id, id);
 entities[0].anchors[0].code = "改号";
 assert.equal(meetingDocument(scene).seats[0].id, id);
 assert.throws(() => meetingDocument({ ...scene, origin: "CENTER" }));

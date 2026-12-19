@@ -12,12 +12,11 @@
   },
   "dependencies": {
     "@ep/scenarios": "*",
-    "@ep/venue-core": "*",
-    "@ep/venue-model": "*",
-    "@ep/venue-renderer": "*",
+    "@itagan/venue-engine": "^0.1.0-alpha.1",
     "@lucide/vue": "1.93.0",
     "element-plus": "2.14.9",
     "openapi-fetch": "^0.14.0",
+    "pixi.js": "^8.22.0",
     "vue": "3.5.44"
   },
   "devDependencies": {

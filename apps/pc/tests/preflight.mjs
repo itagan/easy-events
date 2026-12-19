@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { fileURLToPath } from "node:url";
 import { sample } from "@ep/scenarios/fixtures";
-import { toVenueDocument } from "@ep/venue-model";
+import { toVenueDocument } from "@itagan/venue-engine";
 import { newShow } from "../src/tickets/sales.ts";
 
 const plan = sample();

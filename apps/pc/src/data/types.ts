@@ -1,4 +1,4 @@
-import type { Plan } from "@ep/venue-model";
+import type { Plan } from "@itagan/venue-engine";
 import type { CounterSale } from "../tickets/sales";
 import type { Binding, Stock } from "../tickets/stock";
 

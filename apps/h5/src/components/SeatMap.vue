@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import type { VenueDocument } from "@ep/venue-sdk";
+import type { VenueDocument } from "@itagan/venue-engine";
 import { attachMap } from "../map/pixi";
 import type { SeatMapHandle } from "../map/port";
 

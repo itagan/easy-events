@@ -11,8 +11,8 @@ import {
   List,
   Armchair,
 } from "@lucide/vue";
-import { createPixiViewer } from "@ep/venue-renderer/viewer";
-import { toVenueDocument, type Plan } from "@ep/venue-model";
+import { createPixiViewer } from "@itagan/venue-engine/viewer";
+import { toVenueDocument, type Plan } from "@itagan/venue-engine";
 import {
   type Place,
   type Show,

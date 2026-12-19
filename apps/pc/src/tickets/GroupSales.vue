@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { seats, type Plan } from "@ep/venue-model";
+import { seats } from "@itagan/venue-engine/layout";
+import { type Plan } from "@itagan/venue-engine";
 import type { SaleGroup } from "@ep/scenarios/performance";
 
 const props = defineProps<{ map: Plan }>();

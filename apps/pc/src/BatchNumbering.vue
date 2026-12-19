@@ -8,8 +8,8 @@ import {
   describeRow,
   validate,
   type NumberingOptions,
-} from "@ep/venue-core";
-import { rowIndex } from "@ep/venue-model";
+} from "@itagan/venue-engine/core";
+import { rowIndex } from "@itagan/venue-engine/layout";
 import type { Editor } from "./editor";
 const props = defineProps<{ editor: Editor }>();
 const start = ref("1"),

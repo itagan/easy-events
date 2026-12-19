@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { X } from "@lucide/vue";
-import { capacity, seats, world, type Point } from "@ep/venue-model";
-import { stadiumLayers, type StadiumOptions } from "@ep/venue-core";
+import { capacity, seats } from "@itagan/venue-engine/layout";
+import { world, type Point } from "@itagan/venue-engine/geometry";
+import { stadiumLayers, type StadiumOptions } from "@itagan/venue-engine/core";
 import type { Editor } from "./editor";
 const props = defineProps<{ ed: Editor; center: Point; anchor: string }>();
 const emit = defineEmits<{ close: []; created: [spacing: number] }>();

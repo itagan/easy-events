@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch";
 import type { paths, components } from "../../../../../docs/api/generated";
-import { uid } from "@ep/venue-model";
+import { uid } from "@itagan/venue-engine/layout";
 import { DataError } from "../types";
 
 export type Schema = components["schemas"];

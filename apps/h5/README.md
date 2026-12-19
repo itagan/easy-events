@@ -1,6 +1,6 @@
 # EasyEvents H5 观众选座端 (`@ep/h5`)
 
-基于 **Vue 3 + TypeScript（严格模式）+ Vite + Vant 4 + Pinia + Vue Router 4** 构建的独立移动端观众选座应用，底层通过 `@ep/venue-sdk` 与 `@ep/venue-sdk/viewer` 复用共享座位图渲染与触摸手势能力。
+基于 **Vue 3 + TypeScript（严格模式）+ Vite + Vant 4 + Pinia + Vue Router 4** 构建的独立移动端观众选座应用，底层通过 `@itagan/venue-engine` 与 `@itagan/venue-engine/viewer` 复用共享座位图渲染与触摸手势能力。
 
 详细架构与接口约定见 [H5 技术架构与开发交接](../../docs/h5-handoff.md)。
 

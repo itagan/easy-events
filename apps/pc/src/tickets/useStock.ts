@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, shallowRef, ref } from "vue";
-import type { Editor } from "@ep/venue-core";
-import type { Plan } from "@ep/venue-model";
+import type { Editor } from "@itagan/venue-engine/core";
+import type { Plan } from "@itagan/venue-engine";
 import {
   useData,
   type HoldChange,

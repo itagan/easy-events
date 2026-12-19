@@ -8,7 +8,7 @@
     "test": "node test.mjs"
   },
   "dependencies": {
-    "@ep/venue-sdk": "*"
+    "@itagan/venue-engine": "^0.1.0-alpha.1"
   },
   "devDependencies": {
     "playwright": "^1.51.1",

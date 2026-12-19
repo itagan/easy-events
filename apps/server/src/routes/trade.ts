@@ -3,7 +3,7 @@ import { incompleteGroup, orphanChecker, wholeSeatIds } from "@ep/scenarios/perf
 import crypto from "node:crypto";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
-import { toVenueDocument, type Plan } from "@ep/venue-sdk";
+import { toVenueDocument, type Plan } from "@itagan/venue-engine";
 import { requireAuth } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";

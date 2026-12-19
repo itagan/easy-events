@@ -98,7 +98,7 @@ const labels = [
 ];
 import { editor, tools, names } from "./editor";
 import RingBuilder from "./RingBuilder.vue";
-import { sameRing, fitFanArc, overlapsFan } from "@ep/venue-core";
+import { sameRing, fitFanArc, overlapsFan } from "@itagan/venue-engine/core";
 import RowGuides from "./RowGuides.vue";
 import {
   canSplitGrid,
@@ -113,7 +113,7 @@ import {
   describeRow,
   splitRows,
   validate,
-} from "@ep/venue-core";
+} from "@itagan/venue-engine/core";
 import TemplatePicker from "./TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/scenarios/templates";
 const expansions = ["本排", "本块", "同分区", "同价位"] as const;
@@ -124,24 +124,12 @@ const TicketStudio = defineAsyncComponent(
 );
 import CanvasRulers from "./CanvasRulers.vue";
 import { useScene } from "./scene";
-import {
-  type Block,
-  seats,
-  world,
-  type Layout,
-  layoutOf,
-  capacity,
-  fanMetrics,
-  fanCenter,
-  placeFan,
-  rowCount,
-  rowMode,
-  rowIndex,
-  rowText,
-} from "@ep/venue-model";
+import { type Block } from "@itagan/venue-engine";
+import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan, rowCount, rowMode, rowIndex, rowText } from "@itagan/venue-engine/layout";
+import { world } from "@itagan/venue-engine/geometry";
 import PreflightList from "./tickets/PreflightList.vue";
 import { inspectShow, type Finding } from "./tickets/preflight";
-import { readPlan, type Plan } from "@ep/venue-model";
+import { readPlan, type Plan } from "@itagan/venue-engine";
 import { useData, type Workspace } from "./data";
 const props = defineProps<{ snapshot?: Plan; plans?: Plan[] }>();
 const api = useData();

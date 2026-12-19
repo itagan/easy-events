@@ -1,4 +1,5 @@
-import { block, uid, type Plan, type Block } from "@ep/venue-model";
+import { block, uid } from "@itagan/venue-engine/layout";
+import { type Plan, type Block } from "@itagan/venue-engine";
 
 export const venueTemplates = [
   "镜框剧场",

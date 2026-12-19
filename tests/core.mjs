@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { createEditor, createInteraction, validate } from "@ep/venue-core";
+import { createEditor, createInteraction, validate } from "@itagan/venue-engine/core";
 import { sample } from "@ep/scenarios/fixtures";
-import { world } from "@ep/venue-model";
+import { world } from "@itagan/venue-engine/geometry";
 assert.equal(typeof document, "undefined");
 const source = sample();
 source.areas = source.areas.slice(0, 1);
@@ -81,7 +81,7 @@ const {
   priceOptions,
   validateShow,
 } = await import("../apps/pc/src/tickets/sales.ts");
-const { numberingPreview } = await import("@ep/venue-core");
+const { numberingPreview } = await import("@itagan/venue-engine/core");
 const seating = createEditor(source);
 const left = seating.make("rows", { x: -100, y: 0 });
 Object.assign(left, { rows: 1, cols: 6, aisles: "3", reverse: true });
@@ -164,8 +164,8 @@ console.log(
   "Stock checks passed: orphan exceptions, atomic holds, capacity, quotas and map changes",
 );
 
-const { fanCenter, fanControls } = await import("@ep/venue-model");
-const { sameRing, reshapeFan } = await import("@ep/venue-core");
+const { fanCenter, fanControls } = await import("@itagan/venue-engine/layout");
+const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
 {
   const arena = createEditor(source);
   const center = { x: 57, y: -12 };
@@ -225,8 +225,8 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
 
 {
   const { stadiumLayers, standEdge, joinTargets } =
-    await import("@ep/venue-core");
-  const { seats } = await import("@ep/venue-model");
+    await import("@itagan/venue-engine/core");
+  const { seats } = await import("@itagan/venue-engine/layout");
   const config = {
     shape: "椭圆形",
     tiers: 3,
@@ -363,7 +363,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
 {
   const { createVenueTemplate, venueTemplates } =
     await import("@ep/scenarios/templates");
-  const { seats } = await import("@ep/venue-model");
+  const { seats } = await import("@itagan/venue-engine/layout");
   for (const name of venueTemplates) {
     const p = createVenueTemplate(name);
     assert.equal(validate(p), undefined, name);
@@ -407,8 +407,8 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   );
 }
 {
-  const { mergeGrids, splitGrid } = await import("@ep/venue-core");
-  const { block, seats } = await import("@ep/venue-model");
+  const { mergeGrids, splitGrid } = await import("@itagan/venue-engine/core");
+  const { block, seats } = await import("@itagan/venue-engine/layout");
   const physical = (b) =>
     seats(b).map((s) => {
       const p = world(b, s);
@@ -488,8 +488,8 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   console.log("Grid split/merge geometry, metadata and fan numbering passed");
 }
 {
-  const { joinWithAisle } = await import("@ep/venue-core");
-  const { block, seats } = await import("@ep/venue-model");
+  const { joinWithAisle } = await import("@itagan/venue-engine/core");
+  const { block, seats } = await import("@itagan/venue-engine/layout");
   const joined = joinWithAisle(
     block("rows", "左", 0, 10, "A"),
     block("rows", "右", 400, 0, "B"),
@@ -501,8 +501,8 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
 }
 {
   const { splitRows, mergeCurved, fillBoundary, clearPosition, obstacles } =
-    await import("@ep/venue-core");
-  const { block, seats, geometry, fanCenter } = await import("@ep/venue-model");
+    await import("@itagan/venue-engine/core");
+  const { block, seats, geometry, fanCenter } = await import("@itagan/venue-engine/layout");
   for (const layout of ["弧形", "扇形"])
     for (const mirrored of [false, true])
       for (const reverse of [false, true]) {
@@ -586,7 +586,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   );
 }
 {
-  const { block, seats } = await import("@ep/venue-model");
+  const { block, seats } = await import("@itagan/venue-engine/layout");
   const engine = createEditor(source);
   const a = block("rows", "A", 0, 0, "0", {
     cols: 3,
@@ -656,9 +656,10 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   );
 }
 {
-  const { block, seats, samplePath } = await import("@ep/venue-model");
+  const { block, seats } = await import("@itagan/venue-engine/layout");
+  const { samplePath } = await import("@itagan/venue-engine/geometry");
   const { fillBoundary, splitRows, mergeCurved } =
-    await import("@ep/venue-core");
+    await import("@itagan/venue-engine/core");
   const points = [
     { x: -38, y: 0 },
     { x: 0, y: 0 },
@@ -717,8 +718,8 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   );
 }
 {
-  const { block } = await import("@ep/venue-model");
-  const { bounds, numberConflict } = await import("@ep/venue-core");
+  const { block } = await import("@itagan/venue-engine/layout");
+  const { bounds, numberConflict } = await import("@itagan/venue-engine/core");
   const engine = createEditor(source);
   const gesture = createInteraction(engine, {
     worldAt: (e) => ({ x: e.clientX, y: e.clientY }),
@@ -790,7 +791,7 @@ const { sameRing, reshapeFan } = await import("@ep/venue-core");
   );
 }
 {
-  const { block, seats } = await import("@ep/venue-model");
+  const { block, seats } = await import("@itagan/venue-engine/layout");
   const a = block("rows", "西区", 0, 0, "0", {
     cols: 4,
     rows: 2,

@@ -1,5 +1,5 @@
-import { uid } from "@ep/venue-model";
-import { clone } from "@ep/venue-core";
+import { uid } from "@itagan/venue-engine/layout";
+import { clone } from "@itagan/venue-engine/core";
 import {
   inventory,
   officeClosed,

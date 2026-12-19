@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { aisleCuts } from "@ep/venue-core";
-import { seats, rowCount, world, type Block } from "@ep/venue-model";
+import { aisleCuts } from "@itagan/venue-engine/core";
+import { seats, rowCount } from "@itagan/venue-engine/layout";
+import { world } from "@itagan/venue-engine/geometry";
+import { type Block } from "@itagan/venue-engine";
 const props = defineProps<{
   block: Block;
   camera: { x: number; y: number; scale: number };

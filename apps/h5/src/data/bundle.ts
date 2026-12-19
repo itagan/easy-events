@@ -2,7 +2,7 @@ import {
   findStandingOverlaps as detectStandingOverlaps,
   toVenueDocument,
   type Plan,
-} from "@ep/venue-sdk";
+} from "@itagan/venue-engine";
 
 export interface PcShowTicketInput {
   id: string;

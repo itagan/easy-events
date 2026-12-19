@@ -1,12 +1,7 @@
 import { computed, ref, type Ref } from "vue";
-import {
-  samplePath,
-  world,
-  local,
-  type Block,
-  type Point,
-} from "@ep/venue-model";
-import type { createEditor } from "@ep/venue-core";
+import { samplePath, world, local, type Point } from "@itagan/venue-engine/geometry";
+import { type Block } from "@itagan/venue-engine";
+import type { createEditor } from "@itagan/venue-engine/core";
 
 export function usePath(
   ed: ReturnType<typeof createEditor>,

@@ -1,4 +1,4 @@
-import { toVenueDocument, type Plan, type VenueDocument } from "@ep/venue-sdk";
+import { toVenueDocument, type Plan, type VenueDocument } from "@itagan/venue-engine";
 import type { PlaceInventory, PlaceStatus } from "../domain/cart";
 import type { ShowConfig } from "../domain/pricing";
 import type { CatalogSnapshot, InventorySnapshot } from "./buyer-api";

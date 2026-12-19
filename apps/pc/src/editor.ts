@@ -1,14 +1,15 @@
 import { ref, computed, onBeforeUnmount, type Ref } from "vue";
-import { type Plan, uid } from "@ep/venue-model";
+import { type Plan } from "@itagan/venue-engine";
+import { uid } from "@itagan/venue-engine/layout";
 import {
   createEditor,
   validate,
   clone,
   type StateFactory,
   type Cell,
-} from "@ep/venue-core";
+} from "@itagan/venue-engine/core";
 import { useData, DataError, type Workspace } from "./data";
-export { tools, names } from "@ep/venue-core";
+export { tools, names } from "@itagan/venue-engine/core";
 // The domain model contains only plain data. Vue refs never enter saved plans.
 const state: StateFactory = { ref: <T>(v: T) => ref(v) as Ref<T>, computed };
 export type VueBindings<T> = {

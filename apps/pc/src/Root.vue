@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, shallowRef } from "vue";
-import type { Plan } from "@ep/venue-model";
+import type { Plan } from "@itagan/venue-engine";
 import { ElConfigProvider } from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import App from "./App.vue";

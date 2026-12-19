@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { geometry, world, polygonPoints } from "@ep/venue-model";
+import { geometry } from "@itagan/venue-engine/layout";
+import { world, polygonPoints } from "@itagan/venue-engine/geometry";
 import { type Binding, type Stock, usage } from "./stock";
 import { inventory } from "./sales";
 const props = defineProps<Binding & { stock: Stock }>();
