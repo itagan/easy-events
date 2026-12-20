@@ -7,26 +7,15 @@ import { requireAdmin } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
 
-export interface WireShow {
-  id: string;
-  name: string;
-  limit: number | null;
-  currency: string;
-  timeZone: string;
-  startsAt?: string;
-  saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
-  preventSingles?: boolean;
-  extra?: { name: string; priceCents: number };
-  tickets: {
-    id: string;
-    name: string;
-    description?: string;
-    perOrder?: number | null;
-    quota: number | null;
-    priceCents: number;
-  }[];
-  linksCents: Record<string, Record<string, number | null>>;
-}
+import {
+  loadShowPlaces,
+  loadShowPricing,
+  loadWireShow,
+  syncShowSnapshot,
+  syncVenuePlaces,
+  type WireShow,
+} from "../repo";
+export type { WireShow } from "../repo";
 
 export interface WireWorkspace {
   plan: Plan;
@@ -67,23 +56,29 @@ plansRoute.get("/:planId", async (c) => {
   const planId = c.req.param("planId");
   const pool = getPool();
   const [wsRows] = await pool.query<RowDataPacket[]>(
-    `SELECT plan_json, revision FROM workspaces WHERE plan_id = ?`,
+    `SELECT layout_json, revision FROM workspaces WHERE plan_id = ?`,
     [planId],
   );
   if (!wsRows.length) {
     throw new ApiError(404, "NOT_FOUND", `未找到场馆 ${planId}`);
   }
   const [showRows] = await pool.query<RowDataPacket[]>(
-    `SELECT map_json, show_json FROM shows WHERE plan_id = ? ORDER BY starts_at IS NULL, starts_at ASC`,
+    `SELECT show_id, layout_json FROM shows WHERE plan_id = ? ORDER BY starts_at IS NULL, starts_at ASC`,
     [planId],
   );
+  const bindings: WireWorkspace["bindings"] = [];
+  for (const s of showRows) {
+    const show = await loadWireShow(pool, String(s.show_id));
+    if (!show) continue;
+    bindings.push({
+      map: parseJson<Plan>(s.layout_json),
+      show,
+    });
+  }
   const wire: WireWorkspace = {
-    plan: parseJson<Plan>(wsRows[0].plan_json),
+    plan: parseJson<Plan>(wsRows[0].layout_json),
     revision: Number(wsRows[0].revision),
-    bindings: showRows.map((s) => ({
-      map: parseJson<Plan>(s.map_json),
-      show: parseJson<WireShow>(s.show_json),
-    })),
+    bindings,
   };
   return c.json(wire);
 });
@@ -122,14 +117,16 @@ plansRoute.put("/:planId", async (c) => {
 
     const updatedRev = currentRev + 1;
     await conn.query(
-      `INSERT INTO workspaces (plan_id, name, plan_json, revision)
+      `INSERT INTO workspaces (plan_id, name, layout_json, revision)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          name = VALUES(name),
-         plan_json = VALUES(plan_json),
+         layout_json = VALUES(layout_json),
          revision = VALUES(revision)`,
       [planId, body.plan.name || planId, JSON.stringify(body.plan), updatedRev],
     );
+    const planDoc = checkedDocument(body.plan);
+    await syncVenuePlaces(conn, planId, planDoc);
 
     const bindings = body.bindings;
     const seen = new Set<string>();
@@ -148,78 +145,90 @@ plansRoute.put("/:planId", async (c) => {
       if (invalid) throw new ApiError(422,"VALIDATION_FAILED",invalid);
 
       const [old] = await conn.query<RowDataPacket[]>(
-        "SELECT plan_id,map_json,show_json FROM shows WHERE show_id=? FOR UPDATE",[b.show.id]);
-      if(old.length) {
-        if(old[0].plan_id!==planId) throw new ApiError(409,"REVISION_CONFLICT","场次已关联其他场馆");
-        await sweepExpiredLocks(conn,b.show.id);
-        const [used]=await conn.query<RowDataPacket[]>(
-          "SELECT place_id,locked,sold,held FROM inventory_places WHERE show_id=? AND (sold>0 OR held>0 OR locked>0) FOR UPDATE",[b.show.id]);
-        if(used.length) {
+        "SELECT plan_id FROM shows WHERE show_id = ? FOR UPDATE",
+        [b.show.id],
+      );
+      if (old.length) {
+        if (old[0].plan_id !== planId)
+          throw new ApiError(409, "REVISION_CONFLICT", "场次已关联其他场馆");
+        await sweepExpiredLocks(conn, b.show.id);
+        const [used] = await conn.query<RowDataPacket[]>(
+          "SELECT place_id, locked, sold, held FROM inventory_places WHERE show_id = ? AND (sold > 0 OR held > 0 OR locked > 0) FOR UPDATE",
+          [b.show.id],
+        );
+        if (used.length) {
           const usage = await ticketUsage(conn, b.show.id);
           for (const [id, quantity] of usage) {
-            const ticket = b.show.tickets.find(t => t.id === id);
+            const ticket = b.show.tickets.find((t) => t.id === id);
             if (!ticket || (ticket.quota != null && ticket.quota < quantity))
-              throw new ApiError(409, "REVISION_CONFLICT", "请保留已售票种及已使用的配额 " + id);
+              throw new ApiError(
+                409,
+                "REVISION_CONFLICT",
+                "请保留已售票种及已使用的配额 " + id,
+              );
           }
-          const previous=toVenueDocument(parseJson<Plan>(old[0].map_json));
-          const describe=(d: typeof doc) => {
-            const positions=new Map<string,string>();
-            for(const p of d.seats) positions.set(p.id,JSON.stringify([p.floorId,p.entityId,p.rowLabel,p.seatLabel,p.styleId,p.accessible,p.companion]));
-            for(const p of d.entities) if(p.kind==="standing") positions.set(p.id,JSON.stringify([p.floorId,p.styleId,p.name]));
-            return positions;
-          };
-          const before=describe(previous), after=describe(doc);
-          const capacities=new Map(doc.entities.filter(e=>e.kind==="standing").map(e=>[e.id,e.capacity]));
-          for(const row of used) {
-            const id=String(row.place_id);
-            if(row.locked>0 || !after.has(id) || before.get(id)!==after.get(id) ||
-                (capacities.get(id)??1)<Number(row.sold)+Number(row.held))
-              throw new ApiError(409,"REVISION_CONFLICT","请先释放临时锁，并保留已售和预留位置 "+id);
+          const prevPlaces = await loadShowPlaces(conn, b.show.id);
+          const { placeBandMap: prevBands } = await loadShowPricing(conn, b.show.id);
+          const before = new Map<string, string>();
+          for (const p of prevPlaces) {
+            const band = prevBands.get(p.placeId) ?? null;
+            if (p.kind === "seat") {
+              before.set(
+                p.placeId,
+                JSON.stringify([
+                  p.floorId,
+                  p.entityId,
+                  p.rowLabel,
+                  p.seatLabel,
+                  band,
+                  p.accessible,
+                  p.companion,
+                ]),
+              );
+            } else {
+              before.set(p.placeId, JSON.stringify([p.floorId, band, p.name]));
+            }
+          }
+          const after = new Map<string, string>();
+          for (const p of doc.seats) {
+            after.set(
+              p.id,
+              JSON.stringify([
+                p.floorId,
+                p.entityId,
+                p.rowLabel,
+                p.seatLabel,
+                p.styleId ?? null,
+                Boolean(p.accessible),
+                Boolean(p.companion),
+              ]),
+            );
+          }
+          for (const p of doc.entities) {
+            if (p.kind === "standing") {
+              after.set(p.id, JSON.stringify([p.floorId, p.styleId ?? null, p.name]));
+            }
+          }
+          const capacities = new Map(
+            doc.entities.filter((e) => e.kind === "standing").map((e) => [e.id, e.capacity]),
+          );
+          for (const row of used) {
+            const id = String(row.place_id);
+            if (
+              row.locked > 0 ||
+              !after.has(id) ||
+              before.get(id) !== after.get(id) ||
+              (capacities.get(id) ?? 1) < Number(row.sold) + Number(row.held)
+            )
+              throw new ApiError(
+                409,
+                "REVISION_CONFLICT",
+                "请先释放临时锁，并保留已售和预留位置 " + id,
+              );
           }
         }
       }
-      const startsAt = b.show.startsAt ? new Date(b.show.startsAt) : null;
-      await conn.query(
-        `INSERT INTO shows (show_id, plan_id, name, time_zone, starts_at, revision, map_json, show_json, stock_version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-         ON DUPLICATE KEY UPDATE
-           name = VALUES(name),
-           time_zone = VALUES(time_zone),
-           starts_at = VALUES(starts_at),
-           revision = VALUES(revision),
-           map_json = VALUES(map_json),
-           show_json = VALUES(show_json),
-           stock_version = stock_version + 1`,
-        [
-          b.show.id,
-          planId,
-          b.show.name,
-          b.show.timeZone || "Asia/Shanghai",
-          startsAt && !Number.isNaN(startsAt.getTime()) ? startsAt : null,
-          updatedRev,
-          JSON.stringify(b.map),
-          JSON.stringify(b.show),
-        ],
-      );
-
-      // Upsert inventory_places without wiping existing sold/held/locked counts
-      for (const e of doc.entities) {
-        if (e.kind !== "standing") continue;
-        await conn.query(
-          `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
-           VALUES (?, ?, 'standing', ?)
-           ON DUPLICATE KEY UPDATE capacity = VALUES(capacity)`,
-          [b.show.id, e.id, e.capacity ?? 100],
-        );
-      }
-      for (const s of doc.seats) {
-        await conn.query(
-          `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
-           VALUES (?, ?, 'seat', 1)
-           ON DUPLICATE KEY UPDATE capacity = 1`,
-          [b.show.id, s.id],
-        );
-      }
+      await syncShowSnapshot(conn, b.show.id, planId, b.map, doc, b.show, updatedRev);
     }
 
     return updatedRev;

@@ -4,7 +4,6 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { requireAdmin } from "../auth";
 import { parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
-import type { WireShow } from "./plans";
 
 export const controlRoute = new Hono();
 
@@ -12,14 +11,13 @@ async function buildControlPayload(conn: PoolConnection, showId: string) {
   await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
   await sweepExpiredLocks(conn, showId);
   const [showRows] = await conn.query<RowDataPacket[]>(
-    `SELECT revision, stock_version, show_json FROM shows WHERE show_id = ?`,
+    `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
     [showId],
   );
   if (!showRows.length) {
     throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
   }
-  const show = parseJson<WireShow>(showRows[0].show_json);
-  const ticketRemaining = await remainingTickets(conn, show);
+  const ticketRemaining = await remainingTickets(conn, showId);
   const [places] = await conn.query<RowDataPacket[]>(
     `SELECT place_id, capacity, held, locked, sold, hold_reason
      FROM inventory_places WHERE show_id = ?`,
