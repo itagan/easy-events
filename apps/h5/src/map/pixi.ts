@@ -1,5 +1,6 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { migrateVenueDocument } from "@itagan/venue-engine/scene";
+import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import type { PaintState, SeatMapHandle } from "./port";
 
 /**
@@ -13,8 +14,9 @@ export function attachMap(
   onReady: () => void,
   onFailure: (error: unknown) => void,
   onZoom?: (zoom: number) => void,
+  onMarkers?: (items: ProjectedMarker[]) => void,
 ): SeatMapHandle {
-  type Viewer = ReturnType<typeof import("@itagan/venue-engine/viewer").createPixiViewer>;
+  type Viewer = ReturnType<typeof import("@itagan/venue-engine/profiles").createSceneViewer>;
   let viewer: Viewer | undefined;
   let offs: Array<() => void> = [];
   let disposed = false;
@@ -89,10 +91,20 @@ export function attachMap(
       appliedStyles = state.styles;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
-    const selKey = nextSelected.join(",");
+    const selKey = JSON.stringify(nextSelected);
     if (selKey !== appliedSelectedKey) {
       appliedSelectedKey = selKey;
       v.select(nextSelected);
+      /**
+       * 序号始终对应购物车的座位顺序。只投影已选座位，站区继续按数量购买。
+       */
+      v.setMarkers(nextSelected.map((id, index) => ({
+        id: "selection:" + id,
+        anchor: { kind: "seat", id },
+        label: String(index + 1),
+        style: "selection",
+        priority: -index,
+      })));
     }
   }
 
@@ -104,6 +116,7 @@ export function attachMap(
     disposed = true;
     for (const off of offs) off();
     offs = [];
+    onMarkers?.([]);
     viewer?.destroy();
     viewer = undefined;
   }
@@ -112,12 +125,12 @@ export function attachMap(
    * 异步加载查看器模块、执行 Schema 迁移、挂载画布并绑定交互与压测回调。
    */
   async function start() {
-    const { createPixiViewer } = await import("@itagan/venue-engine/viewer");
+    const { createSceneViewer } = await import("@itagan/venue-engine/profiles");
     if (disposed) return;
     const normalized = migrateVenueDocument(doc);
-    const current: Viewer = createPixiViewer(normalized, {
-      renderProfile: "compact",
-      textureWarningBytes: 24 * 1024 * 1024,
+    const current: Viewer = createSceneViewer(normalized, {
+      preset: "performance",
+      markers: { labelMode: onMarkers ? "external" : "canvas" },
       onTexturePressure() {
         current.trimCaches();
       },
@@ -157,6 +170,11 @@ export function attachMap(
         }
       }),
     );
+    if (onMarkers) {
+      offs.push(current.onViewportChange(() => {
+        if (!disposed) onMarkers(current.projectMarkers());
+      }));
+    }
     if (onZoom) {
       let lastZoom = Math.round(current.zoom);
       onZoom(lastZoom);

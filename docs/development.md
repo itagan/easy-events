@@ -76,3 +76,7 @@ git status --short --branch
 ## 本地 SDK 联调分支
 
 `feat/venue-audit-local` 使用同级 `.sdk-local` 中的私有 tarball。工作区根目录与 PC、H5、场景、服务端均指向同一构建。保持 `VITE_LOCAL_VENUE_ENGINE` 未设置，避免开发服务器直接使用源码目录产物。以锁文件校验版本，在仓库根运行 `npm run verify`、`npm run bench:h5` 和 Vue 2.7 示例验证。临时文件路径仅适用于联调工作区，合入正式分支前需换为可分发依赖。
+
+### 选座顺序与演出预设
+
+H5 在 `apps/h5/src/map/pixi.ts` 动态加载 `@itagan/venue-engine/profiles`，选用 `performance` 预设。入参顺序来自已选座位列表，不含站区数量。引擎按楼层和视口过滤，返回 CSS 像素位置，SeatMap 将其投影为不拦截点击的序号。序号只表示选座顺序，不改变席号、价格、状态或订单。清空购物车同步移除标记。自动化用 `demo-a` 验证双人推荐、标记和清空，`npm run bench:h5` 记录两条标记中更新一条至下一帧的 P95。

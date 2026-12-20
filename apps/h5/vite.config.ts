@@ -15,6 +15,7 @@ export default defineConfig({
           alias: [
             { find: "@itagan/venue-engine/core", replacement: resolve(localSdk, "core.js") },
             { find: "@itagan/venue-engine/editor", replacement: resolve(localSdk, "editor.js") },
+            { find: "@itagan/venue-engine/profiles", replacement: resolve(localSdk, "profiles.js") },
             { find: "@itagan/venue-engine/viewer", replacement: resolve(localSdk, "viewer.js") },
             { find: "@itagan/venue-engine/objects", replacement: resolve(localSdk, "objects.js") },
             { find: "@itagan/venue-engine/geometry", replacement: resolve(localSdk, "geometry.js") },

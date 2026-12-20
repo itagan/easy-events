@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
+import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { attachMap } from "../../map/pixi";
 import type { SeatMapHandle } from "../../map/port";
 
@@ -20,6 +21,10 @@ const emit = defineEmits<{
   zoom: [pct: number];
 }>();
 
+/**
+ * 复用引擎的屏幕坐标与避让结果，标记不拦截画布手势。
+ */
+const markers = ref<ProjectedMarker[]>([]);
 const hostEl = ref<HTMLElement | null>(null);
 let handle: SeatMapHandle | undefined;
 let mounted = false;
@@ -54,6 +59,7 @@ async function mountViewer() {
     },
     (err) => emit("failure", err),
     (pct) => emit("zoom", pct),
+    (items) => { markers.value = items; },
   );
 }
 
@@ -96,7 +102,21 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="hostEl" class="seat-map-host" data-testid="seat-map-host"></div>
+  <div class="seat-map-host" data-testid="seat-map-host">
+    <div ref="hostEl" class="seat-map-surface"></div>
+    <span
+      v-for="marker in markers"
+      :key="marker.id"
+      class="selection-marker"
+      data-testid="selection-marker"
+      aria-hidden="true"
+      :style="{
+        left: marker.x + 'px', top: marker.y + 'px',
+        width: marker.width + 'px', height: marker.height + 'px',
+        background: marker.background, color: marker.color,
+      }"
+    >{{ marker.label }}</span>
+  </div>
 </template>
 
 <style scoped>
@@ -108,6 +128,21 @@ defineExpose({
   position: relative;
   touch-action: none;
   background: #eef1f6;
+}
+
+.seat-map-surface {
+  position: absolute;
+  inset: 0;
+}
+.selection-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  font: 600 12px system-ui, sans-serif;
+  border-radius: 99px;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px white;
 }
 
 .seat-map-host :deep(canvas) {

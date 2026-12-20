@@ -38,8 +38,8 @@ writeFileSync(
   join(tempDir, "bench-entry.js"),
   `import { toVenueDocument } from "@itagan/venue-engine";
 import { block } from "@itagan/venue-engine/layout";
-import { createPixiViewer } from "@itagan/venue-engine/viewer";
-window.__sdk = { toVenueDocument, block, createPixiViewer };
+import { createSceneViewer } from "@itagan/venue-engine/profiles";
+window.__sdk = { toVenueDocument, block, createSceneViewer };
 `,
 );
 
@@ -49,7 +49,7 @@ const server = await createServer({
   resolve: {
     alias: {
       "@itagan/venue-engine/layout": join(sdkDist, "layout.js"),
-      "@itagan/venue-engine/viewer": join(sdkDist, "viewer.js"),
+      "@itagan/venue-engine/profiles": join(sdkDist, "profiles.js"),
       "@itagan/venue-engine": join(sdkDist, "index.js"),
     },
   },
@@ -66,7 +66,7 @@ try {
   await page.waitForFunction(() => Boolean(window.__sdk), null, { timeout: 15000 });
 
   const results = await page.evaluate(async (targetScales) => {
-    const { toVenueDocument, block, createPixiViewer } = window.__sdk;
+    const { toVenueDocument, block, createSceneViewer } = window.__sdk;
 
     function makePlan(targetSeats) {
       const cols = 25;
@@ -105,7 +105,7 @@ try {
       const projectMs = +(performance.now() - t0).toFixed(1);
 
       const t1 = performance.now();
-      const viewer = createPixiViewer(doc);
+      const viewer = createSceneViewer(doc, { preset: "performance", markers: { labelMode: "external" } });
       await viewer.mount(host);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const mountMs = +(performance.now() - t1).toFixed(1);
@@ -137,14 +137,30 @@ try {
       viewer.select([doc.seats[1].id, doc.seats[2].id]);
       const selectMs = +(performance.now() - t3).toFixed(3);
 
+      /** 预设与业务端相同，检查切换选座序号后下一帧的可见投影。 */
+      const pins = doc.seats.slice(0, 2).map((seat, i) => ({
+        id: "selection:" + seat.id, anchor: { kind: "seat", id: seat.id },
+        label: String(i + 1), style: "selection",
+      }));
+      viewer.setMarkers(pins);
+      await new Promise(r => requestAnimationFrame(r));
+      if (viewer.projectMarkers().length !== 2) throw Error("选座序号未投影");
+      const samples = [];
+      for (let i = 0; i < 32; i++) {
+        const start = performance.now();
+        viewer.patchMarkers([[pins[0].id, { ...pins[0], label: String(i + 1) }]]);
+        await new Promise(r => requestAnimationFrame(r));
+        samples.push(performance.now() - start);
+      }
+      const markerP95 = +samples.sort((a,b) => a-b)[30].toFixed(1);
       viewer.destroy();
-      out.push({ seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs });
+      out.push({ seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs, markerP95 });
     }
 
     // 20x rapid mount/destroy resource cleanup check
     const smallDoc = toVenueDocument(makePlan(500));
     for (let i = 0; i < 20; i++) {
-      const v = createPixiViewer(smallDoc);
+      const v = createSceneViewer(smallDoc, { preset: "performance" });
       await v.mount(host);
       v.destroy();
     }
