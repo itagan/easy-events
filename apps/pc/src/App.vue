@@ -5,7 +5,6 @@ import {
   ElCheckbox,
   ElCollapse,
   ElCollapseItem,
-  ElDialog,
   ElInput,
   ElInputNumber,
   ElOption,
@@ -18,7 +17,6 @@ import "element-plus/es/components/alert/style/css";
 import "element-plus/es/components/checkbox/style/css";
 import "element-plus/es/components/collapse/style/css";
 import "element-plus/es/components/collapse-item/style/css";
-import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
@@ -33,8 +31,6 @@ import {
   defineAsyncComponent,
 } from "vue";
 import {
-  Ticket,
-  Orbit,
   ArrowUp,
   ArrowDown,
   ArrowRight,
@@ -42,9 +38,6 @@ import {
   Scan,
   MoveHorizontal,
   ArrowLeft,
-  Undo2,
-  Redo2,
-  Save,
   MousePointer2,
   Armchair,
   Paintbrush,
@@ -65,10 +58,10 @@ import {
   Copy,
   X,
   Accessibility,
-  Eye,
-  Keyboard,
 } from "@lucide/vue";
+import EditorModal from "./components/EditorModal/EditorModal.vue";
 import EditorToolbar from "./components/EditorToolbar/EditorToolbar.vue";
+import EditorTopbar from "./components/EditorTopbar/EditorTopbar.vue";
 import type { ToolbarItem } from "./components/EditorToolbar/type";
 import H5ExportDialog from "./components/H5ExportDialog/H5ExportDialog.vue";
 import { useEditorShortcuts } from "./composables/useEditorShortcuts";
@@ -1034,72 +1027,23 @@ function restoreSeats(key?: string) {
     :inert="!!tickets || opening || saving"
     @click="menu = false"
   >
-    <header>
-      <svg class="brand" viewBox="0 0 36 36" aria-label="场绘">
-        <rect width="36" height="36" rx="10" fill="#096860" />
-        <path
-          d="M7 10Q18 17 29 10M7 17Q18 24 29 17M10 25Q18 30 26 25"
-          fill="none"
-          stroke="#fff"
-          stroke-width="2.8"
-          stroke-linecap="round"
-        /></svg
-      ><strong class="wordmark">场绘</strong><i />
-      <button :title="snapshot ? '返回场次' : '返回座位图库'" @click="back">
-        <ArrowLeft />
-      </button>
-      <input
-        class="name"
-        aria-label="座位图名称"
-        :value="plan.name"
-        :readonly="preview"
-        @change="textChange(plan, $event)"
-        maxlength="48"
-      />
-      <span class="total">{{ dirty ? "未保存" : "座位图编辑器" }}</span>
-      <div class="space" />
-      <button
-        v-if="!preview"
-        title="撤销"
-        :disabled="!past.length"
-        @click="history()"
-      >
-        <Undo2 />
-      </button>
-      <button
-        v-if="!preview"
-        title="重做"
-        :disabled="!future.length"
-        @click="history(true)"
-      >
-        <Redo2 /></button
-      ><i v-if="!preview" />
-      <button v-if="!preview && !snapshot" class="outline" @click="openTickets">
-        <Ticket />关联票务
-      </button>
-      <button
-        v-if="!preview && !snapshot"
-        class="outline"
-        data-testid="btn-export-h5"
-        @click="openH5Export"
-      >
-        导出给 H5
-      </button>
-      <button class="outline" @click="togglePreview">
-        <Eye />{{ preview ? "退出预览" : "预览" }}
-      </button>
-      <button
-        v-if="conflict && !preview"
-        class="primary"
-        title="仅另存当前布局，不复制场次、订单或库存"
-        @click="saveCopy"
-      >
-        另存为新图
-      </button>
-      <button v-else-if="!preview" class="primary" @click="save">
-        <Save />{{ snapshot ? "应用到本场" : "保存" }}
-      </button>
-    </header>
+    <EditorTopbar
+      :plan-name="plan.name"
+      :is-snapshot="Boolean(snapshot)"
+      :preview="preview"
+      :dirty="dirty"
+      :conflict="conflict"
+      :can-undo="past.length > 0"
+      :can-redo="future.length > 0"
+      @back="back"
+      @rename="(e) => textChange(plan, e)"
+      @history="(redo) => history(redo)"
+      @open-tickets="openTickets"
+      @open-h5-export="openH5Export"
+      @toggle-preview="togglePreview"
+      @save-copy="saveCopy"
+      @save="save"
+    />
     <nav>
       <Layers />
       <div class="tabs">
@@ -2421,96 +2365,30 @@ function restoreSeats(key?: string) {
         </section>
       </aside>
     </main>
-    <ElDialog
-      v-if="help || manage || gallery"
-      :model-value="true"
-      :title="gallery ? '座位图库' : manage ? '管理价位区' : '编辑器快捷键'"
-      width="460px"
-      align-center
-      class="editor-dialog"
+    <EditorModal
+      :mode="gallery ? 'gallery' : manage ? 'manage' : help ? 'help' : null"
+      :library="library"
+      :bands="plan.bands"
+      :band-counts="stats.counts"
+      :message="message"
+      :can-drop-band="(id) => ed.canDropBand(id)"
       @close="
         help = false;
         manage = false;
         gallery = false;
       "
-    >
-      <template v-if="gallery">
-        <div v-for="p in library" :key="p.id" class="entry">
-          <button @click="ed.open(p)">{{ p.name }}</button><span
-            class="space"
-          /><small>{{ p.areas.length }} 个区域</small
-          ><button title="复制座位图" @click="ed.create(p)"><Copy /></button>
-        </div>
-        <ElButton type="primary" class="wide" @click="ed.create()">
-          <Plus />新建空白座位图
-        </ElButton>
-        <TemplatePicker @choose="ed.open(createVenueTemplate($event), true)" />
-      </template>
-      <template v-if="manage">
-        <p>拖动或用箭头调整价位区在编辑器与购票页的顺序。</p>
-        <div
-          v-for="(b, i) in plan.bands"
-          :key="b.id"
-          class="entry band-sort"
-          draggable="true"
-          @dragstart="sorting = { kind: 'bands', i }"
-          @dragover.prevent
-          @drop.prevent="dropAt('bands', i)"
-          @dragend="sorting = null"
-        >
-          <button
-            :title="'上移' + b.name"
-            :disabled="i === 0"
-            @click="ed.reorder('bands', i, i - 1)"
-          >
-            <ArrowUp />
-          </button>
-          <button
-            :title="'下移' + b.name"
-            :disabled="i === plan.bands.length - 1"
-            @click="ed.reorder('bands', i, i + 1)"
-          >
-            <ArrowDown />
-          </button>
-          <EditorColor
-            label="价位区颜色"
-            :color="b.color"
-            @change="setColor(b, $event)"
-          /><input
-            class="field"
-            :value="b.name"
-            aria-label="价位区名称"
-            maxlength="16"
-            @change="editBand(b, $event)"
-          /><small>{{ stats.counts[b.id] || 0 }} 座</small
-          ><button
-            title="删除价位区"
-            :disabled="!ed.canDropBand(b.id)"
-            @click="ed.dropBand(b.id)"
-          >
-            <Trash2 />
-          </button>
-        </div>
-        <p v-if="message">{{ message }}</p>
-        <div class="actions">
-          <ElButton @click="ed.addBand('价位区')"><Plus />添加价位区</ElButton>
-          <ElButton type="primary" @click="manage = false">完成</ElButton>
-        </div>
-      </template>
-      <template v-if="help"
-        ><p>V 选择　S 选座　B 刷区　R 绘排　H 平移</p>
-        <p>M 测距，Shift 锁定方向，F 聚焦所选物体或座位。</p>
-        <p>空格拖动或鼠标中键平移，滚轮以指针为中心缩放。</p>
-        <p>
-          Alt 临时关闭移动吸附。Shift 追加选择，旋转时吸附
-          15°。方向键微调，Shift 加速。
-        </p>
-        <p>Ctrl / ⌘ + Z 撤销，Shift + Ctrl / ⌘ + Z 重做。</p>
-        <p>Ctrl / ⌘ + A 全选本区域物体，选座工具下全选本区域座位。</p>
-        <p>Ctrl / ⌘ + D 复制，Delete 删除，Ctrl / ⌘ + S 保存。</p>
-        <p>Esc 取消当前操作。</p></template
-      >
-    </ElDialog>
+      @open-plan="(p, isTpl) => ed.open(p, isTpl)"
+      @create-plan="(base) => ed.create(base)"
+      @choose-template="(t) => ed.open(createVenueTemplate(t), true)"
+      @reorder-band="(from, to) => ed.reorder('bands', from, to)"
+      @start-band-sort="(i) => (sorting = { kind: 'bands', i })"
+      @end-band-sort="sorting = null"
+      @drop-band-at="(i) => dropAt('bands', i)"
+      @set-band-color="(b, c) => setColor(b, c)"
+      @edit-band-name="(b, e) => editBand(b, e)"
+      @drop-band="(id) => ed.dropBand(id)"
+      @add-band="ed.addBand('价位区')"
+    />
   </div>
   <TicketStudio
     v-if="tickets"
