@@ -1,8 +1,8 @@
-# Hi.Events 竞品全面对比与迭代规划
+# 参考站点（Hi.Events）对比与迭代规划
 
 [开发手册](README.md) · [Hi.Events 实测记录](Hi.Events座位票务实测与对齐.md) · [PC-H5 架构指南](pc-to-h5-integration-guide.md)
 
-基于仓库内 [Hi.Events 实测记录](Hi.Events座位票务实测与对齐.md) 与当前 EasyEvents 代码状态整理，**不记录任何外站账号或凭据**。
+基于仓库内 [Hi.Events 实测记录](Hi.Events座位票务实测与对齐.md) 与当前 EasyEvents 代码状态整理，**不记录任何外站账号或凭据**。Hi.Events 仅作为行业参考站点，下表用于功能盘点参考，不构成强制对齐要求。
 
 ---
 

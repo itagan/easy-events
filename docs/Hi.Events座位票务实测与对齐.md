@@ -1,4 +1,6 @@
-# Hi.Events 指定座实测记录
+# Hi.Events 指定座实测记录（参考站点）
+
+> 说明：Hi.Events 仅作为本项目调研阶段的参考站点，以下记录用于留存外部体验观察，本项目独立设计与实现，不强制与其保持一致。
 
 2026-12-17，通过用户界面操作。后台用[独立未发布 QA 活动](https://app.hi.events/manage/event/12942/seating)，购票用[官方体验入口](https://hi.events/reserved-seating)的 [Halflight](https://app.hi.events/event/11899/halflight)。两组数据独立。原活动和图库未改动。下列“页面说明”仅代表界面承诺，未以真实订单验证。
 
