@@ -1,9 +1,9 @@
 import { createRouter, createWebHashHistory } from "vue-router";
-import ShowDetail from "./pages/ShowDetail.vue";
-import Seats from "./pages/Seats.vue";
-import Confirm from "./pages/Confirm.vue";
-import Result from "./pages/Result.vue";
-import Orders from "./pages/Orders.vue";
+import ShowDetail from "./pages/ShowDetail/ShowDetail.vue";
+import Seats from "./pages/Seats/Seats.vue";
+import Confirm from "./pages/Confirm/Confirm.vue";
+import Result from "./pages/Result/Result.vue";
+import Orders from "./pages/Orders/Orders.vue";
 
 export const router = createRouter({
   history: createWebHashHistory(),

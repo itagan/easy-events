@@ -53,11 +53,11 @@ npm install ../.sdk-local/itagan-venue-engine-0.9.0-local.0.tgz
 
 - **PC 编辑器与组件（6 个文件）**
   - [apps/pc/src/App.vue](../apps/pc/src/App.vue)（`layout` 与 `tableShape` 判断及切换逻辑，约 27 处）
-  - [apps/pc/src/RingBuilder.vue](../apps/pc/src/RingBuilder.vue)（`StadiumOptions.shape`：`"圆形"` / `"椭圆形"` / `"跑道式"`，约 9 处）
-  - [apps/pc/src/BatchNumbering.vue](../apps/pc/src/BatchNumbering.vue)（`layout === "扇形"`）
-  - [apps/pc/src/RowGuides.vue](../apps/pc/src/RowGuides.vue)（`layout === "扇形"`）
-  - [apps/pc/src/usePath.ts](../apps/pc/src/usePath.ts)（`layout === "直排"`）
-  - [apps/pc/src/tickets/PrintMap.vue](../apps/pc/src/tickets/PrintMap.vue)（`tableShape` `"矩形"`）
+  - [apps/pc/src/components/RingBuilder/RingBuilder.vue](../apps/pc/src/components/RingBuilder/RingBuilder.vue)（`StadiumOptions.shape`：`"圆形"` / `"椭圆形"` / `"跑道式"`，约 9 处）
+  - [apps/pc/src/components/BatchNumbering/BatchNumbering.vue](../apps/pc/src/components/BatchNumbering/BatchNumbering.vue)（`layout === "扇形"`）
+  - [apps/pc/src/components/RowGuides/RowGuides.vue](../apps/pc/src/components/RowGuides/RowGuides.vue)（`layout === "扇形"`）
+  - [apps/pc/src/composables/usePath.ts](../apps/pc/src/composables/usePath.ts)（`layout === "直排"`）
+  - [apps/pc/src/tickets/PrintMap/PrintMap.vue](../apps/pc/src/tickets/PrintMap/PrintMap.vue)（`tableShape` `"矩形"`）
 - **场景与模板（2 个文件）**
   - [apps/scenarios/meeting.ts](../apps/scenarios/meeting.ts)（`tableShape`）
   - [apps/scenarios/templates.ts](../apps/scenarios/templates.ts)（`layout` 与 `tableShape`）

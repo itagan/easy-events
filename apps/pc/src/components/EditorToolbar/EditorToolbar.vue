@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { Keyboard, Orbit, Scan } from "@lucide/vue";
+import type { EditorToolbarEmits, EditorToolbarProps } from "./type";
+
+/** 组件外部传入属性 */
+defineProps<EditorToolbarProps>();
+/** 组件对外派发事件 */
+const emit = defineEmits<EditorToolbarEmits>();
+</script>
+
+<template>
+  <div key="tools" class="tools">
+    <template v-for="(item, i) in items" :key="item.tool">
+      <hr v-if="i === 4" />
+      <button
+        :title="item.tip"
+        :aria-label="item.tip"
+        :class="{ primary: item.tool === (spacePressed ? 'pan' : activeTool) }"
+        @click="emit('choose', item.tool)"
+      >
+        <component :is="item.icon" />{{ item.label }}
+      </button>
+      <button
+        v-if="i === 4"
+        title="创建环形看台"
+        aria-label="体育场看台"
+        @click="emit('openRing')"
+      >
+        <Orbit />体育场
+      </button>
+    </template>
+    <button
+      aria-label="绘制分区边界"
+      title="绘制分区边界"
+      :class="{ primary: activeTool === 'boundary' }"
+      @click="emit('choose', 'boundary')"
+    >
+      <Scan />边界
+    </button>
+    <div class="space" />
+    <button title="快捷键" @click="emit('openHelp')"><Keyboard /></button>
+  </div>
+</template>

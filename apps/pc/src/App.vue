@@ -25,13 +25,11 @@ import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
 import "element-plus/es/components/slider/style/css";
 import "element-plus/es/components/switch/style/css";
-import { confirmAction } from "./confirm";
+import { confirmAction } from "./utils/confirm";
 import {
   ref,
   watch,
   computed,
-  onMounted,
-  onUnmounted,
   defineAsyncComponent,
 } from "vue";
 import {
@@ -70,18 +68,11 @@ import {
   Eye,
   Keyboard,
 } from "@lucide/vue";
-import {
-  analyzePlanForH5,
-  buildH5PreviewUrl,
-  DEFAULT_H5_ORIGIN,
-  type BundleStats,
-  type PcH5Bundle,
-} from "./tickets/h5-bundle";
-import {
-  readStoredH5Origin,
-  saveStoredH5Origin,
-} from "./data/preferences";
-import { newShow, type Show } from "./tickets/sales";
+import EditorToolbar from "./components/EditorToolbar/EditorToolbar.vue";
+import type { ToolbarItem } from "./components/EditorToolbar/type";
+import H5ExportDialog from "./components/H5ExportDialog/H5ExportDialog.vue";
+import { useEditorShortcuts } from "./composables/useEditorShortcuts";
+import { useH5Export } from "./composables/useH5Export";
 
 const icons = [
   MousePointer2,
@@ -117,9 +108,9 @@ const labels = [
   "文本",
 ];
 import { editor, tools, names } from "./editor";
-import RingBuilder from "./RingBuilder.vue";
+import RingBuilder from "./components/RingBuilder/RingBuilder.vue";
 import { sameRing, fitFanArc, overlapsFan } from "@itagan/venue-engine/core";
-import RowGuides from "./RowGuides.vue";
+import RowGuides from "./components/RowGuides/RowGuides.vue";
 import {
   canSplitGrid,
   canSplitRows,
@@ -134,23 +125,22 @@ import {
   splitRows,
   validate,
 } from "@itagan/venue-engine/core";
-import TemplatePicker from "./TemplatePicker.vue";
+import TemplatePicker from "./components/TemplatePicker/TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/scenarios/templates";
 const expansions = ["本排", "本块", "同分区", "同价位"] as const;
-import BatchNumbering from "./BatchNumbering.vue";
-const EditorColor = defineAsyncComponent(() => import("./EditorColor.vue"));
+import BatchNumbering from "./components/BatchNumbering/BatchNumbering.vue";
+const EditorColor = defineAsyncComponent(() => import("./components/EditorColor/EditorColor.vue"));
 const TicketStudio = defineAsyncComponent(
-  () => import("./tickets/TicketStudio.vue"),
+  () => import("./tickets/TicketStudio/TicketStudio.vue"),
 );
-import CanvasRulers from "./CanvasRulers.vue";
-import VenueMinimap from "./VenueMinimap.vue";
+import CanvasRulers from "./components/CanvasRulers/CanvasRulers.vue";
+import VenueMinimap from "./components/VenueMinimap/VenueMinimap.vue";
 import { useScene } from "./scene";
 import { type Block } from "@itagan/venue-engine";
 import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan, rowCount, rowMode, rowIndex, rowText } from "@itagan/venue-engine/layout";
 import { world } from "@itagan/venue-engine/geometry";
-import PreflightList from "./tickets/PreflightList.vue";
-import { inspectShow, type Finding } from "./tickets/preflight";
-import { readPlan, type Plan } from "@itagan/venue-engine";
+import type { Finding } from "./tickets/preflight";
+import type { Plan } from "@itagan/venue-engine";
 import { useData, type Workspace } from "./data";
 const props = defineProps<{ snapshot?: Plan; plans?: Plan[] }>();
 const api = useData();
@@ -205,108 +195,40 @@ async function openTickets() {
     opening.value = false;
   }
 }
-const h5Modal = ref(false);
-const h5Shows = ref<Show[]>([]);
-const h5ShowIndex = ref(0);
-const envH5Origin =
-  (import.meta.env.VITE_H5_ORIGIN as string | undefined)?.trim() ||
-  DEFAULT_H5_ORIGIN;
-const h5Origin = ref(readStoredH5Origin(envH5Origin));
-const h5Target = ref<"seats" | "detail">("seats");
-const h5Json = ref("");
-const h5Url = ref("");
-const findings = ref<Finding[]>([]);
-function locateFinding(item: Finding) {
-  h5Modal.value = false;
-  if (item.floor < 0) { void openTickets(); return; }
-  ed.switchArea(item.floor);
-  choose(item.seat ? "seat" : "select");
-  ed.select(item.ids);
-  focusSelection();
-}
-const h5Warnings = ref<string[]>([]);
-const h5Stats = ref<BundleStats | null>(null);
-const h5SizeText = ref("");
-const h5Copied = ref("");
-
-let exportRequest = 0;
-async function rebuildH5Bundle() {
-  const request = ++exportRequest;
-  h5Url.value = "";
-  h5Json.value = "";
-  h5SizeText.value = "";
-  h5Copied.value = "";
-  const draft = ed.exportPlan();
-  const selectedShow = h5Shows.value[h5ShowIndex.value];
-  const stats = analyzePlanForH5(draft, selectedShow);
-  h5Stats.value = stats;
-  findings.value = inspectShow(draft,selectedShow);
-  h5Warnings.value = stats.warnings.filter(w=>!findings.value.some(i=>w.startsWith(i.message)));
-  const bundle: PcH5Bundle = {
-    schema: "ep-pc-h5-v1",
-    plan: draft,
-    show: selectedShow,
-  };
-  if (findings.value.some(f => f.blocking)) return;
-  const url = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
-  if (request !== exportRequest) return;
-  saveStoredH5Origin(h5Origin.value);
-  h5Json.value = JSON.stringify(bundle, null, 2);
-  h5Url.value = url;
-  const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
-  const urlKb = (h5Url.value.length / 1024).toFixed(1);
-  h5SizeText.value = `JSON ${rawKb} KB · 压缩链接 ${urlKb} KB`;
-  if (h5Url.value.length > 32 * 1024) {
-    h5Warnings.value = [
-      ...h5Warnings.value,
-      "压缩链接超过 32 KB，超大场馆建议下载 JSON 文件或通过后端 HTTP 同步",
-    ];
-  }
-}
-
-function downloadH5Json() {
-  if (!h5Json.value) return;
-  const blob = new Blob([h5Json.value], { type: "application/json;charset=utf-8" });
-  const a = document.createElement("a");
-  const slug = (ed.exportPlan().name || "venue").replace(/[^\w\u4e00-\u9fa5-]+/g, "-");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${slug}-h5-bundle.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  h5Copied.value = `已下载 ${a.download}`;
-}
-
-async function openH5Export() {
-  h5Copied.value = "";
-  let draft: Plan;
-  try {
-    draft = readPlan(ed.exportPlan()).plan;
-  } catch (error) {
-    notify(error instanceof Error ? error.message : "座位图无法导出");
-    return;
-  }
-  try {
-    const ws = await api.getWorkspace(draft);
-    h5Shows.value = ws.bindings.length
-      ? ws.bindings.map((b) => b.show)
-      : [newShow(draft, 0)];
-  } catch (error) {
-    notify(error instanceof Error ? error.message : "读取场次失败，请重试");
-    return;
-  }
-  h5ShowIndex.value = 0;
-  await rebuildH5Bundle();
-  h5Modal.value = true;
-}
-
-async function copyH5Text(text: string, label: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    h5Copied.value = `${label}已复制到剪贴板`;
-  } catch {
-    h5Copied.value = "请手动全选文本框复制";
-  }
-}
+/** 导出场馆快照至 H5 的状态与动作 */
+const {
+  h5Modal,
+  h5Shows,
+  h5ShowIndex,
+  h5Origin,
+  h5Target,
+  h5Json,
+  h5Url,
+  findings,
+  h5Warnings,
+  h5Stats,
+  h5SizeText,
+  h5Copied,
+  locateFinding,
+  rebuildH5Bundle,
+  downloadH5Json,
+  openH5Export,
+  copyH5Text,
+} = useH5Export({
+  api,
+  exportPlan: () => ed.exportPlan(),
+  notify,
+  onLocateFinding(item: Finding) {
+    if (item.floor < 0) {
+      void openTickets();
+      return;
+    }
+    ed.switchArea(item.floor);
+    choose(item.seat ? "seat" : "select");
+    ed.select(item.ids);
+    focusSelection();
+  },
+});
 const sorting = ref<{ kind: "areas" | "bands"; i: number } | null>(null);
 function dropAt(kind: "areas" | "bands", to: number) {
   if (sorting.value?.kind === kind) ed.reorder(kind, sorting.value.i, to);
@@ -518,7 +440,7 @@ function drawMode(mode: "矩形拉排" | "自由单排" | "曲线单排") {
   freeRow.value = mode !== "矩形拉排";
   curveRow.value = mode === "曲线单排";
 }
-import { usePath } from "./usePath";
+import { usePath } from "./composables/usePath";
 const pathEditor = usePath(ed, camera);
 const {
   draft: pathDraft,
@@ -793,36 +715,55 @@ async function back() {
   gallery.value = true;
   menu.value = false;
 }
-function key(e: KeyboardEvent) {
-  if (tickets.value || ringOpen.value || opening.value || saving.value) return;
-  if (
-    help.value ||
-    manage.value ||
-    gallery.value ||
-    (e.target instanceof Element &&
-      e.target.closest(".editor-color-panel, .el-color-picker"))
-  ) {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s")
-      e.preventDefault();
-    return;
-  }
-  if (pathEditor.key(e)) return;
-  if (e.key === "Alt") setAlt(true);
-  if (!(e.target instanceof HTMLInputElement) && polygonKey(e)) return;
-  if (e.key === "Escape" && guideMode.value) {
+/** 左侧工具栏按钮配置 */
+const toolbarItems: ToolbarItem[] = icons.map((icon, i) => ({
+  tool: tools[i],
+  tip: tips[i],
+  label: labels[i],
+  icon,
+}));
+/**
+ * 注册全局编辑器快捷键与离开确认监听。
+ */
+useEditorShortcuts({
+  isBlocked: () =>
+    Boolean(
+      tickets.value ||
+        ringOpen.value ||
+        opening.value ||
+        saving.value ||
+        help.value ||
+        manage.value ||
+        gallery.value ||
+        (document.activeElement instanceof Element &&
+          document.activeElement.closest(".editor-color-panel, .el-color-picker")),
+    ),
+  preview,
+  tool,
+  space,
+  dirty,
+  selected,
+  area,
+  getAllSeatIds: () => ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id)),
+  busy,
+  onPathKey: (e) => pathEditor.key(e),
+  onPolygonKey: (e) => Boolean(polygonKey(e)),
+  onEscapeGuide: () => {
+    if (!guideMode.value) return false;
     guideMode.value = undefined;
-    return;
-  }
-  if (e.key === "Escape") {
-    if (session && e.target instanceof HTMLInputElement) {
-      const { block, original } = session;
-      Object.assign(block, original, { layout: original.layout });
-      session = undefined;
-      revertingLive = true;
-      e.target.blur();
-      revertingLive = false;
-      return;
-    }
+    return true;
+  },
+  onRevertLive: (target) => {
+    if (!session) return false;
+    const { block, original } = session;
+    Object.assign(block, original, { layout: original.layout });
+    session = undefined;
+    revertingLive = true;
+    target.blur();
+    revertingLive = false;
+    return true;
+  },
+  onEscapeAll: () => {
     gallery.value = false;
     cancel();
     help.value = false;
@@ -830,94 +771,17 @@ function key(e: KeyboardEvent) {
     menu.value = false;
     preview.value = false;
     choose();
-    return;
-  }
-  if (busy()) {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s")
-      e.preventDefault();
-    return;
-  }
-  const cmd = e.ctrlKey || e.metaKey,
-    k = e.key.toLowerCase();
-  if (
-    e.target instanceof HTMLInputElement ||
-    e.target instanceof HTMLSelectElement
-  ) {
-    if (e.key === "Enter" || (cmd && k === "s")) e.target.blur();
-    else return;
-  }
-  if (cmd && k === "s") {
-    e.preventDefault();
-    save();
-    return;
-  }
-  if (e.code === "Space") {
-    e.preventDefault();
-    space.value = true;
-    return;
-  }
-  if (preview.value) return;
-  if (cmd && k === "a" && (tool.value === "select" || tool.value === "seat")) {
-    e.preventDefault();
-    ed.select(
-      tool.value === "seat"
-        ? ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id))
-        : area.value.blocks.map((b) => b.id),
-    );
-    return;
-  }
-  if (cmd && ["z", "y", "d"].includes(k)) {
-    e.preventDefault();
-    if (k === "d") ed.duplicate();
-    else history(k === "y" || e.shiftKey);
-    return;
-  }
-  if (cmd) return;
-  if (k === "delete" || k === "backspace") {
-    e.preventDefault();
-    ed.remove();
-  }
-  if (k.startsWith("arrow") && selected.value.length) {
-    const n = e.shiftKey ? 10 : 1;
-    e.preventDefault();
-    ed.nudge(
-      k === "arrowleft" ? -n : k === "arrowright" ? n : 0,
-      k === "arrowup" ? -n : k === "arrowdown" ? n : 0,
-    );
-  }
-  if (k === "m") choose("measure");
-  if (k === "f") focusSelection();
-  if (k === "b") choose("brush");
-  if (k === "v") choose();
-  if (k === "h") choose("pan");
-  if (k === "r") choose("rows");
-  if (k === "s") choose("seat");
-}
-function up(e: KeyboardEvent) {
-  if (e.key === "Alt") setAlt(false);
-  if (e.code === "Space") space.value = false;
-}
-function blur() {
-  space.value = false;
-  cancel();
-}
-function unload(e: BeforeUnloadEvent) {
-  if (dirty.value) {
-    e.preventDefault();
-    e.returnValue = "";
-  }
-}
-onMounted(() => {
-  window.addEventListener("keydown", key);
-  window.addEventListener("keyup", up);
-  window.addEventListener("blur", blur);
-  window.addEventListener("beforeunload", unload);
-});
-onUnmounted(() => {
-  window.removeEventListener("keydown", key);
-  window.removeEventListener("keyup", up);
-  window.removeEventListener("blur", blur);
-  window.removeEventListener("beforeunload", unload);
+  },
+  setAlt,
+  cancel,
+  save,
+  select: (ids) => ed.select(ids),
+  duplicate: () => ed.duplicate(),
+  history,
+  remove: () => ed.remove(),
+  nudge: (dx, dy) => ed.nudge(dx, dy),
+  choose: (t) => choose(t as Parameters<typeof choose>[0]),
+  focusSelection,
 });
 const shapesCount = computed(
   () => ed.shapes.value.find((o) => o.b === current.value)?.list.length,
@@ -1348,37 +1212,15 @@ function restoreSeats(key?: string) {
       @created="ringDone"
     />
     <main>
-      <div key="tools" class="tools" v-if="!preview">
-        <template v-for="(icon, i) in icons" :key="i"
-          ><hr v-if="i === 4" />
-          <button
-            :title="tips[i]"
-            :aria-label="tips[i]"
-            :class="{ primary: tools[i] === (space ? 'pan' : tool) }"
-            @click="choose(tools[i])"
-          >
-            <component :is="icon" />{{ labels[i] }}
-          </button>
-          <button
-            v-if="i === 4"
-            title="创建环形看台"
-            aria-label="体育场看台"
-            @click="ringOpen = true"
-          >
-            <Orbit />体育场
-          </button></template
-        >
-        <button
-          aria-label="绘制分区边界"
-          title="绘制分区边界"
-          :class="{ primary: tool === 'boundary' }"
-          @click="choose('boundary')"
-        >
-          <Scan />边界
-        </button>
-        <div class="space" />
-        <button title="快捷键" @click="help = true"><Keyboard /></button>
-      </div>
+      <EditorToolbar
+        v-if="!preview"
+        :items="toolbarItems"
+        :active-tool="tool"
+        :space-pressed="space"
+        @choose="(t) => choose(t as Parameters<typeof choose>[0])"
+        @open-ring="ringOpen = true"
+        @open-help="help = true"
+      />
       <div key="board" class="board" :class="{ ruled: rulers && !preview }">
         <div class="hall" ref="host" aria-label="场馆画布"></div>
         <svg
@@ -2677,135 +2519,24 @@ function restoreSeats(key?: string) {
     :save-workspace="ed.saveWorkspace"
     @close="tickets = undefined"
   />
-  <ElDialog
+  <H5ExportDialog
     v-model="h5Modal"
-    class="editor-dialog"
-    align-center
-    title="导出到 H5 观众选座端"
-    width="600px"
-    append-to-body
-  >
-    <div style="display: flex; flex-direction: column; gap: 12px">
-      <div
-        v-if="h5Stats"
-        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px"
-      >
-        <div>
-          <div style="color: #64748b">楼层 / 区域</div>
-          <div style="font-size: 16px; font-weight: 700; color: #0f172a">{{ h5Stats.floors }}</div>
-        </div>
-        <div>
-          <div style="color: #64748b">固定座席</div>
-          <div style="font-size: 16px; font-weight: 700; color: #0f172a">{{ h5Stats.seatCount.toLocaleString() }}</div>
-        </div>
-        <div>
-          <div style="color: #64748b">站立区容量</div>
-          <div style="font-size: 16px; font-weight: 700; color: #0f172a">
-            {{ h5Stats.standingCapacity.toLocaleString() }}
-            <span v-if="h5Stats.standingZones" style="font-size: 11px; font-weight: 400; color: #64748b">({{ h5Stats.standingZones }}区)</span>
-          </div>
-        </div>
-        <div>
-          <div style="color: #64748b">推荐 H5 模式</div>
-          <div style="font-size: 13px; font-weight: 700; color: #4f46e5; margin-top: 2px">
-            {{ h5Stats.recommendedMode === "zone-first" ? "看台导览优先" : "直选座位" }}
-          </div>
-        </div>
-      </div>
-      <PreflightList :findings="findings" @locate="locateFinding" />
-      <ElAlert
-        v-for="(w, idx) in h5Warnings"
-        :key="idx"
-        type="warning"
-        :closable="false"
-        :title="w"
-      />
-      <div style="display: flex; align-items: center; gap: 8px">
-        <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">关联场次规则</span>
-        <ElSelect
-          aria-label="关联场次规则"
-          data-testid="h5-show-select"
-          v-model="h5ShowIndex"
-          style="flex: 1"
-          @change="rebuildH5Bundle"
-        >
-          <ElOption
-            v-for="(s, idx) in h5Shows"
-            :key="s.id"
-            :value="idx"
-            :label="`${s.name}（${s.tickets.map((t) => t.name).join(' / ')}）`"
-          />
-        </ElSelect>
-      </div>
-      <div style="display: flex; align-items: center; gap: 8px">
-        <span style="font-size: 13px; color: #4b5563; width: 88px; flex-shrink: 0">H5 预览地址</span>
-        <ElInput
-          v-model="h5Origin"
-          :placeholder="DEFAULT_H5_ORIGIN"
-          style="flex: 1"
-          @change="rebuildH5Bundle"
-        />
-        <ElSelect
-          v-model="h5Target"
-          style="width: 120px"
-          @change="rebuildH5Bundle"
-        >
-          <ElOption value="seats" label="直达选座页" />
-          <ElOption value="detail" label="演出详情页" />
-        </ElSelect>
-      </div>
-      <template v-if="h5Url">
-      <div>
-        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #6b7280; margin-bottom: 4px">
-          <span>H5 直达试选链接（含压缩后的完整 Plan + Show 快照）：</span>
-          <span v-if="h5SizeText" style="color: #475569; font-variant-numeric: tabular-nums">{{ h5SizeText }}</span>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px">
-          <ElInput
-            :model-value="h5Url"
-            readonly
-            data-testid="h5-export-url"
-            style="flex: 1"
-          />
-          <ElButton size="small" @click="copyH5Text(h5Url, '试选链接')">
-            复制链接
-          </ElButton>
-          <a
-            :href="h5Url"
-            target="_blank"
-            rel="noopener"
-            class="el-button el-button--primary el-button--small"
-            style="text-decoration: none"
-          >在 H5 打开</a>
-        </div>
-      </div>
-      <div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px">
-          <span style="font-size: 12px; color: #6b7280">完整快照 JSON（可粘贴到 H5 导入弹窗或下载存档）：</span>
-          <div style="display: flex; gap: 6px">
-            <ElButton size="small" @click="downloadH5Json">
-              下载 JSON
-            </ElButton>
-            <ElButton size="small" @click="copyH5Text(h5Json, 'JSON 快照')">
-              复制 JSON
-            </ElButton>
-          </div>
-        </div>
-        <ElInput
-          type="textarea"
-          :model-value="h5Json"
-          readonly
-          :rows="6"
-          data-testid="h5-export-json"
-          style="font-family: monospace; font-size: 11px"
-        />
-      </div>
-      </template>
-      <div v-if="h5Copied" style="font-size: 12px; color: #10b981">
-        {{ h5Copied }}
-      </div>
-    </div>
-  </ElDialog>
+    v-model:show-index="h5ShowIndex"
+    v-model:origin="h5Origin"
+    v-model:target="h5Target"
+    :stats="h5Stats"
+    :findings="findings"
+    :warnings="h5Warnings"
+    :shows="h5Shows"
+    :url="h5Url"
+    :json="h5Json"
+    :size-text="h5SizeText"
+    :copied-text="h5Copied"
+    @rebuild="rebuildH5Bundle"
+    @locate="locateFinding"
+    @copy="copyH5Text"
+    @download="downloadH5Json"
+  />
 </template>
 <style scoped>
 .path-board {

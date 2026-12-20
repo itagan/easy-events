@@ -53,7 +53,7 @@ sequenceDiagram
 | --- | --- |
 | [buyer-api.ts](../apps/h5/src/data/buyer-api.ts) | 定义 `InventoryPushEvent` 与可选 `subscribeInventory` 契约，兼容 Mock 与 HTTP 双适配器。 |
 | [http.ts](../apps/h5/src/data/http.ts) | 原生 `EventSource` 订阅 SSE；对 `GET`/`DELETE` 或携带 `Idempotency-Key` 的写请求启用有界指数退避重试；解析 `429` / `503` 的 `Retry-After` 响应头，向用户展示限流退避提示。 |
-| [Seats.vue](../apps/h5/src/pages/Seats.vue) | 监听 `inventory` 事件：若 `LOCKED`/`SOLD` 命中当前购物车席位，立即刷新并弹窗提示「您选中的部分座位刚被他人抢走，请移除或重选」；检测到 `stockVersion` 跳号立即对齐；SSE 在线时跳过冗余 15s 轮询。 |
+| [Seats.vue](../apps/h5/src/pages/Seats/Seats.vue) | 监听 `inventory` 事件：若 `LOCKED`/`SOLD` 命中当前购物车席位，立即刷新并弹窗提示「您选中的部分座位刚被他人抢走，请移除或重选」；检测到 `stockVersion` 跳号立即对齐；SSE 在线时跳过冗余 15s 轮询。 |
 
 ---
 
