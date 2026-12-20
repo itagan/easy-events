@@ -2051,6 +2051,7 @@ function restoreSeats(key?: string) {
                 @update:model-value="
                   (v) => v != null && current && live(current, f, v)
                 "
+                @change="() => finishLive()"
                 @blur="finishLive($event)"
               />
             </div>

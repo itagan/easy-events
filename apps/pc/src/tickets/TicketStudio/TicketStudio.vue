@@ -799,7 +799,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.tickets input:not([type="checkbox"]),
+.tickets input:not([type="checkbox"]):not(.el-input__inner):not(.el-range-input),
 .tickets select {
   height: 35px;
   border-radius: 6px;
@@ -858,7 +858,7 @@ onBeforeUnmount(() => {
   margin-top: 22px;
   padding-top: 16px;
 }
-.tickets .options label {
+.tickets .options label:not(.el-checkbox) {
   display: grid;
   gap: 6px;
   margin: 10px 0 0;

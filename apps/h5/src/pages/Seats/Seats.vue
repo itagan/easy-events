@@ -514,7 +514,11 @@ async function handleSimClaim() {
           本层暂无该价位，点击切换至「{{ crossFloorHint.floorName }}」（余 {{ crossFloorHint.count }} 席）→
         </button>
 
-        <div v-if="store.totalQty === 0" class="recommend-row" data-testid="recommend-row">
+        <div
+          v-if="store.totalQty === 0 && (store.show.mode !== 'zone-first' || store.activeZoneId || store.fallbackListMode)"
+          class="recommend-row"
+          data-testid="recommend-row"
+        >
           <span class="rec-label">连座推荐</span>
           <button
             v-for="n in [1, 2, 3, 4]"

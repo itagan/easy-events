@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Button as VanButton, Checkbox as VanCheckbox, showToast } from "vant";
+import { Button as VanButton, Checkbox as VanCheckbox, closeToast, showToast } from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents } from "../../domain/pricing";
 
@@ -78,7 +78,7 @@ function handleSimExpire() {
   expired.value = true;
   remainingSec.value = 0;
   if (timer) clearInterval(timer);
-  showToast("已模拟 410：锁座已超时，座位已释放");
+  showToast("锁座已超时，座位已释放");
 }
 
 let timer: number | undefined;
@@ -127,6 +127,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
+  closeToast();
 });
 
 const countdownText = computed(() => {
@@ -152,8 +153,9 @@ const totalCents = computed(() => ticketSubtotalCents.value + extraTotalCents.va
 function itemLabel(placeId: string): string {
   const p = store.places?.byId.get(placeId);
   if (!p) return placeId;
-  if (p.kind === "standing") return p.sectionName;
-  return `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
+  const floorPrefix = p.floorName ? `${p.floorName} · ` : "";
+  if (p.kind === "standing") return `${floorPrefix}${p.sectionName}`;
+  return `${floorPrefix}${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
 }
 
 /**

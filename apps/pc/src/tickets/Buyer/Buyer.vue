@@ -863,7 +863,7 @@ onBeforeUnmount(() => {
         /></label>
         <button
           v-if="shared && review"
-          class="outline wide"
+          class="primary wide"
           :disabled="pending || !!invalid || closed"
           @click="submit"
         >
@@ -886,7 +886,7 @@ onBeforeUnmount(() => {
           合计<span class="space" /><strong>{{ money(sum) }}</strong>
         </div>
         <button
-          class="primary wide"
+          :class="[review ? 'outline' : 'primary', 'wide']"
           :disabled="pending || !total || (!review && (!!invalid || closed))"
           @click="checkout"
         >

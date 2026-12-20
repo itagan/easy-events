@@ -27,14 +27,23 @@ defineEmits(["close"]);
 </template>
 <style>
 .ticketSheet.el-dialog {
+  --el-dialog-bg-color: #ffffff;
+  --el-bg-color: #ffffff;
   min-width: 390px;
   max-width: 85vw;
   max-height: 85vh;
   overflow: auto;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
   border: 1px solid var(--line);
   border-radius: 14px;
   color: #203b39;
   box-shadow: 0 16px 55px #193b4233;
+  padding: 18px 20px;
+}
+.ticketSheet .el-dialog__header,
+.ticketSheet .el-dialog__body {
+  background: #ffffff;
 }
 .ticketSheet .sheetHead {
   display: flex;
