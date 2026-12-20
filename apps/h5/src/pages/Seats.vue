@@ -1072,15 +1072,16 @@ async function handleSimClaim() {
 
 .stage-floating {
   position: absolute;
-  top: 10px;
+  top: 6px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
-  padding: 4px 12px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: rgba(17, 24, 39, 0.72);
+  backdrop-filter: blur(4px);
   color: #ffffff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   pointer-events: none;
   white-space: nowrap;

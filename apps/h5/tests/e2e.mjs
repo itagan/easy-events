@@ -49,7 +49,6 @@ async function run() {
       await page.getByTestId("ticket-opt-student").click();
       await page.locator(".ticket-chip").filter({hasText:"学生优待票"}).waitFor();
       await page.getByTestId("btn-clear-cart").click();
-      await page.locator(".drawer-close").click();
       await page.locator(".drawer-header").waitFor({ state: "hidden" });
       await page.getByTestId("btn-rec-3").click();
       await page.getByText(/已搭配其他票种/).waitFor();

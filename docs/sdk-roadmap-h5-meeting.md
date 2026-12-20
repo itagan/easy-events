@@ -11,7 +11,7 @@
 
 ## 1. 本轮已下沉至 `@ep/venue-sdk`（纯 TS，无 DOM / 框架依赖）
 
-均位于 [spatial.ts](../packages/venue-model/src/spatial.ts)，从 `@ep/venue-sdk` 主入口导出，同时服务于 `toVenueDocument(plan)` 与 `meetingDocument(scene, status)`：
+均位于 `spatial.ts`，从 `@ep/venue-sdk` 主入口导出，同时服务于 `toVenueDocument(plan)` 与 `meetingDocument(scene, status)`：
 
 | 导出函数 | 输入 | 复用的场景 | 消除的重复 |
 | --- | --- | --- | --- |
@@ -27,8 +27,8 @@
 已在 `packages/venue-sdk`、`packages/venue-geometry`、`packages/venue-model`、`packages/venue-renderer` 中落地：
 
 1. **依赖外置**：`pixi.js` 与 `pixi-viewport` 改为 `optional peerDependencies` 并标记 `sideEffects: false`，纯数据入口可在无渲染依赖的 Node.js 中直接导入。
-2. **增量状态存储 (`SeatStateStore`)**：[seat-state.ts](../packages/venue-model/src/seat-state.ts) 与几何 `VenueDocument` 解耦，Viewer 通过 `setPalette` / `setSeatStates` / `patchSeatStates` 仅重建受影响实体。
-3. **空间索引 (`createSpatialIndex`)**：[spatial-index.ts](../packages/venue-geometry/src/spatial-index.ts) 提供零依赖二维均匀网格索引，`viewer.pick()` / `pickEntity()` 预筛复杂度显著降低。
+2. **增量状态存储 (`SeatStateStore`)**：`seat-state.ts` 与几何 `VenueDocument` 解耦，Viewer 通过 `setPalette` / `setSeatStates` / `patchSeatStates` 仅重建受影响实体。
+3. **空间索引 (`createSpatialIndex`)**：`spatial-index.ts` 提供零依赖二维均匀网格索引，`viewer.pick()` / `pickEntity()` 预筛复杂度显著降低。
 4. **缓存键轻量化**：`layer.ts` 移除每帧 `JSON.stringify` 缓存键。
 5. **Viewer 契约补齐**：原生提供 `focusEntity`、`onViewportChange`、`onPickEntity`、`onContextLost`、`onRenderError`，H5 已移除外层 `querySelector("canvas")` 绕行监听。
 

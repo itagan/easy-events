@@ -8,20 +8,20 @@
 |---|---|---|
 |M0–M6 实现核对|[阶段证据和剩余工作](venue-milestones.md)|[五类样本基线](venue-baseline.md)|
 |H5 观众选座端开发交接|[技术架构、SDK 示例与验收任务](h5-handoff.md)|[H5 应用目录](../apps/h5/README.md)|
-|PC 设计产出到 H5 选座全链路 & 第三方接入|[表设计、业务扩展与未来字段演进](pc-to-h5-integration-guide.md)|[schema.sql](../apps/server/schema.sql) · [@ep/venue-sdk](../packages/venue-sdk/src/index.ts)|
+|PC 设计产出到 H5 选座全链路 & 第三方接入|[表设计、业务扩展与未来字段演进](pc-to-h5-integration-guide.md)|[schema.sql](../apps/server/schema.sql) · `@ep/venue-sdk`|
 |第一次运行、定位页面|[架构与代码导航](architecture.md)|[PC 入口](../apps/pc/src/main.ts)|
 |确认已经支持哪些操作、怎样验收|[功能与交互](interactions.md)|[编辑器](../apps/pc/src/App.vue) · [票务](../apps/pc/src/tickets/TicketStudio.vue)|
-|理解排座、三维参数、定价和库存|[数据字典](model.md)|[Plan](../packages/venue-model/src/index.ts) · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
+|理解排座、三维参数、定价和库存|[数据字典](model.md)|`Plan` · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
 |修改模拟接口、接入后端|[PC 数据访问层](data-access.md)|[接口类型](../apps/pc/src/data/types.ts) · [Mock](../apps/pc/src/data/mock/index.ts)|
 |排查保存、抢座、换座问题|[数据流和状态](flows.md)|[库存读写](../apps/pc/src/tickets/useStock.ts)|
 |高并发抢票、SSE 实时刷新与冲突提示|[技术方案](high-concurrency-ticketing.md)|[SSE 推送](../apps/server/src/routes/events.ts) · [H5 选座](../apps/h5/src/pages/Seats.vue)|
 |讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
 |排查与参考产品的差异|[Hi.Events 实测](Hi.Events座位票务实测与对齐.md) · [差距与迭代计划](hievents-gap-and-roadmap.md)|[场景回归](../apps/pc/tests/parity.mjs)|
 |五类演出场馆回归|[旧图与跨端推荐基线](venue-baseline.md)|[样本](../tests/venue-baseline.mjs)|
-|运行独立演示和大场馆测试|[Playground 与交互基准](playground.md)|[示例](../apps/playground/src/main.ts)|
-|独立 SDK 打包与验证|[场景契约与 Viewer](sdk.md)|[npm 入口](../packages/venue-sdk/src/index.ts)|
+|运行独立演示和大场馆测试|[Playground 与交互基准](playground.md)|`示例`|
+|独立 SDK 打包与验证|[场景契约与 Viewer](sdk.md)|`npm 入口`|
 |升级接入最新 SDK（0.9.0）|[迁移清单与分模块集成指南](sdk-0.9-integration-guide.md)|[package.json](../package.json) · [H5 地图](../apps/h5/src/map/pixi.ts)|
-|接入其他管理系统|[Vue 2.7 示例](../examples/vue27/README.md)|[SDK](../packages/venue-renderer/src/sdk.ts)|
+|接入其他管理系统|[Vue 2.7 示例](../examples/vue27/README.md)|`SDK`|
 
 ## 新同事第一次运行
 

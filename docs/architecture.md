@@ -65,11 +65,11 @@ flowchart TB
 |修改目标|首个入口|继续阅读|
 |---|---|---|
 |页面工具、快捷键、面板字段|[App.vue](../apps/pc/src/App.vue) 的 key、模板与编辑会话|[editor.ts](../apps/pc/src/editor.ts) 的 editor、open、save 负责 Vue 状态与图库|
-|命中、拖框、控制点、取消|[editor.ts](../packages/venue-interaction/src/editor.ts) 的 hit、down、move、end、cancel|[renderer/index.ts](../packages/venue-renderer/src/index.ts) 注入 InteractionPort，负责视口坐标、输入和相机|
-|刷区和撤销|[core/editor.ts](../packages/venue-core/src/editor.ts) 的 paint、assignBlock、edit、commit、history|[state.ts](../packages/venue-core/src/state.ts) 与 Vue 适配提供不同状态实现|
-|排数、座号、世界坐标|[Layout](../packages/venue-layout/src/base.ts) 的 rowCount、seats、geometry 和 [Geometry](../packages/venue-geometry/src/index.ts) 的 world|[ellipse.ts](../packages/venue-geometry/src/ellipse.ts) 算弧长与法线，[numbering.ts](../packages/venue-layout/src/numbering.ts) 处理批量排号|
-|看台生成与拼接|[RingBuilder.vue](../apps/pc/src/RingBuilder.vue) → [stadium.ts](../packages/venue-layout/src/stadium.ts)|[stands.ts](../packages/venue-layout/src/stands.ts) 环形与扇区，[join.ts](../packages/venue-layout/src/join.ts) 接缝|
-|绘制、镜头、重绘时机|[scene.ts](../apps/pc/src/scene.ts) 的 useScene → createScene|[render.ts](../packages/venue-renderer/src/render.ts) 绘制图元，[PrintMap.vue](../apps/pc/src/tickets/PrintMap.vue) 另用模型生成打印 SVG|
+|命中、拖框、控制点、取消|`editor.ts` 的 hit、down、move、end、cancel|`renderer/index.ts` 注入 InteractionPort，负责视口坐标、输入和相机|
+|刷区和撤销|`core/editor.ts` 的 paint、assignBlock、edit、commit、history|`state.ts` 与 Vue 适配提供不同状态实现|
+|排数、座号、世界坐标|`Layout` 的 rowCount、seats、geometry 和 `Geometry` 的 world|`ellipse.ts` 算弧长与法线，`numbering.ts` 处理批量排号|
+|看台生成与拼接|[RingBuilder.vue](../apps/pc/src/RingBuilder.vue) → `stadium.ts`|`stands.ts` 环形与扇区，`join.ts` 接缝|
+|绘制、镜头、重绘时机|[scene.ts](../apps/pc/src/scene.ts) 的 useScene → createScene|`render.ts` 绘制图元，[PrintMap.vue](../apps/pc/src/tickets/PrintMap.vue) 另用模型生成打印 SVG|
 |场次副本与配置落盘|[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio.vue) 的 records、applyMap、save|[数据访问层](data-access.md) 的 getWorkspace、saveWorkspace 统一管理图与场次|
 |点击选座、推荐、核价|[Buyer.vue](../apps/pc/src/tickets/Buyer.vue) 的 pick、suggest、changeTicket、checkout、submit|[sales.ts](../apps/pc/src/tickets/sales.ts) 的 inventory、priceOptions、recommend、totalCents、payable|
 |预留、冲突、订单与换座|[Control.vue](../apps/pc/src/tickets/Control.vue) 的 update、[Orders.vue](../apps/pc/src/tickets/Orders.vue) 的 move|[useStock.ts](../apps/pc/src/tickets/useStock.ts) 做存储协调，[stock.ts](../apps/pc/src/tickets/stock.ts) 提供校验与业务规则，[交易适配器](../apps/pc/src/data/mock/stock.ts) 负责读写|
@@ -78,7 +78,7 @@ flowchart TB
 
 - 主编辑器通过 Vue 的 ref、computed 注入 StateFactory。useScene 在挂载后初始化 PixiJS 与内置轻量 `CameraContainer`，监听图形、选择、坐标和色值触发重绘，卸载时销毁场景。编辑器负责自己的销毁。
 - 试选和售控各自创建编辑器和场景。试选采用平移工具，按下至抬起位移超过 4 像素取消点击。售控通过 toggleSeats 改为单击累选。paintStock 在私有模型上临时覆盖色带，严禁把这份展示图作为场次图保存。
-- 外部系统通过 [VenueEditor](../packages/venue-renderer/src/sdk.ts) 挂载并等待 ready。订阅 change、selectionChange、areaChange、toolChange，用 exportPlan 取快照，切图用 load，离开前 destroy。SDK 提供编辑能力，票务、登录与持久化由宿主接管。
+- 外部系统通过 `VenueEditor` 挂载并等待 ready。订阅 change、selectionChange、areaChange、toolChange，用 exportPlan 取快照，切图用 load，离开前 destroy。SDK 提供编辑能力，票务、登录与持久化由宿主接管。
 
 ## 修改时容易遗漏的地方
 

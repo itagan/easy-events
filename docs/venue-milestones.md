@@ -5,7 +5,7 @@
 |阶段|当前证据|剩余工作|
 |---|---|---|
 |M0 样本|[五类样本](../tests/venue-baseline.mjs)覆盖旧 ID、免费票、锁定和已售、1–8 人推荐。[基线记录](venue-baseline.md)区分 Mock 和 HTTP|现有扇形看台未覆盖完整环形多层场馆。补独立包厢、多舞台和带固定预期票价、位置的样本|
-|M1 兼容与 SDK|[投影校验](../packages/venue-model/src/document.ts)、[安装包](../tests/sdk-pack.mjs)、Vue 2.7 挂载回归。本轮增加损坏主图和场次快照的保存回滚测试|补同一份历史图跨 Vue 2.7、PC、H5 的全流程比对，继续覆盖嵌套编辑参数|
+|M1 兼容与 SDK|`投影校验`、[安装包](../tests/sdk-pack.mjs)、Vue 2.7 挂载回归。本轮增加损坏主图和场次快照的保存回滚测试|补同一份历史图跨 Vue 2.7、PC、H5 的全流程比对，继续覆盖嵌套编辑参数|
 |M2 选座|[共享规则](../apps/scenarios/performance.ts)处理物理相邻、最近舞台、孤座和整组约束。两端已对照前区配额不足时的后区连座与免费票报价|场次指定舞台和中心偏好，统一限购、配对和错误原因|
 |M3 配置与库存|[并发](../apps/server/tests/concurrency.mjs)及[跨端 HTTP](../apps/server/tests/group-http.mjs)覆盖成员锁、跨位置票种配额、超时、幂等、站区和已售保护|整组目前按成员价求和。补独立整组报价、版本协商及保存前的影响预览|
 |M4 PC|[检查清单](../apps/pc/src/tickets/preflight.ts)覆盖重号、缺价、站区重叠与组合异常|已补无效组合按层定位与阻止导出。继续拆分编辑器面板，补五类场馆实际交互回归|

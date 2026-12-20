@@ -50,8 +50,8 @@ git log --oneline --left-right HEAD...origin/main
 | 已有资源 | 如何使用 |
 |---|---|
 | [H5 目录](../apps/h5/README.md) | 目前只有说明文件，根 npm workspaces 已包含 apps/*。H5 尚无应用、依赖和启动脚本。 |
-| [SDK 包](../packages/venue-sdk/package.json) | 当前为 private 的本地 ESM 包。H5 声明 `"@ep/venue-sdk": "*"`，使用工作区链接及 dist 产物，不能假设公网 npm 已发布。 |
-| [Viewer](../packages/venue-renderer/src/viewer.ts) 与 [Playground](../apps/playground/src/main.ts) | 前者是实际 API，后者演示移动端触摸与性能采样。包根的 createViewer 是无界面模型，画布用 /viewer 的 createPixiViewer。 |
+| `SDK 包` | 当前为 private 的本地 ESM 包。H5 声明 `"@ep/venue-sdk": "*"`，使用工作区链接及 dist 产物，不能假设公网 npm 已发布。 |
+| `Viewer` 与 `Playground` | 前者是实际 API，后者演示移动端触摸与性能采样。包根的 createViewer 是无界面模型，画布用 /viewer 的 createPixiViewer。 |
 | [PC 试选](../apps/pc/src/tickets/Buyer.vue)、[票价](../apps/pc/src/tickets/sales.ts)、[库存](../apps/pc/src/tickets/stock.ts) | 参考行为及构造对照测试。H5 不跨目录 import PC、Element Plus、浏览器本机数据库或后台鉴权。 |
 | [OpenAPI](api/openapi.yaml)、[接口说明](api/README.md)、[样例](api/flow.json) | v0.1 评审稿，未部署。样例是测试报文，不是完整 H5 数据源。 |
 | [SDK 手册](sdk.md)、[交互基准](playground.md) | 了解图格式、生命周期、测试口径。验证台不是 H5 业务应用。 |
