@@ -18,7 +18,11 @@ PC、H5、SDK Playground 和设计稿的页面预览、交互调试与验收，*
 ## 项目边界
 
 - PC 使用 Vue 3、TypeScript、script setup。优先复用 venue-model、venue-core、venue-renderer，保持共享内核与 Vue 宿主解耦。涉及共享包需验证 Vue 2.7 SDK。
-- 前端目录结构（`AaBb/AaBb.vue`、大组件自建 `components/`、`Layout`/`Dialog` 命名后缀）、职责文件（单数 `type.ts` / `constant.ts` / `enum.ts` / `config.ts` / `schema.ts`）、组合式风格及多行 `/** ... */` 注释规范见[前端编码与组件组织规范](docs/coding-conventions.md)。
+- 前端编码与组件组织规范（**AI 开发必须遵守**，细则与示例见[前端编码与组件组织规范](docs/coding-conventions.md)）：
+  - 组件目录与单文件组件统一大驼峰 `AaBb/AaBb.vue`（根入口 `App.vue`/`Root.vue` 除外）；布局组件以 `Layout` 结尾，弹窗组件以 `Dialog` 结尾。
+  - 大型组件允许自建 `components/` 子目录，子组件自管 `<style scoped>` 样式；共用部分向上抽取到最近公共 `components/`、`src/composables/` 或 `src/utils/`。
+  - 组件目录内职责拆分文件统一**单数命名**（有内容才建）：`type.ts`、`constant.ts`、`enum.ts`、`config.ts`、`schema.ts`、`useAaBb.ts`。
+  - 使用 Vue 3 `<script setup lang="ts">` 组合式风格；**代码注释统一多行 `/** ... */` JSDoc 风格，函数/方法必须提供注释，重要变量/常量/字段应提供注释**。
 - 座位模型、票务规则、接口变化同步更新 docs 和相关测试。PC 默认使用本机模拟，HTTP 模式按 docs/data-access.md 配置，接口草案不能当成已部署服务。
 - 使用隔离的虚构数据测试，不提交凭据、本地存储、构建产物、测试截图和生成的接口声明。未经明确授权不发布活动、不操作真实订单。
 - 交付说明包含改动、验证结果、分支、合并与远端状态，以及尚未解决的问题。
