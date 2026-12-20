@@ -39,6 +39,12 @@ export interface PlaceIndex {
   standingEntities: VenueEntity[];
 }
 
+/**
+ * 从通用 VenueDocument 构建便于 H5 选座、推荐与检索的席位/站区索引。
+ *
+ * @param doc 场馆文档对象
+ * @returns 席位与楼层索引结构
+ */
 export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
   const byId = new Map<string, PlaceRecord>();
   const entitiesById = new Map<string, VenueEntity>();
@@ -133,6 +139,9 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
   };
 }
 
+/**
+ * 按看台或站区聚合座位列表、余量与包围盒信息供总览视图展示。
+ */
 export function listZoneSummaries(
   doc: VenueDocument,
   _index?: PlaceIndex,

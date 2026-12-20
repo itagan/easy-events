@@ -2,6 +2,9 @@ import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { migrateVenueDocument } from "@itagan/venue-engine/scene";
 import type { PaintState, SeatMapHandle } from "./port";
 
+/**
+ * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（compact 模式 + Schema v2 迁移）。
+ */
 export function attachMap(
   host: HTMLElement,
   doc: VenueDocument,
@@ -23,6 +26,12 @@ export function attachMap(
   );
   const entityIds = new Set(doc.entities.map((e) => e.id));
 
+  /**
+   * 将颜色键映射表转换为 SDK 所需的 SeatVisualState 映射。
+   *
+   * @param styles 席位 ID 到 colorKey 的映射
+   * @returns SeatVisualState 映射
+   */
   function toVisualStates(styles: ReadonlyMap<string, string>) {
     const next = new Map<string, SeatVisualState>();
     for (const [id, colorKey] of styles) {
@@ -31,6 +40,13 @@ export function attachMap(
     return next;
   }
 
+  /**
+   * 计算前后两帧席位样式映射的增量差异补丁。
+   *
+   * @param prev 上一帧样式映射
+   * @param next 当前帧样式映射
+   * @returns 增量补丁数组
+   */
   function diffStyles(
     prev: ReadonlyMap<string, string>,
     next: ReadonlyMap<string, string>,
@@ -49,6 +65,12 @@ export function attachMap(
     return changes;
   }
 
+  /**
+   * 根据变更标志向查看器同步调色板、席位状态补丁及当前选区。
+   *
+   * @param paletteChanged 调色板是否变化
+   * @param stylesChanged 席位样式是否变化
+   */
   function render(paletteChanged: boolean, stylesChanged: boolean) {
     const v = viewer;
     if (!v || disposed) return;
@@ -74,6 +96,9 @@ export function attachMap(
     }
   }
 
+  /**
+   * 卸载所有事件监听并销毁查看器实例。
+   */
   function destroy() {
     if (disposed) return;
     disposed = true;
@@ -83,6 +108,9 @@ export function attachMap(
     viewer = undefined;
   }
 
+  /**
+   * 异步加载查看器模块、执行 Schema 迁移、挂载画布并绑定交互与压测回调。
+   */
   async function start() {
     const { createPixiViewer } = await import("@itagan/venue-engine/viewer");
     if (disposed) return;

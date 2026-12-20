@@ -7,6 +7,12 @@ declare global {
     easyEventsAccessToken?: () => string | Promise<string>;
   }
 }
+/**
+ * 根据环境变量创建对应模式（mock 或 http）的数据访问适配器。
+ *
+ * @param env Vite 注入的数据源与接口鉴权环境变量
+ * @returns 初始化完成的 DataApi 实例
+ */
 export function createDataApi(env: {
   VITE_DATA_SOURCE?: string;
   VITE_API_BASE_URL?: string;

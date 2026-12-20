@@ -36,6 +36,9 @@ export interface ResolvedTicketOption extends TicketRule {
   unitCents: number;
 }
 
+/**
+ * 返回指定价位区允许售卖的所有票种选项及对应单价。
+ */
 export function priceOptions(
   show: Pick<ShowConfig, "tickets" | "linksCents">,
   bandId: string,
@@ -54,6 +57,9 @@ export function priceOptions(
   return out;
 }
 
+/**
+ * 解析某价位区与票种组合下的单价（单位：分）。
+ */
 export function resolveUnitCents(
   show: Pick<ShowConfig, "tickets" | "linksCents">,
   bandId: string,
@@ -63,6 +69,9 @@ export function resolveUnitCents(
   return option ? option.unitCents : null;
 }
 
+/**
+ * 计算指定价位区在当前场次下的最低起步票价（单位：分）。
+ */
 export function minBandCents(
   show: Pick<ShowConfig, "tickets" | "linksCents">,
   bandId: string,
@@ -72,6 +81,12 @@ export function minBandCents(
   return Math.min(...opts.map((o) => o.unitCents));
 }
 
+/**
+ * 将以分为单位的整数金额格式化为人民币展示字符串。
+ *
+ * @param cents 金额（分）
+ * @returns 如 "¥380" 或 "¥99.5" 的展示文案
+ */
 export function formatCents(cents: number): string {
   const yuan = cents / 100;
   return Number.isInteger(yuan)

@@ -3,6 +3,9 @@ import { samplePath, world, local, type Point } from "@itagan/venue-engine/geome
 import { type Block } from "@itagan/venue-engine";
 import type { createEditor } from "@itagan/venue-engine/core";
 
+/**
+ * 管理自由曲线座位排的路径点编辑、预览采样与提交交互。
+ */
 export function usePath(
   ed: ReturnType<typeof createEditor>,
   camera: Ref<Point & { scale: number }>,
@@ -10,6 +13,11 @@ export function usePath(
   const draft = ref<{ points: Point[]; gap: number; block?: Block }>();
   const hover = ref<Point>();
   let drag = -1;
+  /**
+   * 启动新建路径或编辑已有曲线块路径的草稿会话。
+   *
+   * @param block 可选的待编辑曲线排块
+   */
   function start(block?: Block) {
     drag = -1;
     hover.value = undefined;
@@ -22,6 +30,12 @@ export function usePath(
         ) ?? [],
     };
   }
+  /**
+   * 将指针屏幕坐标换算为当前画布世界坐标。
+   *
+   * @param e 指针事件对象
+   * @returns 世界坐标点
+   */
   function position(e: PointerEvent) {
     const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(),
       c = camera.value;
@@ -30,6 +44,11 @@ export function usePath(
       y: (e.clientY - r.top - c.y) / c.scale,
     };
   }
+  /**
+   * 处理路径草稿状态下鼠标按下以追加控制点。
+   *
+   * @param e 指针按下事件
+   */
   function down(e: PointerEvent) {
     const d = draft.value!;
     const index = (e.target as SVGElement).getAttribute("data-anchor");
@@ -46,13 +65,27 @@ export function usePath(
     hover.value = undefined;
     (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
   }
+  /**
+   * 移动指针时更新当前悬停控制点预览位置。
+   *
+   * @param e 指针移动事件
+   */
   function move(e: PointerEvent) {
     if (drag >= 0) draft.value!.points[drag] = position(e);
     else hover.value = position(e);
   }
+  /**
+   * 释放指针结束当前控制点拖动。
+   */
   function release() {
     drag = -1;
   }
+  /**
+   * 按指定路径点序列采样并计算座位预览排布。
+   *
+   * @param points 控制点序列
+   * @returns 采样后的座位位置预览
+   */
   function evaluate(points: Point[]) {
     const d = draft.value!;
     try {
@@ -74,6 +107,9 @@ export function usePath(
       ? evaluate([...d.points, hover.value])
       : result.value;
   });
+  /**
+   * 完成路径编辑并写入或新建对应的曲线座位排块。
+   */
   function finish() {
     const d = draft.value;
     if (!d || result.value.error) return;
@@ -105,6 +141,12 @@ export function usePath(
       );
     draft.value = undefined;
   }
+  /**
+   * 处理路径草稿模式下的 Escape / Enter / Backspace 快捷键。
+   *
+   * @param e 浏览器键盘事件
+   * @returns 已消费该事件时返回 true
+   */
   function key(e: KeyboardEvent) {
     if (!draft.value) return false;
     if (e.key === "Escape") draft.value = undefined;

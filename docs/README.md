@@ -22,6 +22,7 @@
 |独立 SDK 打包与验证|[场景契约与 Viewer](sdk.md)|`npm 入口`|
 |升级接入最新 SDK（0.9.0）|[迁移清单与分模块集成指南](sdk-0.9-integration-guide.md)|[package.json](../package.json) · [H5 地图](../apps/h5/src/map/pixi.ts)|
 |前端编码与组件组织规范|[目录命名、拆分规则与注释约定](coding-conventions.md)|[AGENTS.md](../AGENTS.md)|
+|前端架构与模块说明|[分层结构、Composables 清单与 SDK 接入现状](frontend-architecture.md)|[PC 入口](../apps/pc/src/App.vue) · [H5 选座](../apps/h5/src/pages/Seats/Seats.vue)|
 |接入其他管理系统|[Vue 2.7 示例](../examples/vue27/README.md)|`SDK`|
 
 ## 新同事第一次运行

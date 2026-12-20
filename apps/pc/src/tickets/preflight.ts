@@ -11,6 +11,13 @@ export interface Finding {
   blocking?: boolean;
 }
 
+/**
+ * 在导出或发布场次前对座位图与票务规则执行完整性预检。
+ *
+ * @param plan 待校验的场馆座位图
+ * @param show 待校验的场次售票配置
+ * @returns 发现的问题清单（含阻塞项与可定位坐标信息）
+ */
 export function inspectShow(plan: Plan, show: Show) {
   const doc = toVenueDocument(plan);
   const findings: Finding[] = [];
