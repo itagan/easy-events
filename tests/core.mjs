@@ -34,7 +34,7 @@ const input = createInteraction(ed, {
   redraw: noOp,
 });
 ed.choose("brush");
-ed.brush.value = "整排";
+ed.brush.value = "row";
 ed.band.value = source.bands[0].id;
 const at = {
   button: 0,
@@ -89,8 +89,8 @@ seating.add(left);
 const right = seating.make("rows", { x: 100, y: 0 });
 seating.add(right);
 const order = numberingPreview([left, right], {
-  mode: "跳过 I 和 O",
-  order: "从右到左",
+  mode: "letter-no-io",
+  order: "right-to-left",
   first: 2,
   start: 8,
   reverse: true,
@@ -374,9 +374,9 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   const opts = {
     start: 1,
     first: 11,
-    mode: "字母",
+    mode: "letter",
     acrossAisle: true,
-    order: "从右到左",
+    order: "right-to-left",
     section: "前区",
     reverse: true,
   };
@@ -392,11 +392,11 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   );
   room.choose("seat");
   room.select([seats(pair[0])[0].id]);
-  room.expandSeats("本排");
+  room.expandSeats("row");
   assert.equal(room.picks.value.length, 8);
-  room.expandSeats("同样式");
+  room.expandSeats("style");
   assert.equal(room.picks.value.length, 32);
-  room.expandSeats("同分区");
+  room.expandSeats("section");
   assert.equal(room.picks.value.length, 160);
   room.applyBand(room.plan.value.bands[2].id);
   assert.equal(room.stats.value.counts[room.plan.value.bands[2].id], 160);
@@ -460,10 +460,10 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     { x: 10, y: 30 },
   );
   const sectors = arena.area.value.blocks;
-  for (const ring of ["顺时针", "逆时针"]) {
+  for (const ring of ["cw", "ccw"]) {
     const preview = numberingPreview(sectors, {
-      mode: "数字",
-      order: "从左到右",
+      mode: "number",
+      order: "left-to-right",
       anchor: sectors[8].id,
       ring,
       first: 3,
@@ -797,19 +797,19 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     rows: 2,
     extra: 1,
     first: 11,
-    numbering: "中心奇偶",
+    numbering: "center-parity",
     aisles: "2",
   });
   const nums = (b) => seats(b).map((s) => s.num);
   assert.deepEqual(nums(a), [4, 2, 1, 3, 4, 2, 1, 3, 5]);
   assert.deepEqual(nums({ ...a, reverse: true }), [3, 1, 2, 4, 5, 3, 1, 2, 4]);
   assert.deepEqual(
-    nums({ ...a, numbering: "中分" }).slice(0, 4),
+    nums({ ...a, numbering: "split-center" }).slice(0, 4),
     [13, 11, 12, 14],
   );
   a.overrides["0-1"] = { removed: true, accessible: true };
   assert.deepEqual(
-    nums({ ...a, numbering: "跨排", reverse: true, first: 4 }),
+    nums({ ...a, numbering: "serial", reverse: true, first: 4 }),
     [7, 5, 4, 12, 11, 10, 9, 8],
   );
   const b = block("rows", "东区", 100, 0, "1", {
@@ -819,10 +819,10 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     mirrored: true,
   });
   const options = {
-    mode: "数字",
+    mode: "number",
     start: 1,
     first: 4,
-    order: "从左到右",
+    order: "left-to-right",
     reverse: false,
     acrossAisle: true,
   };

@@ -183,7 +183,7 @@ check(
   block("rows", "错误", 0, 0, "b", { path: [{ x: 0, y: 0 }] }),
   false,
 );
-for (const numbering of ["中心奇偶", "中分", "跨排"])
+for (const numbering of ["center-parity", "split-center", "serial"])
   check(
     "Block",
     block("rows", "保留缺口", 0, 0, "1", {

@@ -79,7 +79,12 @@ import {
 } from "@itagan/venue-engine/core";
 import TemplatePicker from "./components/TemplatePicker/TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/scenarios/templates";
-const expansions = ["本排", "本块", "同分区", "同价位"] as const;
+const expansions = [
+  { value: "row", label: "本排" },
+  { value: "block", label: "本块" },
+  { value: "section", label: "同分区" },
+  { value: "style", label: "同价位" },
+] as const;
 import BatchNumbering from "./components/BatchNumbering/BatchNumbering.vue";
 const EditorColor = defineAsyncComponent(() => import("./components/EditorColor/EditorColor.vue"));
 const TicketStudio = defineAsyncComponent(
@@ -406,7 +411,11 @@ const layoutLabels: Record<Layout, string> = {
   fan: "扇形",
   ellipse: "椭圆",
 };
-const ranges = ["单座", "整排", "整块"];
+const ranges = [
+  { value: "seat", label: "单座" },
+  { value: "row", label: "整排" },
+  { value: "block", label: "整块" },
+] as const;
 const rowBlock = computed(() =>
   current.value?.kind === "rows" ? current.value : null,
 );
@@ -952,8 +961,8 @@ function fieldChange(key: string, e: Event | string) {
       [key]: key === "fontSize" ? Math.max(8, Math.min(96, Number(v))) : v,
     });
     if (key === "rowMode") {
-      b.letters = v === "字母" || v === "跳过 I 和 O";
-      if (v === "无") b.numbering = "跨排";
+      b.letters = v === "letter" || v === "letter-no-io";
+      if (v === "none") b.numbering = "serial";
     }
   });
 }
@@ -1388,7 +1397,7 @@ function restoreSeats(key?: string) {
         />
         <div class="ink" v-if="tool === 'brush' && !preview">
           <b :style="{ background: activeColor }" />{{ defaultName }} ·
-          {{ brush
+          {{ ranges.find((r) => r.value === brush)?.label ?? brush
           }}<span v-if="brushing || brushCount"
             >{{ brushing || brushCount }} 座</span
           >
@@ -1803,11 +1812,11 @@ function restoreSeats(key?: string) {
           <div class="segments">
             <button
               v-for="r in ranges"
-              :key="r"
-              :class="{ active: brush === r }"
-              @click="brush = r"
+              :key="r.value"
+              :class="{ active: brush === r.value }"
+              @click="brush = r.value"
             >
-              {{ r }}
+              {{ r.label }}
             </button>
           </div>
           <p>悬停预览范围，按住拖动上色。Alt 点击取色，每笔可撤销。</p>
@@ -1850,11 +1859,11 @@ function restoreSeats(key?: string) {
           <div v-if="picks.length" class="pair">
             <button
               v-for="scope in expansions"
-              :key="scope"
+              :key="scope.value"
               class="outline"
-              @click="ed.expandSeats(scope === '同价位' ? '同样式' : scope)"
+              @click="ed.expandSeats(scope.value)"
             >
-              选中{{ scope }}
+              选中{{ scope.label }}
             </button>
           </div>
         </section>
@@ -2032,9 +2041,9 @@ function restoreSeats(key?: string) {
                 :step="['rise', 'z', 'rotation'].includes(f[0]) ? 0.01 : 1"
                 :min="f[2]"
                 :max="f[3]"
-                :disabled="f[0] === 'first' && current.numbering === '中心奇偶'"
+                :disabled="f[0] === 'first' && current.numbering === 'center-parity'"
                 :model-value="
-                  f[0] === 'first' && current.numbering === '中心奇偶'
+                  f[0] === 'first' && current.numbering === 'center-parity'
                     ? 1
                     : Number(current[f[0]].toFixed(2))
                 "
@@ -2056,10 +2065,10 @@ function restoreSeats(key?: string) {
                   style="width: 100%"
                   @change="(v: string) => fieldChange('rowMode', v)"
                 >
-                  <ElOption value="数字" label="数字" />
-                  <ElOption value="字母" label="字母" />
-                  <ElOption value="跳过 I 和 O" label="跳过 I 和 O" />
-                  <ElOption value="无" label="无" />
+                  <ElOption value="number" label="数字" />
+                  <ElOption value="letter" label="字母" />
+                  <ElOption value="letter-no-io" label="跳过 I 和 O" />
+                  <ElOption value="none" label="无" />
                 </ElSelect>
               </div>
               <div>
@@ -2067,7 +2076,7 @@ function restoreSeats(key?: string) {
                 ><input
                   class="field"
                   aria-label="起始排号"
-                  :disabled="rowMode(current) === '无'"
+                  :disabled="rowMode(current) === 'none'"
                   :value="rowText(rowMode(current), current.start)"
                   @change="startRow"
                 />
@@ -2082,13 +2091,13 @@ function restoreSeats(key?: string) {
                 style="width: 100%"
                 @change="numbering"
               >
-                <ElOption value="连续" label="连续" />
-                <ElOption value="隔号" label="隔号" />
-                <ElOption value="仅奇数" label="仅奇数" />
-                <ElOption value="仅偶数" label="仅偶数" />
-                <ElOption value="跨排" label="跨排连续" />
-                <ElOption value="中心奇偶" label="中心奇偶分列" />
-                <ElOption v-if="current.numbering === '中分'" value="中分" label="中分（旧版）" />
+                <ElOption value="continuous" label="连续" />
+                <ElOption value="skip" label="隔号" />
+                <ElOption value="odd" label="仅奇数" />
+                <ElOption value="even" label="仅偶数" />
+                <ElOption value="serial" label="跨排连续" />
+                <ElOption value="center-parity" label="中心奇偶分列" />
+                <ElOption v-if="current.numbering === 'split-center'" value="split-center" label="中分（旧版）" />
               </ElSelect>
               <ElSelect
                 aria-label="编号起始方向"
@@ -2101,17 +2110,17 @@ function restoreSeats(key?: string) {
                 <ElOption value="右侧" label="右侧" />
               </ElSelect>
             </div>
-            <p v-if="current.numbering === '中心奇偶'">
+            <p v-if="current.numbering === 'center-parity'">
               固定从 1 开始，{{
                 current.reverse !== !!current.mirrored
                   ? "左奇右偶"
                   : "左偶右奇"
               }}。切换方向可对调两侧。
             </p>
-            <p v-else-if="current.numbering === '中分'">
+            <p v-else-if="current.numbering === 'split-center'">
               此图沿用旧版起号规则。改用中心奇偶分列会重新编号。
             </p>
-            <p v-else-if="current.numbering === '跨排'">
+            <p v-else-if="current.numbering === 'serial'">
               逐排累加，移除座位保留原号。
             </p>
             <ElCollapse

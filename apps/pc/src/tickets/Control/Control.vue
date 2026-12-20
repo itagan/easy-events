@@ -33,7 +33,14 @@ const {
   "CONTROL",
 );
 const ed = createEditor(props.plan, { toggleSeats: true }),
-  scene = createScene(ed);
+  scene = createScene(ed, {
+    labels: {
+      companion: "伴",
+      emptyBlock: "空",
+      standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
+      canvasAriaLabel: "控台座位图画布",
+    },
+  });
 const host = ref<HTMLElement>(),
   area = ref(0),
   band = ref(""),

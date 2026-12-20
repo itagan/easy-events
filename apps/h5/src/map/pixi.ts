@@ -122,6 +122,12 @@ export function attachMap(
         current.trimCaches();
       },
       isSelectableArea: (entity) => entity.kind === "standing",
+      labels: {
+        companion: "伴",
+        emptyBlock: "空",
+        standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
+        canvasAriaLabel: "演出选座画布",
+      },
     });
     viewer = current;
     offs.push(

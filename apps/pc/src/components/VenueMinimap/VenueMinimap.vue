@@ -235,10 +235,10 @@ function onPointerUp(event: PointerEvent) {
         />
         <rect
           class="minimap-view"
-          :x="viewport.x"
-          :y="viewport.y"
-          :width="Math.max(10, viewport.w)"
-          :height="Math.max(10, viewport.h)"
+          :x="Math.max(worldBox.x, viewport.x)"
+          :y="Math.max(worldBox.y, viewport.y)"
+          :width="Math.max(10, Math.min(worldBox.x + worldBox.w, viewport.x + viewport.w) - Math.max(worldBox.x, viewport.x))"
+          :height="Math.max(10, Math.min(worldBox.y + worldBox.h, viewport.y + viewport.h) - Math.max(worldBox.y, viewport.y))"
           vector-effect="non-scaling-stroke"
           pointer-events="none"
         />

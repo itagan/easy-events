@@ -26,8 +26,8 @@ import type { Editor } from "../../editor";
 const props = defineProps<{ editor: Editor }>();
 const start = ref("1"),
   options = ref<NumberingOptions>({
-    mode: "数字",
-    order: "从上到下",
+    mode: "number",
+    order: "top-to-bottom",
     start: 1,
     first: 1,
     reverse: false,
@@ -44,11 +44,11 @@ const fans = computed(() =>
  */
 function changeMode(mode: string) {
   options.value.serial = mode === "分区流水";
-  options.value.ring = mode === "环形接续" ? "顺时针" : undefined;
+  options.value.ring = mode === "环形接续" ? "cw" : undefined;
   options.value.anchor = fans.value[0]?.id;
   options.value.acrossAisle = mode === "座号接续";
   options.value.order =
-    mode === "座号接续" || options.value.serial ? "从左到右" : "从上到下";
+    mode === "座号接续" || options.value.serial ? "left-to-right" : "top-to-bottom";
   options.value.reverse = false;
   inspect.value = 1;
 }
@@ -140,8 +140,8 @@ function apply() {
       </ElSelect>
       <label>环绕方向</label>
       <ElSelect aria-label="环绕方向" data-testid="bn-ring" v-model="options.ring" style="width: 100%">
-        <ElOption value="顺时针" label="顺时针" />
-        <ElOption value="逆时针" label="逆时针" />
+        <ElOption value="cw" label="顺时针" />
+        <ElOption value="ccw" label="逆时针" />
       </ElSelect>
     </template>
     <template v-else>
@@ -151,13 +151,18 @@ function apply() {
         data-testid="bn-order"
         v-model="options.order"
         style="width: 100%"
-        @change="options.reverse = options.order === '从右到左'"
+        @change="options.reverse = options.order === 'right-to-left'"
       >
         <ElOption
-          v-for="o in ['从上到下', '从下到上', '从左到右', '从右到左']"
-          :key="o"
-          :value="o"
-          :label="o"
+          v-for="o in [
+            { value: 'top-to-bottom', label: '从上到下' },
+            { value: 'bottom-to-top', label: '从下到上' },
+            { value: 'left-to-right', label: '从左到右' },
+            { value: 'right-to-left', label: '从右到左' },
+          ]"
+          :key="o.value"
+          :value="o.value"
+          :label="o.label"
         />
       </ElSelect>
     </template>
@@ -169,11 +174,11 @@ function apply() {
           data-testid="bn-row-mode"
           v-model="options.mode"
           style="width: 100%"
-          @change="start = options.mode === '数字' ? '1' : 'A'"
+          @change="start = options.mode === 'number' ? '1' : 'A'"
         >
-          <ElOption value="数字" label="数字" />
-          <ElOption value="字母" label="字母" />
-          <ElOption value="跳过 I 和 O" label="跳过 I 和 O" />
+          <ElOption value="number" label="数字" />
+          <ElOption value="letter" label="字母" />
+          <ElOption value="letter-no-io" label="跳过 I 和 O" />
         </ElSelect>
       </div>
       <div>
