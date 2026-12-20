@@ -1397,7 +1397,7 @@ function restoreSeats(key?: string) {
         />
         <div class="ink" v-if="tool === 'brush' && !preview">
           <b :style="{ background: activeColor }" />{{ defaultName }} ·
-          {{ brush
+          {{ ranges.find((r) => r.value === brush)?.label ?? brush
           }}<span v-if="brushing || brushCount"
             >{{ brushing || brushCount }} 座</span
           >

@@ -8,9 +8,10 @@ const localSdk =
 
 export default {
   plugins: [vue()],
-  ...(localSdk
-    ? {
-        resolve: {
+  resolve: {
+    dedupe: ["pixi.js"],
+    ...(localSdk
+      ? {
           alias: [
             { find: "@itagan/venue-engine/core", replacement: resolve(localSdk, "core.js") },
             { find: "@itagan/venue-engine/editor", replacement: resolve(localSdk, "editor.js") },
@@ -24,7 +25,11 @@ export default {
             { find: "@itagan/venue-engine/space", replacement: resolve(localSdk, "space.js") },
             { find: "@itagan/venue-engine", replacement: resolve(localSdk, "index.js") },
           ],
-        },
+        }
+      : {}),
+  },
+  ...(localSdk
+    ? {
         optimizeDeps: { exclude: ["@itagan/venue-engine"] },
       }
     : {}),

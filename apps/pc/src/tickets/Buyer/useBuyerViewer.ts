@@ -34,7 +34,14 @@ export interface UseBuyerViewerOptions {
  */
 export function useBuyerViewer(options: UseBuyerViewerOptions) {
   /** PixiJS 场馆查看器实例 */
-  const scene = createPixiViewer(toVenueDocument(options.plan));
+  const scene = createPixiViewer(toVenueDocument(options.plan), {
+    labels: {
+      companion: "伴",
+      emptyBlock: "空",
+      standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
+      canvasAriaLabel: "购票试选场馆画布",
+    },
+  });
   /** 上一次应用的调色板摘要键 */
   let prevPaletteKey = "";
   /** 上一次应用的席位状态颜色键映射 */
