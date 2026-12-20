@@ -98,7 +98,7 @@ try {
   assert.equal(east.first, 4);
   assert.equal(west.first, 10);
   assert.ok(west.reverse && east.reverse && west.overrides["0-1"].removed);
-  assert.equal(west.numbering, "跨排");
+  assert.equal(west.numbering, "serial");
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await page.locator(".navcount strong").innerText(), "14");
