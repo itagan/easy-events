@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@ep/scenarios": "*",
-    "@itagan/venue-engine": "file:../../../.sdk-local/itagan-venue-engine-0.11.0-latest.tgz",
+    "@itagan/venue-engine": "0.11.0-alpha.0",
     "@lucide/vue": "1.93.0",
     "element-plus": "2.14.9",
     "openapi-fetch": "^0.14.0",
