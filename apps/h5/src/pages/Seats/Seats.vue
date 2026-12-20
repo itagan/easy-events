@@ -23,6 +23,9 @@ import ZoneOverview from "../../components/ZoneOverview/ZoneOverview.vue";
 import FallbackList from "../../components/FallbackList/FallbackList.vue";
 import CartBar from "../../components/CartBar/CartBar.vue";
 import TicketSheet from "../../components/TicketSheet/TicketSheet.vue";
+import CameraPad from "./components/CameraPad/CameraPad.vue";
+import LegendStrip from "./components/LegendStrip/LegendStrip.vue";
+import SeatsHeader from "./components/SeatsHeader/SeatsHeader.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -444,57 +447,18 @@ async function handleSimClaim() {
 
 <template>
   <div class="h5-page">
-    <header class="seats-nav">
-      <button
-        type="button"
-        class="nav-icon-btn"
-        aria-label="返回"
-        @click="router.push(`/shows/${store.showId}`)"
-      >
-        ←
-      </button>
-      <div class="nav-center">
-        <div class="nav-title">{{ store.show?.title || "选座购票" }}</div>
-        <div class="nav-sub">
-          <span>{{ store.show?.name || "" }}</span>
-          <span
-            class="live-badge"
-            :class="{ 'is-live': sseConnected && !isOffline }"
-            data-testid="live-sync-status"
-          >
-            <i class="live-dot" />
-            {{ isOffline ? "离线" : sseConnected ? "实时" : "同步中" }}
-          </span>
-        </div>
-      </div>
-      <div class="nav-right">
-        <button
-          v-if="store.api.mode === 'mock' && store.selectedSeatIds.length > 0"
-          type="button"
-          class="pill-btn is-warn"
-          data-testid="btn-sim-claim"
-          @click="handleSimClaim"
-        >
-          模拟被抢
-        </button>
-        <button
-          type="button"
-          class="pill-btn"
-          data-testid="btn-switch-session"
-          @click="sessionSheetOpen = true"
-        >
-          切场
-        </button>
-        <button
-          type="button"
-          class="pill-btn"
-          data-testid="btn-toggle-list"
-          @click="store.fallbackListMode = !store.fallbackListMode"
-        >
-          {{ store.fallbackListMode ? "图面" : "列表" }}
-        </button>
-      </div>
-    </header>
+    <SeatsHeader
+      :title="store.show?.title || '选座购票'"
+      :session-name="store.show?.name || ''"
+      :is-offline="isOffline"
+      :sse-connected="sseConnected"
+      :can-sim-claim="store.api.mode === 'mock' && store.selectedSeatIds.length > 0"
+      :fallback-list-mode="store.fallbackListMode"
+      @back="router.push(`/shows/${store.showId}`)"
+      @sim-claim="handleSimClaim"
+      @switch-session="sessionSheetOpen = true"
+      @toggle-list-mode="store.fallbackListMode = !store.fallbackListMode"
+    />
 
     <div v-if="store.loading && !store.document" class="center-state">
       <van-loading size="28" vertical>正在载入座位图...</van-loading>
@@ -696,52 +660,16 @@ async function handleSimClaim() {
             ← 返回全场看台
           </button>
 
-          <div class="camera-pad">
-            <button
-              type="button"
-              class="cam-btn"
-              :disabled="!mapReady"
-              aria-label="放大"
-              @click="seatMapRef?.zoomBy(1.3)"
-            >
-              ＋
-            </button>
-            <button
-              type="button"
-              class="cam-btn"
-              :disabled="!mapReady"
-              aria-label="缩小"
-              @click="seatMapRef?.zoomBy(0.75)"
-            >
-              －
-            </button>
-            <button
-              type="button"
-              class="cam-btn is-txt"
-              :disabled="!mapReady"
-              @click="seatMapRef?.fit()"
-            >
-              全图
-            </button>
-            <div
-              v-if="mapReady"
-              class="tnum"
-              data-testid="map-zoom-badge"
-              style="font-size: 10px; font-weight: 600; color: #475569; background: rgba(255,255,255,0.92); border: 1px solid #e2e8f0; border-radius: 999px; padding: 1px 6px; text-align: center"
-            >
-              {{ mapZoomPct }}%
-            </div>
-          </div>
+          <CameraPad
+            :ready="mapReady"
+            :zoom-pct="mapZoomPct"
+            @zoom="(factor) => seatMapRef?.zoomBy(factor)"
+            @fit="seatMapRef?.fit()"
+          />
         </template>
       </div>
 
-      <div v-if="!store.fallbackListMode" class="legend-strip">
-        <span class="leg"><i style="background: #e98549" />价位色=可选</span>
-        <span class="leg"><i style="background: #0f172a; box-shadow: inset 0 0 0 2px #fff; border: 1.5px solid #0f172a; box-sizing: border-box" />描边=已选</span>
-        <span class="leg"><i style="background: #d1d5db" />已售</span>
-        <span class="leg"><i style="background: #9ca3af" />不可售</span>
-        <span class="leg"><i style="background: transparent; border: 1.5px solid #248d86; box-sizing: border-box" />无障碍/陪同</span>
-      </div>
+      <LegendStrip v-if="!store.fallbackListMode" />
 
       <CartBar
         :cart="store.cart"
@@ -780,97 +708,6 @@ async function handleSimClaim() {
 </template>
 
 <style scoped>
-.seats-nav {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 50px;
-  padding: 6px 10px;
-  background: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.nav-icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-.nav-center {
-  flex: 1;
-  min-width: 0;
-}
-
-.nav-title {
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nav-sub {
-  font-size: 11px;
-  color: #6b7280;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 10px;
-  color: #b45309;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  padding: 0 5px;
-  border-radius: 999px;
-  line-height: 15px;
-}
-
-.live-badge.is-live {
-  color: #047857;
-  background: #ecfdf5;
-  border-color: #a7f3d0;
-}
-
-.live-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.nav-right {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.pill-btn {
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: none;
-  background: #f0f2f5;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.pill-btn.is-warn {
-  background: #fffbeb;
-  color: #b45309;
-  border: 1px solid #fde68a;
-}
-
 .recommend-row {
   display: flex;
   align-items: center;
@@ -1091,57 +928,6 @@ async function handleSimClaim() {
   left: auto;
   right: 10px;
   transform: none;
-}
-
-.camera-pad {
-  position: absolute;
-  right: 10px;
-  bottom: 12px;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cam-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
-  background: rgba(255, 255, 255, 0.94);
-  font-size: 17px;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  cursor: pointer;
-}
-
-.cam-btn.is-txt {
-  font-size: 11px;
-}
-
-.legend-strip {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  padding: 6px 10px;
-  background: #ffffff;
-  border-top: 1px solid #e5e7eb;
-  font-size: 11px;
-  color: #4b5563;
-}
-
-.leg {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.leg i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  display: inline-block;
 }
 
 .cross-floor-hint {

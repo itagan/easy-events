@@ -1,0 +1,60 @@
+<template>
+  <div class="legend-strip">
+    <span class="leg"><i class="swatch-open" />价位色=可选</span>
+    <span class="leg"><i class="swatch-selected" />描边=已选</span>
+    <span class="leg"><i class="swatch-sold" />已售</span>
+    <span class="leg"><i class="swatch-disabled" />不可售</span>
+    <span class="leg"><i class="swatch-access" />无障碍/陪同</span>
+  </div>
+</template>
+
+<style scoped>
+.legend-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 6px 10px;
+  background: #ffffff;
+  border-top: 1px solid #e5e7eb;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leg i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+  box-sizing: border-box;
+}
+
+.swatch-open {
+  background: #e98549;
+}
+
+.swatch-selected {
+  background: #0f172a;
+  box-shadow: inset 0 0 0 2px #fff;
+  border: 1.5px solid #0f172a;
+}
+
+.swatch-sold {
+  background: #d1d5db;
+}
+
+.swatch-disabled {
+  background: #9ca3af;
+}
+
+.swatch-access {
+  background: transparent;
+  border: 1.5px solid #248d86;
+}
+</style>

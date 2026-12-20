@@ -36,6 +36,7 @@ import {
 
 import Sheet from "../Sheet.vue";
 import Orders from "../Orders/Orders.vue";
+import PriceSheet from "./components/PriceSheet/PriceSheet.vue";
 import { balance, officeClosed, payable, type CounterSale } from "../sales";
 const preferred = defineModel<string>("preferred");
 const orders = ref(false),
@@ -540,34 +541,14 @@ onBeforeUnmount(() => {
       :now="now"
       @close="orders = false"
     />
-    <Sheet v-if="prices" title="价目表" @close="prices = false">
-      <table>
-        <thead>
-          <tr>
-            <th>价位区</th>
-            <th>余量</th>
-            <th v-for="t in show.tickets" :key="t.id">{{ t.name }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="b in plan.bands" :key="b.id">
-            <th>{{ b.name }}</th>
-            <td>{{ bandLeft.get(b.id) ?? 0 }}</td>
-            <td v-for="t in show.tickets" :key="t.id">
-              {{
-                Object.hasOwn(show.links[b.id], t.id)
-                  ? money(show.links[b.id][t.id] ?? t.price)
-                  : "—"
-              }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-for="t in show.tickets" :key="t.id">
-        {{ t.name }} {{ t.description }}
-        {{ t.perOrder ? "每单限 " + t.perOrder + " 张" : "" }}
-      </p>
-    </Sheet>
+    <PriceSheet
+      v-if="prices"
+      :plan="plan"
+      :show="show"
+      :band-left="bandLeft"
+      :format-money="money"
+      @close="prices = false"
+    />
     <Sheet
       v-if="detail"
       :title="detail.companion ? '陪同座位' : '轮椅位'"
