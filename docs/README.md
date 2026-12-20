@@ -11,7 +11,7 @@
 |PC 设计产出到 H5 选座全链路 & 第三方接入|[表设计、业务扩展与未来字段演进](pc-to-h5-integration-guide.md)|[schema.sql](../apps/server/schema.sql) · `@ep/venue-sdk`|
 |第一次运行、定位页面|[架构与代码导航](architecture.md)|[PC 入口](../apps/pc/src/main.ts)|
 |确认已经支持哪些操作、怎样验收|[功能与交互](interactions.md)|[编辑器](../apps/pc/src/App.vue) · [票务](../apps/pc/src/tickets/TicketStudio/TicketStudio.vue)|
-|理解排座、三维参数、定价和库存|[数据字典](model.md)|`Plan` · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
+|理解排座、三维参数、定价和库存|[数据字典](model.md) · [后端架构与表字段设计](../apps/server/ARCHITECTURE.md)|`Plan` · [Show](../apps/pc/src/tickets/sales.ts) · [Stock](../apps/pc/src/tickets/stock.ts)|
 |修改模拟接口、接入后端|[PC 数据访问层](data-access.md)|[接口类型](../apps/pc/src/data/types.ts) · [Mock](../apps/pc/src/data/mock/index.ts)|
 |排查保存、抢座、换座问题|[数据流和状态](flows.md)|[库存读写](../apps/pc/src/tickets/useStock.ts)|
 |高并发抢票、SSE 实时刷新与冲突提示|[技术方案](high-concurrency-ticketing.md)|[SSE 推送](../apps/server/src/routes/events.ts) · [H5 选座](../apps/h5/src/pages/Seats/Seats.vue)|
