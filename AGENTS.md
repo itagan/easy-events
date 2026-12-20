@@ -18,6 +18,7 @@ PC、H5、SDK Playground 和设计稿的页面预览、交互调试与验收，*
 ## 项目边界
 
 - PC 使用 Vue 3、TypeScript、script setup。优先复用 venue-model、venue-core、venue-renderer，保持共享内核与 Vue 宿主解耦。涉及共享包需验证 Vue 2.7 SDK。
+- 前端目录结构（`AaBb/AaBb.vue`、大组件自建 `components/`、`Layout`/`Dialog` 命名后缀）、职责文件（单数 `type.ts` / `constant.ts` / `enum.ts` / `config.ts` / `schema.ts`）、组合式风格及多行 `/** ... */` 注释规范见[前端编码与组件组织规范](docs/coding-conventions.md)。
 - 座位模型、票务规则、接口变化同步更新 docs 和相关测试。PC 默认使用本机模拟，HTTP 模式按 docs/data-access.md 配置，接口草案不能当成已部署服务。
 - 使用隔离的虚构数据测试，不提交凭据、本地存储、构建产物、测试截图和生成的接口声明。未经明确授权不发布活动、不操作真实订单。
 - 交付说明包含改动、验证结果、分支、合并与远端状态，以及尚未解决的问题。
