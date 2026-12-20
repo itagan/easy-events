@@ -1,6 +1,6 @@
 # 演出场馆编辑器
 
-面向演出运营和制图人员的 PC 工具。交互参考 Hi.Events，视觉以 design 下的场绘版为准。物理区域、座位排编号和价位区独立管理。当前使用本地模拟接口。
+面向演出运营和制图人员的 PC 工具，采用独立交互与视觉设计（视觉以 `design` 下的场绘版为准；Hi.Events 等外部站点仅作为功能调研参考）。物理区域、座位排编号和价位区独立管理。当前使用本地模拟接口。
 
 PC 使用 Vue 3.5、TypeScript、PixiJS 8 和 pixi-viewport。H5 保留独立 Vue 3 + Vant 4 + Vite 技术栈。场馆模型和编辑内核使用独立 TypeScript 包。浏览器 SDK 可接入 Vue 2.7，示例在 examples/vue27，开发演出项目不改动会务仓库。
 
