@@ -3,7 +3,7 @@ import Vue, { ref, onMounted, onBeforeUnmount } from "vue";
 import {
   VenueEditor,
   readPlan,
-} from "../../packages/venue-renderer/dist/venue-editor.mjs";
+} from "@itagan/venue-engine/editor";
 
 const version = Vue.version;
 const host = ref(null),

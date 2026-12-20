@@ -72,3 +72,7 @@ git status --short --branch
 |恢复后重试|先 fetch 并检查 git log --left-right --oneline main...origin/main。仅本地领先且范围正确时正常推送，分叉时按前述流程处理。|
 
 交付时说明任务分支、合并到 main 的提交、实际执行的验证、远端状态和剩余风险。推送失败时明确写出“已在本地保留，尚未同步远端”。
+
+## 本地 SDK 联调分支
+
+`feat/venue-audit-local` 使用同级 `.sdk-local` 中的私有 tarball。工作区根目录与 PC、H5、场景、服务端均指向同一构建。保持 `VITE_LOCAL_VENUE_ENGINE` 未设置，避免开发服务器直接使用源码目录产物。以锁文件校验版本，在仓库根运行 `npm run verify`、`npm run bench:h5` 和 Vue 2.7 示例验证。临时文件路径仅适用于联调工作区，合入正式分支前需换为可分发依赖。
