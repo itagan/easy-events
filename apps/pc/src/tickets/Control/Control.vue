@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
           remote ? "服务器库存" : "本机模拟"
         }}</small>
       </h3>
-      <ElSelect v-model="band" aria-label="售控价位区" data-testid="control-band-select" style="width: 100%">
+      <ElSelect v-model="band" placeholder="全部价位区" aria-label="售控价位区" data-testid="control-band-select" style="width: 100%">
         <ElOption value="" label="全部价位区" />
         <ElOption v-for="b in plan.bands" :key="b.id" :value="b.id" :label="b.name" />
       </ElSelect>

@@ -92,8 +92,8 @@ function confirmStanding() {
       </div>
 
       <div class="sheet-body">
-        <template v-if="isStanding">
-          <div class="ticket-list">
+        <div class="ticket-list">
+          <template v-if="isStanding">
             <button
               v-for="opt in options"
               :key="opt.id"
@@ -110,26 +110,8 @@ function confirmStanding() {
                 {{ opt.unitCents === 0 ? "免费 ¥0" : formatCents(opt.unitCents) }}
               </div>
             </button>
-          </div>
-
-          <div class="standing-qty-row">
-            <span>购买数量（限购 {{ maxLimit }} 张）</span>
-            <van-stepper v-model="qty" :min="1" :max="maxLimit" integer />
-          </div>
-
-          <van-button
-            type="primary"
-            round
-            block
-            data-testid="btn-confirm-standing"
-            @click="confirmStanding"
-          >
-            确认添加
-          </van-button>
-        </template>
-
-        <template v-else>
-          <div class="ticket-list">
+          </template>
+          <template v-else>
             <button
               v-for="opt in options"
               :key="opt.id"
@@ -147,8 +129,25 @@ function confirmStanding() {
                 {{ opt.unitCents === 0 ? "免费 ¥0" : formatCents(opt.unitCents) }}
               </div>
             </button>
+          </template>
+        </div>
+
+        <div v-if="isStanding" class="standing-footer">
+          <div class="standing-qty-row">
+            <span>购买数量（限购 {{ maxLimit }} 张）</span>
+            <van-stepper v-model="qty" :min="1" :max="maxLimit" integer />
           </div>
-        </template>
+
+          <van-button
+            type="primary"
+            round
+            block
+            data-testid="btn-confirm-standing"
+            @click="confirmStanding"
+          >
+            确认添加
+          </van-button>
+        </div>
       </div>
     </div>
   </van-popup>
@@ -156,10 +155,14 @@ function confirmStanding() {
 
 <style scoped>
 .ticket-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 68dvh;
   padding-bottom: 8px;
 }
 
 .sheet-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -182,16 +185,33 @@ function confirmStanding() {
 }
 
 .sheet-body {
+  flex: 1;
+  min-height: 0;
   padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow: hidden;
 }
 
 .ticket-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.standing-footer {
+  flex-shrink: 0;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #ffffff;
 }
 
 .ticket-card {

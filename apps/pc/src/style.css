@@ -644,8 +644,10 @@ em.on:before {
 aside .actions:last-child {
   position: sticky;
   bottom: 0;
-  background: white;
+  z-index: 5;
+  background: #ffffff;
   border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06);
 }
 .tools {
   overflow: auto;

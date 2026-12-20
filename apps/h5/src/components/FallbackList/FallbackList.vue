@@ -28,11 +28,25 @@ const onlyAccessible = ref(false);
 const visibleLimit = ref(PAGE_SIZE);
 
 watch(
+  () => props.floorId,
+  () => {
+    onlyAccessible.value = false;
+    selectedSection.value = "all";
+  },
+);
+
+watch(
   () => [props.floorId, selectedSection.value, props.priceFilter, sortMode.value, onlyAvailable.value, onlyAccessible.value] as const,
   () => {
     visibleLimit.value = PAGE_SIZE;
   },
 );
+
+function resetFilters() {
+  selectedSection.value = "all";
+  onlyAvailable.value = false;
+  onlyAccessible.value = false;
+}
 
 const floorHasAccessible = computed(() => {
   for (const p of props.places.byId.values()) {
@@ -208,6 +222,10 @@ function priceText(p: PlaceRecord): string {
         </div>
         <span class="place-status">{{ statusLabel(p) }}</span>
       </button>
+      <div v-if="matchedPlaces.length === 0" class="list-empty" data-testid="fallback-list-empty">
+        <p>当前筛选条件下暂无座位</p>
+        <van-button size="small" round plain @click="resetFilters">重置筛选</van-button>
+      </div>
       <div v-if="hasMore" class="load-more-wrap">
         <van-button
           size="small"
@@ -324,5 +342,20 @@ function priceText(p: PlaceRecord): string {
 .load-more-wrap {
   padding: 6px 0 12px;
   text-align: center;
+}
+
+.list-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: #6b7280;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.list-empty p {
+  margin: 0;
 }
 </style>
