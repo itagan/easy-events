@@ -68,7 +68,7 @@ flowchart TB
 |命中、拖框、控制点、取消|`editor.ts` 的 hit、down、move、end、cancel|`renderer/index.ts` 注入 InteractionPort，负责视口坐标、输入和相机|
 |刷区和撤销|`core/editor.ts` 的 paint、assignBlock、edit、commit、history|`state.ts` 与 Vue 适配提供不同状态实现|
 |排数、座号、世界坐标|`Layout` 的 rowCount、seats、geometry 和 `Geometry` 的 world|`ellipse.ts` 算弧长与法线，`numbering.ts` 处理批量排号|
-|看台生成与拼接|[RingBuilder.vue](../apps/pc/src/components/RingBuilder/RingBuilder.vue) → `stadium.ts`|`stands.ts` 环形与扇区，`join.ts` 接缝|
+|看台生成与拼接|[RingBuilderDialog.vue](../apps/pc/src/components/RingBuilderDialog/RingBuilderDialog.vue) → `stadium.ts`|`stands.ts` 环形与扇区，`join.ts` 接缝|
 |绘制、镜头、重绘时机|[scene.ts](../apps/pc/src/scene.ts) 的 useScene → createScene|`render.ts` 绘制图元，[PrintMap.vue](../apps/pc/src/tickets/PrintMap/PrintMap.vue) 另用模型生成打印 SVG|
 |场次副本与配置落盘|[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio/TicketStudio.vue) 的 records、applyMap、save|[数据访问层](data-access.md) 的 getWorkspace、saveWorkspace 统一管理图与场次|
 |点击选座、推荐、核价|[Buyer.vue](../apps/pc/src/tickets/Buyer/Buyer.vue) 的 pick、suggest、changeTicket、checkout、submit|[sales.ts](../apps/pc/src/tickets/sales.ts) 的 inventory、priceOptions、recommend、totalCents、payable|

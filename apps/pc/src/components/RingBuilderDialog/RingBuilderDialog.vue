@@ -7,37 +7,23 @@ import { X } from "@lucide/vue";
 import { capacity, seats } from "@itagan/venue-engine/layout";
 import { world, type Point } from "@itagan/venue-engine/geometry";
 import { stadiumLayers, type StadiumOptions } from "@itagan/venue-engine/core";
+import {
+  createDefaultRingOptions,
+  RING_PRESETS,
+  RING_SHAPE_LABELS,
+  RING_SHAPES,
+} from "./config";
 import type { Editor } from "../../editor";
 const props = defineProps<{ ed: Editor; center: Point; anchor: string }>();
 const emit = defineEmits<{ close: []; created: [spacing: number] }>();
-const options = reactive<StadiumOptions>({
-  shape: "circle",
-  count: 12,
-  sweep: 360,
-  spacing: 3,
-  rotation: 0,
-  rows: 8,
-  cols: 12,
-  length: 54,
-  width: 32,
-  straight: 3,
-  aisle: 1.2,
-  tiers: 1,
-  height: 6,
-  setback: 3,
-  rise: 0.3,
-});
-const shapes = ["circle", "ellipse", "racetrack"] as const;
-const shapeLabels: Record<StadiumOptions["shape"], string> = {
-  circle: "圆形",
-  ellipse: "椭圆形",
-  racetrack: "跑道式",
-};
-const presets = [
-  ["整环", 360, 12],
-  ["马蹄形", 270, 9],
-  ["半环", 180, 6],
-] as const;
+/** 当前表单编辑的看台参数 */
+const options = reactive<StadiumOptions>(createDefaultRingOptions());
+/** 可选看台形状列表 */
+const shapes = RING_SHAPES;
+/** 看台形状中文显示文案映射 */
+const shapeLabels = RING_SHAPE_LABELS;
+/** 圆形看台常用角度预设 */
+const presets = RING_PRESETS;
 const error = ref(""),
   floor = ref(0);
 watch(

@@ -38,15 +38,6 @@ import {
   Scan,
   MoveHorizontal,
   ArrowLeft,
-  MousePointer2,
-  Armchair,
-  Paintbrush,
-  Hand,
-  Grip,
-  CircleDotDashed,
-  Pentagon,
-  Square,
-  Type,
   Minus,
   Plus,
   Maximize,
@@ -59,49 +50,17 @@ import {
   X,
   Accessibility,
 } from "@lucide/vue";
-import EditorModal from "./components/EditorModal/EditorModal.vue";
-import EditorToolbar from "./components/EditorToolbar/EditorToolbar.vue";
-import EditorTopbar from "./components/EditorTopbar/EditorTopbar.vue";
-import type { ToolbarItem } from "./components/EditorToolbar/type";
+import EditorDialog from "./components/EditorDialog/EditorDialog.vue";
+import EditorToolbarLayout from "./components/EditorToolbarLayout/EditorToolbarLayout.vue";
+import { buildToolbarItems } from "./components/EditorToolbarLayout/config";
+import EditorTopbarLayout from "./components/EditorTopbarLayout/EditorTopbarLayout.vue";
 import H5ExportDialog from "./components/H5ExportDialog/H5ExportDialog.vue";
 import { useEditorShortcuts } from "./composables/useEditorShortcuts";
 import { useH5Export } from "./composables/useH5Export";
 
-const icons = [
-  MousePointer2,
-  Armchair,
-  Paintbrush,
-  Hand,
-  Grip,
-  CircleDotDashed,
-  Pentagon,
-  Square,
-  Type,
-];
-const tips = [
-  "选择并移动",
-  "编辑单个座位",
-  "连续刷区",
-  "平移",
-  "绘制座位排",
-  "放置桌子",
-  "绘制站立区",
-  "舞台或其他物体",
-  "文本标签",
-];
-const labels = [
-  "选择",
-  "选座",
-  "刷区",
-  "平移",
-  "绘排",
-  "桌位",
-  "站区",
-  "物体",
-  "文本",
-];
+
 import { editor, tools, names } from "./editor";
-import RingBuilder from "./components/RingBuilder/RingBuilder.vue";
+import RingBuilderDialog from "./components/RingBuilderDialog/RingBuilderDialog.vue";
 import { sameRing, fitFanArc, overlapsFan } from "@itagan/venue-engine/core";
 import RowGuides from "./components/RowGuides/RowGuides.vue";
 import {
@@ -708,13 +667,8 @@ async function back() {
   gallery.value = true;
   menu.value = false;
 }
-/** 左侧工具栏按钮配置 */
-const toolbarItems: ToolbarItem[] = icons.map((icon, i) => ({
-  tool: tools[i],
-  tip: tips[i],
-  label: labels[i],
-  icon,
-}));
+/** 左侧工具栏按钮配置清单 */
+const toolbarItems = buildToolbarItems(tools);
 /**
  * 注册全局编辑器快捷键与离开确认监听。
  */
@@ -1027,7 +981,7 @@ function restoreSeats(key?: string) {
     :inert="!!tickets || opening || saving"
     @click="menu = false"
   >
-    <EditorTopbar
+    <EditorTopbarLayout
       :plan-name="plan.name"
       :is-snapshot="Boolean(snapshot)"
       :preview="preview"
@@ -1143,7 +1097,7 @@ function restoreSeats(key?: string) {
         <Trash2 />删除当前区域
       </button>
     </div>
-    <RingBuilder
+    <RingBuilderDialog
       v-if="ringOpen"
       :ed="ed"
       :center="ringCenter"
@@ -1156,7 +1110,7 @@ function restoreSeats(key?: string) {
       @created="ringDone"
     />
     <main>
-      <EditorToolbar
+      <EditorToolbarLayout
         v-if="!preview"
         :items="toolbarItems"
         :active-tool="tool"
@@ -2365,7 +2319,7 @@ function restoreSeats(key?: string) {
         </section>
       </aside>
     </main>
-    <EditorModal
+    <EditorDialog
       :mode="gallery ? 'gallery' : manage ? 'manage' : help ? 'help' : null"
       :library="library"
       :bands="plan.bands"
