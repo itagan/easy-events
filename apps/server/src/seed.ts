@@ -1,7 +1,7 @@
 import { sample } from "@ep/scenarios/fixtures";
 import { toVenueDocument } from "@itagan/venue-engine";
 import { getPool, withTx } from "./db";
-import type { WireShow } from "./routes/plans";
+import { syncShowSnapshot, syncVenuePlaces, type WireShow } from "./repo";
 
 async function seed() {
   const plan = sample();
@@ -52,37 +52,15 @@ async function seed() {
 
   await withTx(async (conn) => {
     await conn.query(
-      `INSERT INTO workspaces (plan_id, name, plan_json, revision)
+      `INSERT INTO workspaces (plan_id, name, layout_json, revision)
        VALUES (?, ?, ?, 1)
        ON DUPLICATE KEY UPDATE name = VALUES(name)`,
       [plan.id, plan.name, JSON.stringify(plan)],
     );
+    await syncVenuePlaces(conn, plan.id, doc);
 
     for (const s of shows) {
-      await conn.query(
-        `INSERT INTO shows (show_id, plan_id, name, time_zone, starts_at, revision, map_json, show_json, stock_version)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1)
-         ON DUPLICATE KEY UPDATE name = VALUES(name)`,
-        [s.id, plan.id, s.name, s.timeZone, s.startsAt ? new Date(s.startsAt) : null, JSON.stringify(plan), JSON.stringify(s)],
-      );
-
-      for (const e of doc.entities) {
-        if (e.kind !== "standing") continue;
-        await conn.query(
-          `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
-           VALUES (?, ?, 'standing', ?)
-           ON DUPLICATE KEY UPDATE capacity = VALUES(capacity)`,
-          [s.id, e.id, e.capacity ?? 100],
-        );
-      }
-      for (const seat of doc.seats) {
-        await conn.query(
-          `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
-           VALUES (?, ?, 'seat', 1)
-           ON DUPLICATE KEY UPDATE capacity = 1`,
-          [s.id, seat.id],
-        );
-      }
+      await syncShowSnapshot(conn, s.id, plan.id, plan, doc, s, 1, { isSeed: true });
     }
   });
 

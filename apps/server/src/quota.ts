@@ -1,5 +1,4 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
-import type { WireShow } from "./routes/plans";
 
 // Writers hold the show row and sweep expired locks before calling this.
 // A consumed lock is counted through its order exactly once.
@@ -21,11 +20,17 @@ export async function ticketUsage(conn: PoolConnection, showId: string) {
   return new Map(rows.map((row) => [String(row.ticket_id), Number(row.used)]));
 }
 
-export async function remainingTickets(conn: PoolConnection, show: WireShow) {
-  const limited = show.tickets.filter((t) => t.quota != null);
+export async function remainingTickets(conn: PoolConnection, showId: string) {
+  const [limited] = await conn.query<RowDataPacket[]>(
+    `SELECT ticket_id, quota FROM show_tickets WHERE show_id = ? AND quota IS NOT NULL`,
+    [showId],
+  );
   if (!limited.length) return {};
-  const usage = await ticketUsage(conn, show.id);
+  const usage = await ticketUsage(conn, showId);
   return Object.fromEntries(
-    limited.map((t) => [t.id, Math.max(0, t.quota! - (usage.get(t.id) ?? 0))]),
+    limited.map((t) => {
+      const id = String(t.ticket_id);
+      return [id, Math.max(0, Number(t.quota) - (usage.get(id) ?? 0))];
+    }),
   );
 }

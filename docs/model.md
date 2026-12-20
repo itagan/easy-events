@@ -6,20 +6,21 @@
 
 ```mermaid
 erDiagram
-  PLAN ||--|{ AREA : contains
-  AREA ||--o{ BLOCK : contains
-  PLAN ||--|{ BAND : defines
-  BLOCK ||--o{ PLACE : derives
-  BAND ||--o{ PLACE : prices
-  BINDING ||--|| PLAN : snapshot
-  BINDING ||--|| SHOW : config
-  SHOW ||--o{ TICKET : offers
-  BAND }o--o{ TICKET : links
-  SHOW ||--|| STOCK : owns
-  STOCK ||--o{ HOLD : reserves
-  STOCK ||--o{ LOCK : locks
-  STOCK ||--o{ ORDER : sells
+  WORKSPACES ||--o{ VENUE_PLACES : contains
+  WORKSPACES ||--o{ SHOWS : templates
+  SHOWS ||--o{ SHOW_PLACES : snapshots
+  SHOWS ||--o{ SHOW_PRICE_BANDS : defines
+  SHOW_PLACES ||--o| SHOW_PLACE_BANDS : assigns
+  SHOW_PRICE_BANDS ||--o{ SHOW_PLACE_BANDS : groups
+  SHOWS ||--o{ SHOW_TICKETS : offers
+  SHOW_PRICE_BANDS ||--o{ SHOW_BAND_TICKET_LINKS : prices
+  SHOW_TICKETS ||--o{ SHOW_BAND_TICKET_LINKS : links
+  SHOWS ||--o{ INVENTORY_PLACES : stocks
+  SHOWS ||--o{ LOCKS : locks
+  SHOWS ||--o{ ORDERS : sells
 ```
+
+> 后端 MySQL 8 已在 [schema.sql](../apps/server/schema.sql) 中按四层拆表：场馆母图域（`workspaces`、`venue_places`）、场次独立物理座位快照域（`shows`、`show_places`）、场次票务与定价关联域（`show_price_bands`、`show_place_bands`、`show_tickets`、`show_band_ticket_links`）以及库存交易域（`inventory_places`、`locks`、`orders`、`idempotency_keys`）。`layout_json` 仅用于画布几何渲染与编辑器回显，业务真源均在关系表中。
 
 这是对象关系图。Place 在运行时推导。图库图和各场副本可能有相同的 Plan.id，不能只用图 ID 定位交易。正式后端建议使用组织、场次和位置的组合键，订单另存下单时的座号与价格。
 

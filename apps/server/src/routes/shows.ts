@@ -6,7 +6,7 @@ import { requireAuth } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
 import { getChangedPlaceIdsSince } from "../events";
-import type { WireShow } from "./plans";
+import { loadWireShow } from "../repo";
 
 export const showsRoute = new Hono();
 
@@ -36,15 +36,19 @@ showsRoute.get("/plans/:planId/shows", async (c) => {
 showsRoute.get("/shows/:showId/catalog", async (c) => {
   requireAuth(c);
   const showId = c.req.param("showId");
-  const [rows] = await getPool().query<RowDataPacket[]>(
-    `SELECT revision, map_json, show_json FROM shows WHERE show_id = ?`,
+  const pool = getPool();
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT revision, layout_json FROM shows WHERE show_id = ?`,
     [showId],
   );
   if (!rows.length) {
     throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
   }
-  const map = parseJson<Plan>(rows[0].map_json);
-  const show = parseJson<WireShow>(rows[0].show_json);
+  const show = await loadWireShow(pool, showId);
+  if (!show) {
+    throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+  }
+  const map = parseJson<Plan>(rows[0].layout_json);
   return c.json({
     revision: Number(rows[0].revision),
     map,
@@ -71,12 +75,11 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
     }
     await sweepExpiredLocks(conn, showId);
     const [verRows] = await conn.query<RowDataPacket[]>(
-      `SELECT revision, stock_version, show_json FROM shows WHERE show_id = ?`,
+      `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
       [showId],
     );
     const currentVersion = Number(verRows[0].stock_version);
-    const show = parseJson<WireShow>(verRows[0].show_json);
-    const ticketRemaining = await remainingTickets(conn, show);
+    const ticketRemaining = await remainingTickets(conn, showId);
     const changedIds =
       sinceVersion !== null
         ? getChangedPlaceIdsSince(showId, sinceVersion, currentVersion)

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { sample } from "@ep/scenarios/fixtures";
 import { toVenueDocument } from "@itagan/venue-engine";
+import { syncShowSnapshot } from "../src/repo.ts";
 import { getPool } from "../src/db.ts";
 import { createApp } from "../src/index.ts";
 
@@ -28,14 +29,17 @@ const post = (path, key, body) =>
     body: JSON.stringify(body),
   });
 try {
-  await db.query(
-    "INSERT INTO shows (show_id,plan_id,name,revision,map_json,show_json) VALUES (?,?,'模拟抢座',1,?,?)",
-    [id, plan.id, JSON.stringify(plan), JSON.stringify(show)],
-  );
-  await db.query(
-    "INSERT INTO inventory_places (show_id,place_id,kind) VALUES (?,?,'seat')",
-    [id, seat.id],
-  );
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    await syncShowSnapshot(conn, id, plan.id, plan, toVenueDocument(plan), show, 1);
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
   const body = {
     revision: 1,
     items: [{ placeId: seat.id, ticketId: "full", qty: 1 }],
@@ -86,9 +90,7 @@ try {
   }));
   // One completed order has already used one of two tickets. Different seats
   // must still compete for the same last ticket, even with separate lock keys.
-  await db.query("UPDATE shows SET show_json=? WHERE show_id=?", [
-    JSON.stringify({ ...show, tickets: [{ ...show.tickets[0], quota: 2 }] }), id,
-  ]);
+  await db.query("UPDATE show_tickets SET quota=2 WHERE show_id=? AND ticket_id='full'", [id]);
   const quotaRace = await Promise.all(items.slice(0, 2).map((item, i) =>
     post("locks", "quota-" + i, {revision: 1, items: [item]})));
   assert.deepEqual(quotaRace.map(r => r.status).sort(), [201, 409]);
@@ -104,11 +106,8 @@ try {
   assert.equal(await remaining(), 1);
   console.log("Distinct seats compete for one remaining ticket, expiry restores only the lock");
   const setMode = (mode) =>
-    db.query("UPDATE shows SET show_json=? WHERE show_id=?", [
-      JSON.stringify({
-        ...show,
-        saleGroups: [{ name: "六人桌", mode, members }],
-      }),
+    db.query("UPDATE shows SET sale_groups_json=? WHERE show_id=?", [
+      JSON.stringify([{ name: "六人桌", mode, members }]),
       id,
     ]);
   await setMode("whole");
@@ -133,8 +132,17 @@ try {
   const {block}=await import("@itagan/venue-engine/layout");
   const zone=block("standing","后区",0,500,seat.styleId,{capacity:1});
   plan.areas[0].blocks.push(zone);
-  await db.query("UPDATE shows SET map_json=? WHERE show_id=?",[JSON.stringify(plan),id]);
-  await db.query("INSERT INTO inventory_places (show_id,place_id,kind) VALUES (?,?,'standing')",[id,zone.id]);
+  const conn2 = await db.getConnection();
+  try {
+    await conn2.beginTransaction();
+    await syncShowSnapshot(conn2, id, plan.id, plan, toVenueDocument(plan), show, 1);
+    await conn2.commit();
+  } catch (err) {
+    await conn2.rollback();
+    throw err;
+  } finally {
+    conn2.release();
+  }
   const line={placeId:zone.id,qty:1,ticketId:"full"};
   const last=await Promise.all([1,2].map(n=>post("locks","standing-"+n,{revision:1,items:[line]})));
   assert.deepEqual(last.map(r=>r.status).sort(),[201,409]);
