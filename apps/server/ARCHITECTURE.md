@@ -28,7 +28,7 @@ flowchart LR
 | [src/quota.ts](src/quota.ts) | 基于 `orders` + 未消费 `locks` 的 `JSON_TABLE` 聚合与 `show_tickets.quota` 计算余量 |
 | [src/events.ts](src/events.ts) | 内存态库存变更增量记录，驱动 SSE 与 `sinceVersion` 增量拉取 |
 | [src/routes/plans.ts](src/routes/plans.ts) | `GET /plans`、`GET /plans/:planId`、`PUT /plans/:planId`（母图与场次原子保存） |
-| [src/routes/shows.ts](src/routes/shows.ts) | `GET /plans/:planId/shows`、`GET /shows/:showId/catalog`、`GET /shows/:showId/inventory` |
+| [src/routes/shows.ts](src/routes/shows.ts) | `GET /plans/:planId/shows`、`GET /shows/:showId/catalog`、`GET /shows/:showId/inventory`、`PUT /shows/:showId/place-bands`、`PUT /shows/:showId/pricing` |
 | [src/routes/trade.ts](src/routes/trade.ts) | `POST /shows/:showId/locks`、`POST /shows/:showId/orders`、`DELETE /shows/:showId/locks/:lockId` 等交易接口 |
 | [src/routes/control.ts](src/routes/control.ts) | `GET /shows/:showId/control`、`POST /shows/:showId/holds`（运营预留与释放） |
 | [src/routes/events.ts](src/routes/events.ts) | SSE 库存变更推送 |

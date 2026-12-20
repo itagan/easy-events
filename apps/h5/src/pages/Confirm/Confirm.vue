@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Button as VanButton, Checkbox as VanCheckbox, closeToast, showToast } from "vant";
+import {
+  Button as VanButton,
+  Checkbox as VanCheckbox,
+  closeToast,
+  showConfirmDialog,
+  showToast,
+} from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents } from "../../domain/pricing";
 
@@ -172,6 +178,18 @@ function ticketLabel(ticketId: string): string {
  * 主动释放当前锁座并返回选座页。
  */
 async function handleBackToSeats() {
+  if (!expired.value && store.activeLock) {
+    try {
+      await showConfirmDialog({
+        title: "返回选座？",
+        message: "返回将释放当前锁定的座位，是否确认继续？",
+        confirmButtonText: "释放并返回",
+        cancelButtonText: "留在本页",
+      });
+    } catch {
+      return;
+    }
+  }
   await store.cancelLock();
   void router.replace(`/shows/${showIdParam.value}/seats`);
 }
@@ -297,7 +315,7 @@ async function handleSubmit() {
           </button>
         </div>
         <div class="rule-note">
-          入场方式：凭观演人本人有效身份证件及模拟电子票二维码核验入场。
+          入场方式：凭观演人本人有效身份证件及模拟电子票二维码核验入场。演示环境默认选择 1 位联系人即可提交订单，如需模拟多人可点击「+ 添加观演人」。
         </div>
       </section>
 

@@ -694,7 +694,7 @@ onBeforeUnmount(() => {
             v-for="group in groups"
             :key="group.key"
             :name="group.key"
-            :title="`${group.rows[0].section} · 余 ${left(group.rows)}`"
+            :title="`${group.rows[0].section} · ${bandName(group.rows[0].band)} · 余 ${left(group.rows)}`"
           >
             <button
               v-for="p in group.rows"
