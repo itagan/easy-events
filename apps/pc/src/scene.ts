@@ -10,7 +10,14 @@ import type { Editor, VueBindings } from "./editor";
  * @returns 相机、缩放、聚焦、测距及多边形/曲线绘制控制接口
  */
 export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
-  const instance = createScene(ed);
+  const instance = createScene(ed, {
+    labels: {
+      companion: "伴",
+      emptyBlock: "空",
+      standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
+      canvasAriaLabel: "演出场馆编辑画布",
+    },
+  });
   const scene = instance as VueBindings<typeof instance>;
   const { redraw, clearHover, clearPolygon, space } = scene;
   const { area, preview, plan, shapes, tool, chosen } = ed;
