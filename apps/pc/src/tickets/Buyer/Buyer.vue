@@ -19,8 +19,7 @@ import {
   List,
   Armchair,
 } from "@lucide/vue";
-import { createPixiViewer } from "@itagan/venue-engine/viewer";
-import { toVenueDocument, type Plan } from "@itagan/venue-engine";
+import type { Plan } from "@itagan/venue-engine";
 import {
   type Place,
   type Show,
@@ -37,6 +36,7 @@ import {
 import Sheet from "../Sheet.vue";
 import Orders from "../Orders/Orders.vue";
 import PriceSheet from "./components/PriceSheet/PriceSheet.vue";
+import { useBuyerViewer } from "./useBuyerViewer";
 import { balance, officeClosed, payable, type CounterSale } from "../sales";
 const preferred = defineModel<string>("preferred");
 const orders = ref(false),
@@ -102,7 +102,6 @@ const cart = ref<Item[]>([]),
   review = ref(false);
 const places = inventory(props.plan);
 const byId = new Map(places.map((p) => [p.id, p]));
-const scene = createPixiViewer(toVenueDocument(props.plan));
 const visible = computed(() =>
   places.filter(
     (p) => p.index === area.value && (!filter.value || filter.value === p.band),
@@ -231,81 +230,17 @@ const invalid = computed(
 const available = (id: string) => Number.isFinite(lowest.value.get(id));
 const bandName = (id: string) =>
   props.plan.bands.find((b) => b.id === id)?.name;
-let prevPaletteKey = "";
-let prevSeatStates = new Map<string, string>();
-let hasAppliedSeatStates = false;
-
-/**
- * 按最新库存状态重绘试选视图中的席位着色。
- */
-function refresh() {
-  const bands = props.plan.bands.map((b) => ({
-    ...b,
-    color:
-      available(b.id) && (!filter.value || filter.value === b.id)
-        ? b.color
-        : "#c6d1d0",
-  }));
-  const paletteKey = bands.map((b) => `${b.id}:${b.color}`).join(",");
-  if (paletteKey !== prevPaletteKey) {
-    prevPaletteKey = paletteKey;
-    const palette = { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" };
-    scene.setPalette([
-      ...bands,
-      ...Object.entries(palette).map(([id, color]) => ({
-        id,
-        name: id,
-        color,
-      })),
-    ]);
-  }
-  const nextStates = new Map<string, string>();
-  for (const [id, p] of byId) {
-    if (blocked(p)) {
-      nextStates.set(
-        id,
-        used.value.sold.has(id)
-          ? "已售"
-          : stock.value.holds[id]
-            ? "预留"
-            : "锁座",
-      );
-    }
-  }
-  if (!hasAppliedSeatStates) {
-    hasAppliedSeatStates = true;
-    const initial = new Map<string, { colorKey: string }>();
-    for (const [id, colorKey] of nextStates) initial.set(id, { colorKey });
-    scene.setSeatStates(initial);
-  } else {
-    const changes: Array<[string, { colorKey: string } | null]> = [];
-    for (const [id, colorKey] of nextStates) {
-      if (prevSeatStates.get(id) !== colorKey) {
-        changes.push([id, { colorKey }]);
-      }
-    }
-    for (const id of prevSeatStates.keys()) {
-      if (!nextStates.has(id)) {
-        changes.push([id, null]);
-      }
-    }
-    if (changes.length > 0) {
-      scene.patchSeatStates(changes);
-    }
-  }
-  prevSeatStates = nextStates;
-  syncSelection();
-}
-/**
- * 将当前购物车中的选中席位同步高亮到查看器。
- */
-function syncSelection() {
-  scene.select(
-    cart.value
-      .filter((i) => !i.place.standing && !blocked(i.place))
-      .map((i) => i.place.id),
-  );
-}
+/** 购票试选查看器实例与增量着色/选区同步方法 */
+const { scene, refresh, syncSelection } = useBuyerViewer({
+  plan: props.plan,
+  byId,
+  filter,
+  stock,
+  used,
+  cart,
+  available,
+  blocked,
+});
 watch(chosen, syncSelection);
 watch([filter, stock], refresh);
 watch(conflict, (_, previous) => {

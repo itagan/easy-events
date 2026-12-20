@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ActionSheet as VanActionSheet,
@@ -23,6 +23,7 @@ import ZoneOverview from "../../components/ZoneOverview/ZoneOverview.vue";
 import FallbackList from "../../components/FallbackList/FallbackList.vue";
 import CartBar from "../../components/CartBar/CartBar.vue";
 import TicketSheet from "../../components/TicketSheet/TicketSheet.vue";
+import { useInventorySync } from "./useInventorySync";
 import CameraPad from "./components/CameraPad/CameraPad.vue";
 import LegendStrip from "./components/LegendStrip/LegendStrip.vue";
 import SeatsHeader from "./components/SeatsHeader/SeatsHeader.vue";
@@ -80,103 +81,10 @@ watch(
   { immediate: true },
 );
 
-const isOffline = ref(typeof navigator !== "undefined" ? !navigator.onLine : false);
-const sseConnected = ref(false);
-let pollTimer: number | undefined;
-let offSse: (() => void) | undefined;
-let lastKnownStockVersion = 0;
-
-/**
- * 绑定指定场次的库存实时 SSE 推送流并处理断线重连。
- *
- * @param showId 场次唯一标识
- */
-function bindInventoryStream(showId: string) {
-  offSse?.();
-  offSse = undefined;
-  sseConnected.value = false;
-  lastKnownStockVersion = 0;
-  if (!store.api.subscribeInventory) return;
-  offSse = store.api.subscribeInventory(
-    showId,
-    (event) => {
-      const prevVersion = lastKnownStockVersion;
-      if (event.stockVersion > lastKnownStockVersion) {
-        lastKnownStockVersion = event.stockVersion;
-      }
-      const cartIds = new Set(store.cart.map((item) => item.placeId));
-      const hitSelected =
-        (event.action === "LOCKED" || event.action === "SOLD") &&
-        event.placeIds.some((id) => cartIds.has(id));
-      const versionGap = prevVersion > 0 && event.stockVersion > prevVersion + 1;
-      if (hitSelected || versionGap || event.placeIds.length > 0) {
-        void store.refreshInventory().then(() => {
-          if (hitSelected) {
-            showToast("您选中的部分座位刚被他人抢走，请移除或重选");
-          }
-        });
-      }
-    },
-    (connected) => {
-      sseConnected.value = connected;
-    },
-  );
-}
-
-watch(
-  showIdParam,
-  (id) => {
-    bindInventoryStream(id);
-  },
-  { immediate: true },
-);
-
-/**
- * 页面切回前台时主动刷新库存快照。
- */
-function handleVisibility() {
-  if (document.visibilityState === "visible") {
-    void store.refreshInventory();
-  }
-}
-/**
- * 网络恢复时重置离线状态并重新同步库存。
- */
-function handleOnline() {
-  isOffline.value = false;
-  void store.refreshInventory();
-  bindInventoryStream(showIdParam.value);
-  showToast("网络已恢复，正在同步余票");
-}
-/**
- * 网络断开时标记当前处于离线状态。
- */
-function handleOffline() {
-  isOffline.value = true;
-  sseConnected.value = false;
-}
-
-onMounted(() => {
-  document.addEventListener("visibilitychange", handleVisibility);
-  window.addEventListener("online", handleOnline);
-  window.addEventListener("offline", handleOffline);
-  pollTimer = window.setInterval(() => {
-    if (
-      document.visibilityState === "visible" &&
-      !isOffline.value &&
-      !sseConnected.value
-    ) {
-      void store.refreshInventory();
-    }
-  }, 15000);
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener("visibilitychange", handleVisibility);
-  window.removeEventListener("online", handleOnline);
-  window.removeEventListener("offline", handleOffline);
-  offSse?.();
-  if (pollTimer) clearInterval(pollTimer);
+/** 实时库存同步状态（SSE 连接与离线检测） */
+const { isOffline, sseConnected } = useInventorySync({
+  store,
+  showId: showIdParam,
 });
 
 const showMacroOverview = computed(
