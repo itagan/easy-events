@@ -127,7 +127,12 @@ function statusLabel(p: PlaceRecord): string {
  */
 function priceText(p: PlaceRecord): string {
   const min = minBandCents(props.show, p.styleId);
-  return min !== null ? `${formatCents(min)}起` : "未关联";
+  const price = min !== null ? `${formatCents(min)}起` : "未关联";
+  if (p.kind === "standing") {
+    const rem = props.inventoryMap.get(p.placeId)?.remaining;
+    return rem !== undefined ? `${price} · 余 ${rem} / ${p.capacity} 人` : `${price} · ${p.capacity} 人`;
+  }
+  return price;
 }
 </script>
 

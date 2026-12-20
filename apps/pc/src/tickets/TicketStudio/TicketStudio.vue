@@ -142,6 +142,25 @@ const unlinked = computed(() =>
     0,
   ),
 );
+const preflight = computed(() => {
+  let total = 0;
+  let maxRevenue = 0;
+  for (const b of map.value.bands) {
+    const cap = (stats.value.counts[b.id] || 0) + (stats.value.standing[b.id] || 0);
+    total += cap;
+    const opts = priceOptions(show.value, b.id);
+    if (opts.length) {
+      const top = Math.max(...opts.map((o) => o.price));
+      maxRevenue += cap * top;
+    }
+  }
+  return {
+    total,
+    sellable: Math.max(0, total - unlinked.value),
+    unlinked: unlinked.value,
+    maxRevenue,
+  };
+});
 const mapError = computed(() => validate(map.value));
 const issue = computed(() => validateShow(show.value,map.value) || mapError.value);
 /**
@@ -518,6 +537,24 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="options">
+        <div class="preflight-card" data-testid="preflight-card">
+          <div class="preflight-title">开票前体检</div>
+          <div class="preflight-grid">
+            <div><small>总容量</small><strong>{{ preflight.total }}</strong></div>
+            <div><small>可售席位</small><strong>{{ preflight.sellable }}</strong></div>
+            <div>
+              <small>未关联票种</small>
+              <strong :class="{ 'is-warn': preflight.unlinked > 0 }">{{ preflight.unlinked }}</strong>
+            </div>
+          </div>
+          <div class="preflight-rev">
+            <span>预估最高票房</span>
+            <strong>¥{{ preflight.maxRevenue.toLocaleString("zh-CN") }}</strong>
+          </div>
+          <p v-if="preflight.unlinked > 0" class="preflight-tip">
+            有 {{ preflight.unlinked }} 个席位未关联票种，观众端将显示为不可选。
+          </p>
+        </div>
         <h3>场次与限购</h3>
         <label
           >场次名称<input
@@ -841,6 +878,59 @@ onBeforeUnmount(() => {
 }
 .tickets .options {
   border-left: 1px solid var(--line);
+}
+.preflight-card {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5f9f8;
+  border: 1px solid #d9e5e3;
+}
+.preflight-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #193c40;
+  margin-bottom: 8px;
+}
+.preflight-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.preflight-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.preflight-grid small {
+  font-size: 11px;
+  color: #536966;
+}
+.preflight-grid strong {
+  font-size: 16px;
+  color: #193c40;
+}
+.preflight-grid strong.is-warn {
+  color: #b45309;
+}
+.preflight-rev {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px dashed #cfdddb;
+  font-size: 12px;
+  color: #536966;
+}
+.preflight-rev strong {
+  font-size: 14px;
+  color: #0f766e;
+}
+.preflight-tip {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #b45309;
 }
 .tickets h2 {
   font-size: 20px;

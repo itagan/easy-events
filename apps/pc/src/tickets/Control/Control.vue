@@ -46,8 +46,10 @@ const host = ref<HTMLElement>(),
   band = ref(""),
   filter = ref("全部"),
   reason = ref(""),
+  query = ref(""),
   message = ref(""),
   busy = ref(false);
+const quickReasons = ["VIP预留", "媒体席", "设备遮挡", "工作席"];
 const ids = ref<string[]>([]),
   pan = ref(false);
 const places = inventory(props.plan).filter((p) => !p.standing);
@@ -91,9 +93,15 @@ const rows = computed(() =>
     )
     .map((p) => ({ ...p, state: status(p.id, p.band) })),
 );
-const visible = computed(() =>
-  rows.value.filter((p) => filter.value === "全部" || p.state === filter.value),
-);
+const visible = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return rows.value.filter((p) => {
+    if (filter.value !== "全部" && p.state !== filter.value) return false;
+    if (!q) return true;
+    const holdReason = stock.value.holds[p.id]?.reason ?? "";
+    return `${p.section} ${p.label} ${holdReason}`.toLowerCase().includes(q);
+  });
+});
 const selected = computed(() => {
   const set = new Set(ids.value);
   return visible.value.filter((p) => set.has(p.id));
@@ -273,6 +281,14 @@ onBeforeUnmount(() => {
         <ElOption value="" label="全部价位区" />
         <ElOption v-for="b in plan.bands" :key="b.id" :value="b.id" :label="b.name" />
       </ElSelect>
+      <input
+        v-model="query"
+        type="search"
+        class="ctrl-search"
+        placeholder="搜索分区 / 排座号 / 备注"
+        aria-label="搜索座位"
+        data-testid="control-seat-search"
+      />
       <p>
         单击增减，拖框选择，Shift 追加。按上方状态筛选，灰显位置不参与批量操作。
       </p>
@@ -308,6 +324,17 @@ onBeforeUnmount(() => {
       </div>
       <div class="foot">
         <p role="status" v-if="message">{{ message }}</p>
+        <div class="reason-chips">
+          <button
+            v-for="tag in quickReasons"
+            :key="tag"
+            type="button"
+            class="reason-chip"
+            @click="reason = tag"
+          >
+            {{ tag }}
+          </button>
+        </div>
         <input
           v-model="reason"
           type="text"
@@ -421,5 +448,37 @@ onBeforeUnmount(() => {
 .foot p[role] {
   color: #095d55;
   font-weight: 600;
+}
+.ctrl-search {
+  width: 100%;
+  height: 32px;
+  margin-top: 8px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid #cfdddb;
+  background: #ffffff;
+  color: #193c40;
+  font: inherit;
+  font-size: 12px;
+}
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.reason-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid #cfdddb;
+  background: #f5f9f8;
+  color: #193c40;
+  font-size: 11px;
+  cursor: pointer;
+}
+.reason-chip:hover {
+  border-color: #0f766e;
+  color: #0f766e;
 }
 </style>

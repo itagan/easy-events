@@ -2,11 +2,12 @@ import { remainingTickets } from "../quota";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import type { Plan } from "@itagan/venue-engine";
-import { requireAuth } from "../auth";
+import { requireAdmin, requireAuth } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
 import { getChangedPlaceIdsSince } from "../events";
-import { loadWireShow } from "../repo";
+import { ticketUsage } from "../quota";
+import { loadShowTickets, loadWireShow, type WireTicket } from "../repo";
 
 export const showsRoute = new Hono();
 
@@ -128,4 +129,191 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
   });
 
   return c.json(payload);
+});
+
+/**
+ * 细粒度更新场次座位/站区的价位区归属（仅写入 show_place_bands，不重写几何布局）。
+ */
+showsRoute.put("/shows/:showId/place-bands", async (c) => {
+  requireAdmin(c);
+  const showId = c.req.param("showId");
+  const body = (await c.req.json()) as {
+    revision?: number;
+    assignments: { placeId: string; bandId: string }[];
+  };
+  if (!Array.isArray(body?.assignments) || !body.assignments.length) {
+    throw new ApiError(422, "VALIDATION_FAILED", "请提供至少一条价位区调整记录");
+  }
+
+  const nextRevision = await withTx(async (conn) => {
+    const [showRows] = await conn.query<RowDataPacket[]>(
+      `SELECT revision FROM shows WHERE show_id = ? FOR UPDATE`,
+      [showId],
+    );
+    if (!showRows.length) {
+      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
+    const currentRev = Number(showRows[0].revision);
+    if (body.revision !== undefined && Number(body.revision) !== currentRev) {
+      throw new ApiError(409, "REVISION_CONFLICT", "场次配置已被更新，请刷新后重试", {
+        currentRevision: currentRev,
+      });
+    }
+    await sweepExpiredLocks(conn, showId);
+
+    const placeIds = [...new Set(body.assignments.map((a) => String(a.placeId)))];
+    const bandIds = [...new Set(body.assignments.map((a) => String(a.bandId)))];
+    const [existingPlaces] = await conn.query<RowDataPacket[]>(
+      `SELECT place_id FROM show_places WHERE show_id = ? AND place_id IN (?)`,
+      [showId, placeIds],
+    );
+    if (existingPlaces.length !== placeIds.length) {
+      throw new ApiError(422, "VALIDATION_FAILED", "包含不存在的座位或站区 ID");
+    }
+    const [existingBands] = await conn.query<RowDataPacket[]>(
+      `SELECT band_id FROM show_price_bands WHERE show_id = ? AND band_id IN (?)`,
+      [showId, bandIds],
+    );
+    if (existingBands.length !== bandIds.length) {
+      throw new ApiError(422, "VALIDATION_FAILED", "包含不存在的价位区 ID");
+    }
+
+    const [busyRows] = await conn.query<RowDataPacket[]>(
+      `SELECT place_id FROM inventory_places
+       WHERE show_id = ? AND place_id IN (?) AND (sold > 0 OR held > 0 OR locked > 0)`,
+      [showId, placeIds],
+    );
+    if (busyRows.length) {
+      throw new ApiError(409, "REVISION_CONFLICT", "已售、预留或锁座中的位置不能变更价位区", {
+        placeIds: busyRows.map((r) => String(r.place_id)),
+      });
+    }
+
+    const tuples = body.assignments.map((a) => [showId, String(a.placeId), String(a.bandId)]);
+    await conn.query(
+      `INSERT INTO show_place_bands (show_id, place_id, band_id)
+       VALUES ?
+       ON DUPLICATE KEY UPDATE band_id = VALUES(band_id)`,
+      [tuples],
+    );
+
+    const updatedRev = currentRev + 1;
+    await conn.query(
+      `UPDATE shows SET revision = ?, stock_version = stock_version + 1 WHERE show_id = ?`,
+      [updatedRev, showId],
+    );
+    return updatedRev;
+  });
+
+  return c.json({ showId, revision: nextRevision, updated: body.assignments.length });
+});
+
+/**
+ * 细粒度更新场次票种与价位区定价关联（仅写入 show_tickets 与 show_band_ticket_links）。
+ */
+showsRoute.put("/shows/:showId/pricing", async (c) => {
+  requireAdmin(c);
+  const showId = c.req.param("showId");
+  const body = (await c.req.json()) as {
+    revision?: number;
+    tickets: WireTicket[];
+    linksCents: Record<string, Record<string, number | null>>;
+  };
+  if (
+    !Array.isArray(body?.tickets) ||
+    body.tickets.some(
+      (t) =>
+        !t?.id ||
+        !Number.isSafeInteger(t.priceCents) ||
+        t.priceCents < 0 ||
+        (t.quota != null && (!Number.isSafeInteger(t.quota) || t.quota <= 0)) ||
+        (t.perOrder != null && (!Number.isSafeInteger(t.perOrder) || t.perOrder <= 0)),
+    ) ||
+    new Set(body.tickets.map((t) => t.id)).size !== body.tickets.length
+  ) {
+    throw new ApiError(422, "VALIDATION_FAILED", "票种列表、价格、配额或限购无效");
+  }
+
+  const nextRevision = await withTx(async (conn) => {
+    const [showRows] = await conn.query<RowDataPacket[]>(
+      `SELECT revision FROM shows WHERE show_id = ? FOR UPDATE`,
+      [showId],
+    );
+    if (!showRows.length) {
+      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
+    const currentRev = Number(showRows[0].revision);
+    if (body.revision !== undefined && Number(body.revision) !== currentRev) {
+      throw new ApiError(409, "REVISION_CONFLICT", "场次配置已被更新，请刷新后重试", {
+        currentRevision: currentRev,
+      });
+    }
+    await sweepExpiredLocks(conn, showId);
+
+    const usage = await ticketUsage(conn, showId);
+    for (const [ticketId, usedQty] of usage) {
+      const next = body.tickets.find((t) => t.id === ticketId);
+      if (!next || (next.quota != null && next.quota < usedQty)) {
+        throw new ApiError(409, "REVISION_CONFLICT", `请保留已售票种及已使用的配额 ${ticketId}`);
+      }
+    }
+
+    const linkBandIds = Object.keys(body.linksCents ?? {});
+    if (linkBandIds.length) {
+      const [existingBands] = await conn.query<RowDataPacket[]>(
+        `SELECT band_id FROM show_price_bands WHERE show_id = ? AND band_id IN (?)`,
+        [showId, linkBandIds],
+      );
+      if (existingBands.length !== linkBandIds.length) {
+        throw new ApiError(422, "VALIDATION_FAILED", "linksCents 包含不存在的价位区 ID");
+      }
+    }
+
+    await conn.query(`DELETE FROM show_band_ticket_links WHERE show_id = ?`, [showId]);
+    await conn.query(`DELETE FROM show_tickets WHERE show_id = ?`, [showId]);
+
+    const ticketRows = body.tickets.map((t, idx) => [
+      showId,
+      t.id,
+      t.name || t.id,
+      t.description ?? null,
+      t.priceCents,
+      t.perOrder ?? null,
+      t.quota ?? null,
+      idx,
+    ]);
+    if (ticketRows.length) {
+      await conn.query(
+        `INSERT INTO show_tickets (
+          show_id, ticket_id, name, description, price_cents, per_order, quota, sort_order
+        ) VALUES ?`,
+        [ticketRows],
+      );
+    }
+
+    const validTicketIds = new Set(body.tickets.map((t) => t.id));
+    const linkRows: [string, string, string, number | null][] = [];
+    for (const [bandId, ticketMap] of Object.entries(body.linksCents ?? {})) {
+      for (const [ticketId, priceCents] of Object.entries(ticketMap ?? {})) {
+        if (!validTicketIds.has(ticketId)) continue;
+        linkRows.push([showId, bandId, ticketId, priceCents === null ? null : Number(priceCents)]);
+      }
+    }
+    if (linkRows.length) {
+      await conn.query(
+        `INSERT INTO show_band_ticket_links (show_id, band_id, ticket_id, price_cents) VALUES ?`,
+        [linkRows],
+      );
+    }
+
+    const updatedRev = currentRev + 1;
+    await conn.query(
+      `UPDATE shows SET revision = ?, stock_version = stock_version + 1 WHERE show_id = ?`,
+      [updatedRev, showId],
+    );
+    return updatedRev;
+  });
+
+  const tickets = await loadShowTickets(getPool(), showId);
+  return c.json({ showId, revision: nextRevision, tickets });
 });

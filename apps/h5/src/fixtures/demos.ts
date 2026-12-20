@@ -30,7 +30,7 @@ export interface ShowSummary {
 function buildTheaterPlan(): Plan {
   const plan = sample();
   plan.id = "plan-theater";
-  plan.name = "上海兰心大戏院（虚构演示）";
+  plan.name = "星河剧院 · 演出厅（虚构演示）";
   return plan;
 }
 
@@ -76,7 +76,7 @@ function buildStadiumPlan(): Plan {
   infieldB.id = "infield-b";
   infieldB.seatNamespace = "infield-b";
 
-  const stand101 = block("rows", "101 左侧看台", -280, -30, "b1", {
+  const stand101 = block("rows", "101 左侧看台", -390, -30, "b1", {
     rows: 14,
     cols: 12,
     rotation: -22,
@@ -86,7 +86,7 @@ function buildStadiumPlan(): Plan {
   stand101.id = "stand-101";
   stand101.seatNamespace = "stand-101";
 
-  const stand105 = block("rows", "105 正面看台", 0, 175, "b1", {
+  const stand105 = block("rows", "105 正面看台", 0, 210, "b1", {
     rows: 12,
     cols: 22,
     curve: 3,
@@ -101,7 +101,7 @@ function buildStadiumPlan(): Plan {
   stand105.id = "stand-105";
   stand105.seatNamespace = "stand-105";
 
-  const stand102 = block("rows", "102 右侧看台", 280, -30, "b1", {
+  const stand102 = block("rows", "102 右侧看台", 390, -30, "b1", {
     rows: 14,
     cols: 12,
     rotation: 22,
@@ -448,7 +448,7 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     planId: theaterPlan.id,
     name: "周五 · 19:30",
     title: "《夜色回响》室内乐跨界音乐会",
-    venueName: "上海兰心大戏院（虚构演示）",
+    venueName: "星河剧院 · 演出厅（虚构演示）",
     address: "黄浦区茂名南路 57 号 · 约 500 席",
     mode: "direct",
     startsAt: "2026-12-25T19:30:00+08:00",

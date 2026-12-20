@@ -202,6 +202,18 @@ async function handlePlacePick(placeId: string) {
       return;
     }
   }
+  if (place.accessible && !existing) {
+    try {
+      await showConfirmDialog({
+        title: "轮椅位使用确认",
+        message: "此位置供使用轮椅的观众使用，请确认符合需求后继续选座。",
+        confirmButtonText: "确认符合",
+        cancelButtonText: "取消",
+      });
+    } catch {
+      return;
+    }
+  }
   if (place.companion) {
     const acc = countAccessible(store.cart, store.places);
     if (acc.companion + 1 > acc.wheelchair) {
