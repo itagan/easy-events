@@ -44,4 +44,6 @@ npm run dev:h5:http
 | `dev-buyer-1` | `buyer` | H5 观众 A 选座、锁座、下单 |
 | `dev-buyer-2` | `buyer` | H5 观众 B 并发抢座演练 |
 
-初始化脚本按分号分隔建表语句，忽略单独成行的 SQL 注释。执行两次 init:db 后仍应存在全部六张表，包括 workspaces。仅在隔离的空库使用 seed 验证示例数据。
+初始化脚本按分号分隔建表语句，忽略单独成行的 SQL 注释。执行两次 `init:db` 后仍应存在全部 **12 张表**（含 `workspaces`、`venue_places`、`show_places`、`show_price_bands`、`show_place_bands`、`show_tickets`、`show_band_ticket_links` 等）。仅在隔离的空库使用 `seed` 验证示例数据。
+
+架构分层、ER 图与完整表字段字典见 [ARCHITECTURE.md](ARCHITECTURE.md)。
