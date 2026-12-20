@@ -43,7 +43,7 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
     floor("露天剧场", 0, [
       stage(-154, 190, 60),
       rows("扇形区", 0, 82, 8, 12, {
-        layout: "扇形",
+        layout: "fan",
         fanAngle: 102,
         aisles: "4,8",
         rise: 0.25,
@@ -65,7 +65,7 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
     floor("池座", 0, [
       stage(-160, 330),
       rows("池座", 0, 32, 11, 20, {
-        layout: "弧形",
+        layout: "arc",
         curve: 32,
         aisles: "5,15",
         rowBands: { 0: vip, 1: vip, 2: vip },
@@ -74,7 +74,7 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
     floor("楼座", 4.5, [
       stage(-110),
       rows("楼座", 0, 42, 5, 22, {
-        layout: "弧形",
+        layout: "arc",
         curve: 36,
         aisles: "6,16",
         band: upper,
@@ -92,7 +92,7 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
             (c - 1.5) * 118,
             r * 112 - 74,
             r === 0 ? vip : regular,
-            { cols: 10, w: 56, h: 56, tableShape: "圆形" },
+            { cols: 10, w: 56, h: 56, tableShape: "circle" },
           ),
         );
     floor("宴会厅", 0, blocks);

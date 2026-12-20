@@ -34,7 +34,7 @@ const start = ref("1"),
   });
 const fans = computed(() =>
   props.editor.selected.value.filter(
-    (b) => b.kind === "rows" && b.layout === "扇形",
+    (b) => b.kind === "rows" && b.layout === "fan",
   ),
 );
 function changeMode(mode: string) {

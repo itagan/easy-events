@@ -11,7 +11,7 @@ import type { Editor } from "./editor";
 const props = defineProps<{ ed: Editor; center: Point; anchor: string }>();
 const emit = defineEmits<{ close: []; created: [spacing: number] }>();
 const options = reactive<StadiumOptions>({
-  shape: "圆形",
+  shape: "circle",
   count: 12,
   sweep: 360,
   spacing: 3,
@@ -27,7 +27,12 @@ const options = reactive<StadiumOptions>({
   setback: 3,
   rise: 0.3,
 });
-const shapes = ["圆形", "椭圆形", "跑道式"] as const;
+const shapes = ["circle", "ellipse", "racetrack"] as const;
+const shapeLabels: Record<StadiumOptions["shape"], string> = {
+  circle: "圆形",
+  ellipse: "椭圆形",
+  racetrack: "跑道式",
+};
 const presets = [
   ["整环", 360, 12],
   ["马蹄形", 270, 9],
@@ -48,7 +53,7 @@ type Field = [
 ];
 const fields = computed(() => {
   const f: Field[] = [];
-  if (options.shape === "圆形")
+  if (options.shape === "circle")
     f.push(
       ["count", "扇区数量", 2, 36],
       ["spacing", "区间通道 (°)", 0, 90, 0.1],
@@ -61,14 +66,14 @@ const fields = computed(() => {
       ["width", "内圈短轴 (m)", 6, 240, 0.1],
       [
         "count",
-        options.shape === "跑道式" ? "两端弯道总区数" : "扇区数量",
+        options.shape === "racetrack" ? "两端弯道总区数" : "扇区数量",
         4,
         36,
-        options.shape === "跑道式" ? 2 : 1,
+        options.shape === "racetrack" ? 2 : 1,
       ],
       ["aisle", "通道宽度 (m)", 0, 10, 0.1],
     );
-    if (options.shape === "跑道式") f.push(["straight", "每侧直道区数", 1, 12]);
+    if (options.shape === "racetrack") f.push(["straight", "每侧直道区数", 1, 12]);
   }
   f.push(
     ["rows", "每区排数", 1, 100],
@@ -119,7 +124,7 @@ const picture = computed(() => {
 function submit() {
   try {
     props.ed.createStadium(options, props.center);
-    emit("created", options.shape === "圆形" ? options.spacing : 0);
+    emit("created", options.shape === "circle" ? options.spacing : 0);
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -147,11 +152,11 @@ function submit() {
             :class="{ on: options.shape === shape }"
             @click="
               options.shape = shape;
-              options.count = shape === '跑道式' ? 8 : 12;
+              options.count = shape === 'racetrack' ? 8 : 12;
               error = '';
             "
           >
-            {{ shape }}
+            {{ shapeLabels[shape] }}
           </button>
         </div>
         <button type="button" aria-label="关闭环形看台" @click="emit('close')">
@@ -196,7 +201,7 @@ function submit() {
           >
         </div>
         <div class="config">
-          <div v-if="options.shape === '圆形'" class="modes">
+          <div v-if="options.shape === 'circle'" class="modes">
             <button
               type="button"
               v-for="[label, sweep, count] in presets"

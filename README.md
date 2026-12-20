@@ -117,7 +117,7 @@ F 聚焦选中的物体或单座，M 点击两点或按住拖动测距，Shift �
 
 ## 实现与边界
 
-- [内核](packages/venue-core/src/editor.ts) 管理区域、选区、价位区和历史记录。[PC 适配层](apps/pc/src/editor.ts) 注入 Vue 3 的 ref 与 computed，负责图库和弹窗。保存通过 [统一 Mock 适配器](apps/pc/src/data/mock/index.ts) 写入当前浏览器同源 localStorage 的 ep.plans.v1，未保存的操作刷新后会丢失。支持同源多标签页并发保护，尚无跨设备同步。
+- `@itagan/venue-engine/core` 内核管理区域、选区、价位区和历史记录。[PC 适配层](apps/pc/src/editor.ts) 注入 Vue 3 的 ref 与 computed，负责图库和弹窗。保存通过 [统一 Mock 适配器](apps/pc/src/data/mock/index.ts) 写入当前浏览器同源 localStorage 的 ep.plans.v1，未保存的操作刷新后会丢失。支持同源多标签页并发保护，尚无跨设备同步。
 - [画布](packages/venue-renderer/src/index.ts) 使用 PixiJS 和 pixi-viewport 负责视口、滚轮、取景和坐标转换。[手势模块](packages/venue-interaction/src/editor.ts) 通过 InteractionPort 获取世界坐标、相机和重绘回调。渲染对象按块缓存，座位细节随缩放显示。
 - [数据模型](packages/venue-model/src/index.ts) 采用图、区域、排块和单座覆盖属性。座位 ID 由独立命名空间或历史映射提供，拆分、合并及改号保留身份。Viewer 直接读取 [VenueDocument](docs/sdk.md)。调整行列结构时属性跟随索引，未提供已售座位迁移。标高、排间抬升、厚度、俯仰、模型地址和单位换算预留给后续 3D。
 - [适屏](packages/venue-geometry/src/fit.ts) 摘自会务仓库 apps/admin-web/src/venue-viewport.ts 的 fitViewport。[旋转](packages/venue-geometry/src/rotation.ts) 来自同目录的 venue-rotation.ts。交互层将屏幕平面 y 映射到源算法的 z，转换业务角度方向。运行和构建均不引用原仓库。

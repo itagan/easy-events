@@ -176,7 +176,7 @@ onBeforeUnmount(() =>
                   "
                 />
                 <circle
-                  v-else-if="b.kind === 'table' && b.tableShape !== '矩形'"
+                  v-else-if="b.kind === 'table' && b.tableShape !== 'rect'"
                   :r="b.w / 2"
                 />
                 <rect

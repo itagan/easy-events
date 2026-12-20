@@ -36,7 +36,7 @@ const guides = computed(() => {
       const n = rowCount(b, r);
       const k =
         offset +
-        (b.layout === "扇形" ? Math.round((after * n) / b.cols) : after);
+        (b.layout === "fan" ? Math.round((after * n) / b.cols) : after);
       const l = grid[k - 1],
         h = grid[k];
       const p = world(b, { x: (l.x + h.x) / 2, y: (l.y + h.y) / 2 });

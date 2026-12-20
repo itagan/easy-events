@@ -404,7 +404,7 @@ try {
   assert.equal(moved[1].polygon.length, 3);
   assert.equal(moved[2].overrides["1-0"].note, "侧面视角");
   assert.equal(moved[2].overrides["1-0"].companion, true);
-  assert.equal(moved[3].tableShape, "矩形");
+  assert.equal(moved[3].tableShape, "rect");
   assert.equal(moved[4].objectType, "吧台");
   assert.equal(moved[5].fontSize, 22);
   console.log(
@@ -530,7 +530,7 @@ try {
   const savedFan = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("ep.plans.v1"))[0].areas[0].blocks.at(-1),
   );
-  assert.equal(savedFan.layout, "扇形");
+  assert.equal(savedFan.layout, "fan");
   assert.equal(savedFan.aisles, "4,8");
   assert.ok(
     await page.getByRole("button", { name: "刷区 内场", exact: true }).count(),

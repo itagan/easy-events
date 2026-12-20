@@ -46,7 +46,7 @@ try {
   await shot("curve-preview");
   await page.mouse.click(510, 396);
   const [arc] = await saved();
-  assert.equal(arc.layout, "弧形");
+  assert.equal(arc.layout, "arc");
   assert.equal(arc.cols, 16);
   assert.equal(arc.curve, 64);
   await button("拆分排块");
@@ -127,11 +127,11 @@ try {
   await button("拆分排块");
   await page.getByLabel("拆分 · 第 6 列后").click();
   assert.equal(await total(), count);
-  const parts = (await saved()).filter((b) => b.layout === "扇形");
+  const parts = (await saved()).filter((b) => b.layout === "fan");
   assert.equal(parts.length, 2);
   await shot("fan-cut");
   await button("重新合并看台");
-  assert.equal((await saved()).filter((b) => b.layout === "扇形").length, 1);
+  assert.equal((await saved()).filter((b) => b.layout === "fan").length, 1);
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await total(), count);

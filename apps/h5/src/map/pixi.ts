@@ -1,4 +1,5 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
+import { migrateVenueDocument } from "@itagan/venue-engine/scene";
 import type { PaintState, SeatMapHandle } from "./port";
 
 export function attachMap(
@@ -85,7 +86,15 @@ export function attachMap(
   async function start() {
     const { createPixiViewer } = await import("@itagan/venue-engine/viewer");
     if (disposed) return;
-    const current = createPixiViewer(doc);
+    const normalized = migrateVenueDocument(doc);
+    const current: Viewer = createPixiViewer(normalized, {
+      renderProfile: "compact",
+      textureWarningBytes: 24 * 1024 * 1024,
+      onTexturePressure() {
+        current.trimCaches();
+      },
+      isSelectableArea: (entity) => entity.kind === "standing",
+    });
     viewer = current;
     offs.push(
       current.onContextLost(() => {

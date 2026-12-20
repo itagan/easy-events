@@ -58,9 +58,9 @@ assert.equal(ed.stats.value.counts[ed.band.value], 10);
 off();
 ed.choose();
 ed.select([id]);
-ed.switchLayout("直排");
+ed.switchLayout("linear");
 assert.equal(ed.stats.value.total, 50);
-ed.switchLayout("弧形");
+ed.switchLayout("arc");
 assert.ok(ed.current.value.curve > 0);
 assert.equal(changes, 4);
 assert.equal(validate(ed.exportPlan()), undefined);
@@ -228,7 +228,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     await import("@itagan/venue-engine/core");
   const { seats } = await import("@itagan/venue-engine/layout");
   const config = {
-    shape: "椭圆形",
+    shape: "ellipse",
     tiers: 3,
     height: 6,
     setback: 3,
@@ -253,7 +253,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     [0, 6, 12],
   );
   assert.ok(stadium.stats.value.areas[2] > stadium.stats.value.areas[0]);
-  for (const shape of ["椭圆形", "跑道式"]) {
+  for (const shape of ["ellipse", "racetrack"]) {
     const [layer] = stadiumLayers({ ...config, shape }, 0.03, "0", center);
     const seen = new Set();
     for (const b of layer) {
@@ -452,7 +452,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
         assert.equal(merged.aisles, b.aisles);
         assert.throws(() => mergeGrids(x, { ...y, y: y.y + 1 }));
       }
-      assert.throws(() => splitGrid({ ...b, layout: "扇形" }, 4));
+      assert.throws(() => splitGrid({ ...b, layout: "fan" }, 4));
     }
   const arena = createEditor(source);
   arena.createRing(
@@ -503,7 +503,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   const { splitRows, mergeCurved, fillBoundary, clearPosition, obstacles } =
     await import("@itagan/venue-engine/core");
   const { block, seats, geometry, fanCenter } = await import("@itagan/venue-engine/layout");
-  for (const layout of ["弧形", "扇形"])
+  for (const layout of ["arc", "fan"])
     for (const mirrored of [false, true])
       for (const reverse of [false, true]) {
         const b = block("rows", "曲线", 53, -77, "0", {
@@ -511,7 +511,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
           cols: 11,
           layout,
           rotation: 28,
-          curve: layout === "扇形" ? 0 : 24,
+          curve: layout === "fan" ? 0 : 24,
           extra: 1,
           fanAngle: 123,
           aisles: "3,8",
@@ -545,7 +545,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
           const combined = mergeCurved(parts[1], parts[0]);
           assert.deepEqual(snapshot(combined).sort(), snapshot(b).sort());
           assert.equal(combined.id, b.id);
-          if (layout === "扇形")
+          if (layout === "fan")
             for (const part of parts) {
               const c = fanCenter(part),
                 q = fanCenter(b);
@@ -674,7 +674,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   const tiny = block("rows", "双座", 10, 10, "1", {
     cols: 2,
     rows: 1,
-    layout: "弧形",
+    layout: "arc",
     curve: -19,
   });
   const pair = splitRows(tiny, 1);
@@ -750,7 +750,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   engine.add(
     block("rows", "侧台", 215, 165, "1", {
       rotation: -13,
-      layout: "弧形",
+      layout: "arc",
       curve: 29,
       rows: 3,
     }),

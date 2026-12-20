@@ -152,7 +152,7 @@ check("Block", block("rows", "看台", 0, 0, "b", { rowOffsets: [-1] }), false);
 const { splitRows, fillBoundary } = await import("@itagan/venue-engine/core");
 for (const part of splitRows(
   block("rows", "A", 12, 15, "1", {
-    layout: "扇形",
+    layout: "fan",
     rows: 5,
     cols: 10,
     aisles: "3,6",

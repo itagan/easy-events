@@ -303,7 +303,7 @@ export function meetingDocument(
       rotation: angle,
       appearance: {
         color: "#314d69",
-        tableShape: e.kind === "ROUND_TABLE" ? "圆形" : "矩形",
+        tableShape: e.kind === "ROUND_TABLE" ? "circle" : "rect",
         parts: pieces(e),
         objectType: e.kind,
       },

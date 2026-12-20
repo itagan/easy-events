@@ -953,10 +953,10 @@ components:
         layout:
           type: string
           enum:
-            - 直排
-            - 弧形
-            - 扇形
-            - 椭圆
+            - linear
+            - arc
+            - fan
+            - ellipse
         ellipse:
           $ref: "#/components/schemas/Ellipse"
         stadiumId:

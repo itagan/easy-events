@@ -77,6 +77,10 @@ import {
   type BundleStats,
   type PcH5Bundle,
 } from "./tickets/h5-bundle";
+import {
+  readStoredH5Origin,
+  saveStoredH5Origin,
+} from "./data/preferences";
 import { newShow, type Show } from "./tickets/sales";
 
 const icons = [
@@ -204,15 +208,10 @@ async function openTickets() {
 const h5Modal = ref(false);
 const h5Shows = ref<Show[]>([]);
 const h5ShowIndex = ref(0);
-const H5_ORIGIN_KEY = "ep_pc_h5_origin";
 const envH5Origin =
   (import.meta.env.VITE_H5_ORIGIN as string | undefined)?.trim() ||
   DEFAULT_H5_ORIGIN;
-const h5Origin = ref(
-  typeof window !== "undefined"
-    ? window.localStorage.getItem(H5_ORIGIN_KEY) || envH5Origin
-    : envH5Origin,
-);
+const h5Origin = ref(readStoredH5Origin(envH5Origin));
 const h5Target = ref<"seats" | "detail">("seats");
 const h5Json = ref("");
 const h5Url = ref("");
@@ -251,9 +250,7 @@ async function rebuildH5Bundle() {
   if (findings.value.some(f => f.blocking)) return;
   const url = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
   if (request !== exportRequest) return;
-  if (typeof window !== "undefined" && h5Origin.value.trim()) {
-    window.localStorage.setItem(H5_ORIGIN_KEY, h5Origin.value.trim());
-  }
+  saveStoredH5Origin(h5Origin.value);
   h5Json.value = JSON.stringify(bundle, null, 2);
   h5Url.value = url;
   const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
@@ -373,7 +370,7 @@ const ringOpen = ref(false);
 const seam = ref(0);
 const ringCenter = computed(() => {
   const b = current.value;
-  if (b?.layout === "扇形") return fanCenter(b);
+  if (b?.layout === "fan") return fanCenter(b);
   if (b) return { x: b.x, y: b.y };
   const { x, y, width, height, scale } = camera.value;
   return { x: (width / 2 - x) / scale, y: (height / 2 - y) / scale };
@@ -401,7 +398,7 @@ const context = computed(
   () =>
     ({
       select:
-        current.value?.layout === "扇形"
+        current.value?.layout === "fan"
           ? "橙点调边界 · 绿点调内径和排数 · 空心点绕圆心旋转"
           : current.value?.kind === "rows"
             ? "靠近看台端点自动拼接 · Alt 临时关闭"
@@ -442,7 +439,7 @@ const fields = computed(() => {
   if (b.kind === "rows")
     f.push(
       ["rows", "排数", 1, 100],
-      ["cols", b.layout === "扇形" ? "首排座位数" : "每排座位数", 1, 150],
+      ["cols", b.layout === "fan" ? "首排座位数" : "每排座位数", 1, 150],
       ["step", "排距", 16, 200],
       ["gap", "座距", 16, 200],
       ["curve", "弧度（深度）", -200, 200],
@@ -453,9 +450,9 @@ const fields = computed(() => {
   else if (b.kind === "table") {
     f.push(
       ["cols", "座位数", 1, 60],
-      ["w", b.tableShape === "矩形" ? "宽度" : "直径", 32, 500],
+      ["w", b.tableShape === "rect" ? "宽度" : "直径", 32, 500],
     );
-    if (b.tableShape === "矩形") f.push(["h", "高度", 32, 500]);
+    if (b.tableShape === "rect") f.push(["h", "高度", 32, 500]);
   } else f.push(["w", "宽度", 36, 5000], ["h", "高度", 24, 5000]);
   if (b.kind === "standing") f.push(["capacity", "容量（人）", 1, 100000]);
   if (b.kind === "rows") f.push(["rise", "逐排升高 (m)", 0, 10]);
@@ -474,7 +471,7 @@ const fields = computed(() => {
     );
   if (b.ellipse)
     return f.filter((v) => !["cols", "curve", "extra", "gap"].includes(v[0]));
-  return b.layout === "扇形"
+  return b.layout === "fan"
     ? f.filter((v) => !["curve", "extra"].includes(v[0]))
     : f;
 });
@@ -489,7 +486,13 @@ function textChange(obj: { name: string }, e: Event) {
   }
   edit(() => (obj.name = v));
 }
-const layouts: Layout[] = ["直排", "弧形", "扇形"];
+const layouts: Layout[] = ["linear", "arc", "fan"];
+const layoutLabels: Record<Layout, string> = {
+  linear: "直排",
+  arc: "弧形",
+  fan: "扇形",
+  ellipse: "椭圆",
+};
 const ranges = ["单座", "整排", "整块"];
 const rowBlock = computed(() =>
   current.value?.kind === "rows" ? current.value : null,
@@ -677,7 +680,7 @@ function selectEnclosed() {
 function setCuts(parts: number[]) {
   const b = current.value!;
   edit(() => {
-    const center = b.layout === "扇形" ? fanCenter(b) : null;
+    const center = b.layout === "fan" ? fanCenter(b) : null;
     for (const meta of Object.values(b.overrides))
       if (meta.fit) delete meta.fit.aisleBefore;
     b.aisles = [...new Set(parts)].sort((a, b) => a - b).join(",");
@@ -711,11 +714,11 @@ function live(
     notify(message);
   }
   if (
-    b.layout === "扇形" &&
+    b.layout === "fan" &&
     ["rotation", "rows", "step", "cols", "gap", "fanAngle"].includes(key)
   ) {
     const neighbors = area.value.blocks.filter(
-      (o) => o.id !== b.id && o.layout === "扇形",
+      (o) => o.id !== b.id && o.layout === "fan",
     );
     if (
       key === "fanAngle" &&
@@ -735,7 +738,7 @@ function live(
   }
   if (capacity(next) > 15000) return reject("单组座位超过 15,000，请分区绘制");
   if (!session) session = { before: ed.snapshot(), block: b, original };
-  if (key === "curve" && b.layout !== "扇形") next.layout = n ? "弧形" : "直排";
+  if (key === "curve" && b.layout !== "fan") next.layout = n ? "arc" : "linear";
   Object.assign(b, next);
 }
 function finishLive(e?: Event) {
@@ -1337,7 +1340,7 @@ function restoreSeats(key?: string) {
       :ed="ed"
       :center="ringCenter"
       :anchor="
-        current?.layout === '扇形'
+        current?.layout === 'fan'
           ? '所选看台圆心'
           : current?.name || '当前视野中心'
       "
@@ -1658,13 +1661,13 @@ function restoreSeats(key?: string) {
                       v-else
                       d="M12 4Q22 11 32 4M8 10Q22 21 36 10M3 16Q22 32 41 16"
                     /></svg
-                  >{{ l }}
+                  >{{ layoutLabels[l] }}
                 </button>
               </div>
               <template v-if="rowBlock">
                 <div class="slider-line">
-                  <label>{{ mode === "扇形" ? "展开角度" : "弧深" }}</label>
-                  <strong v-if="mode === '扇形'" class="angle-strong"
+                  <label>{{ mode === "fan" ? "展开角度" : "弧深" }}</label>
+                  <strong v-if="mode === 'fan'" class="angle-strong"
                     ><ElInputNumber
                       size="small"
                       :controls="false"
@@ -1685,26 +1688,26 @@ function restoreSeats(key?: string) {
                 </div>
                 <ElSlider
                   class="slider"
-                  :step="mode === '扇形' ? 0.01 : 1"
-                  :min="mode === '扇形' ? 10 : -200"
-                  :max="mode === '扇形' ? 180 : 200"
+                  :step="mode === 'fan' ? 0.01 : 1"
+                  :min="mode === 'fan' ? 10 : -200"
+                  :max="mode === 'fan' ? 180 : 200"
                   :show-tooltip="false"
-                  :aria-label="mode === '扇形' ? '展开角度' : '弧深调节'"
+                  :aria-label="mode === 'fan' ? '展开角度' : '弧深调节'"
                   :model-value="
-                    mode === '扇形' ? rowBlock.fanAngle || 90 : rowBlock.curve
+                    mode === 'fan' ? rowBlock.fanAngle || 90 : rowBlock.curve
                   "
                   @input="
                     (v) =>
                       rowBlock &&
                       live(
                         rowBlock,
-                        mode === '扇形' ? fanField : curveField,
+                        mode === 'fan' ? fanField : curveField,
                         Array.isArray(v) ? v[0] : v,
                       )
                   "
                   @change="finishLive()"
                 />
-                <p v-if="mode === '扇形'">
+                <p v-if="mode === 'fan'">
                   首排 {{ rowBlock.cols }} 座 → 末排
                   {{ rowCount(rowBlock, rowBlock.rows - 1) }} 座 · 内半径
                   {{
@@ -1716,12 +1719,12 @@ function restoreSeats(key?: string) {
                 </p>
                 <p>
                   {{
-                    mode === "扇形"
+                    mode === "fan"
                       ? "橙点调两侧边界，绿点调内径和排数，空心点绕圆心旋转。"
                       : "上下拖动橙色手柄，调整弧深和方向。"
                   }}
                 </p>
-                <div v-if="mode === '扇形'" class="join-stand">
+                <div v-if="mode === 'fan'" class="join-stand">
                   <label
                     >拼接间隔 (°)<ElInputNumber
                       size="small"
@@ -1742,7 +1745,7 @@ function restoreSeats(key?: string) {
               <template v-else>
                 <p>
                   点击放置默认看台，或拖动设置首排座数和排数。{{
-                    mode === "扇形" ? "外排按座距自动增座。" : ""
+                    mode === "fan" ? "外排按座距自动增座。" : ""
                   }}
                 </p>
                 <div class="pair">
@@ -2067,12 +2070,12 @@ function restoreSeats(key?: string) {
             <label>桌子形状</label>
             <ElSelect
               aria-label="桌子形状"
-              :model-value="current.tableShape || '圆形'"
+              :model-value="current.tableShape || 'circle'"
               style="width: 100%"
               @change="(v: string) => fieldChange('tableShape', v)"
             >
-              <ElOption value="圆形" label="圆形" />
-              <ElOption value="矩形" label="矩形" />
+              <ElOption value="circle" label="圆形" />
+              <ElOption value="rect" label="矩形" />
             </ElSelect>
           </template>
           <template v-if="current.kind === 'stage'">

@@ -79,7 +79,7 @@ npm install ../.sdk-local/itagan-venue-engine-0.9.0-local.0.tgz
 核心校验、会话锁定、修订不匹配与资源释放异常现统一抛出 `VenueError`（继承自 `RangeError`，保持向后兼容）。推荐在业务捕获处使用 `isVenueError(err, code)` 按错误码做精准提示，而非依赖中文/英文报错文本匹配：
 
 ```ts
-import { isVenueError } from "@itagan/venue-engine";
+import { isVenueError } from "@itagan/venue-engine/scene";
 
 try {
   // 调用会话修改或文档解析
@@ -111,7 +111,7 @@ try {
      isSelectableArea: (entity) => entity.kind === "standing",
    });
    ```
-2. **文档 Schema v2 兼容**：在加载场馆文档进入 Viewer 前统一调用 `migrateVenueDocument(doc)`，自动兼容 `schemaVersion: 1 | 2`；渲染与投影已自动尊重 `VenueLayer.visible` 与 `zIndex`。
+2. **文档 Schema v2 兼容**：在加载场馆文档进入 Viewer 前统一调用 `@itagan/venue-engine/scene` 导出的 `migrateVenueDocument(doc)`，自动兼容 `schemaVersion: 1 | 2`；渲染与投影已自动尊重 `VenueLayer.visible` 与 `zIndex`。
 3. **视线遮挡标识（可选）**：使用 `@itagan/venue-engine/scene` 导出的 `checkEntitySightlines` 或 `@itagan/venue-engine/space` 的 `checkSightlines`，在选座前识别被立柱、控台遮挡的席位并在 H5 卡片中提示。
 
 ### 4.2 PC 场馆编辑与售控端（`apps/pc`）

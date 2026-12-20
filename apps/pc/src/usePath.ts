@@ -99,7 +99,7 @@ export function usePath(
           rows: 1,
           cols: result.value.dots.length,
           gap: d.gap,
-          layout: "直排" as const,
+          layout: "linear" as const,
           curve: 0,
         }),
       );
