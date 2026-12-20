@@ -19,7 +19,10 @@ const layout = computed(() => {
     center: boolean;
   }[] = [];
   const letters: { x: number; y: number; label: string }[] = [];
-  function add(
+  /**
+ * 向场景图形容器追加绘制矩形或椭圆占位元素。
+ */
+function add(
     x: number,
     y: number,
     angle: number,

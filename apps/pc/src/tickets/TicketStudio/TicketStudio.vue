@@ -60,10 +60,20 @@ const index = ref(0),
   preview = ref(false),
   message = ref("");
 const buyer = ref<InstanceType<typeof Buyer>>();
+/**
+ * 切换到指定索引的场次配置。
+ *
+ * @param next 目标场次索引
+ */
 function switchShow(next: number) {
   changeShow(next);
 }
 const officePanel = ref<string[]>([]);
+/**
+ * 在切换场次前处理未保存变更确认。
+ *
+ * @param next 目标场次索引
+ */
 async function changeShow(next: number) {
   if (next === index.value) return;
   if (
@@ -134,6 +144,9 @@ const unlinked = computed(() =>
 );
 const mapError = computed(() => validate(map.value));
 const issue = computed(() => validateShow(show.value,map.value) || mapError.value);
+/**
+ * 从工作区接口重新同步最新场次与库存数据。
+ */
 async function sync() {
   if (
     binding.value.custom &&
@@ -144,6 +157,11 @@ async function sync() {
     return;
   applyMap(props.plan);
 }
+/**
+ * 将编辑器返回的新座位图快照应用到当前场次。
+ *
+ * @param next 新的 Plan 快照
+ */
 function applyMap(next: Plan) {
   binding.value.custom = editing.value;
   editing.value = false;
@@ -154,6 +172,9 @@ function applyMap(next: Plan) {
   );
   message.value = "已更新当前场次，请检查新增价位区后保存";
 }
+/**
+ * 新建一场默认演出场次并切换至该场次。
+ */
 function addShow() {
   const data = clone(binding.value);
   data.show.id = uid();
@@ -162,6 +183,9 @@ function addShow() {
   index.value = records.value.length - 1;
   message.value = "已复制本场配置，请填写新场次名称";
 }
+/**
+ * 为当前场次新增一条票种配置。
+ */
 function addTicket() {
   show.value.tickets.push({
     name: "票种 " + (show.value.tickets.length + 1),
@@ -170,6 +194,11 @@ function addTicket() {
     quota: null,
   });
 }
+/**
+ * 删除指定 ID 的票种（存在关联时进行确认提示）。
+ *
+ * @param id 待删除票种 ID
+ */
 async function drop(id: string) {
   if (
     Object.values(show.value.links).some((g) => Object.hasOwn(g, id)) &&
@@ -179,14 +208,29 @@ async function drop(id: string) {
   for (const group of Object.values(show.value.links)) delete group[id];
   show.value.tickets = show.value.tickets.filter((t) => t.id !== id);
 }
+/**
+ * 切换指定价位区与票种的售卖关联关系。
+ *
+ * @param b 价位区 ID
+ * @param t 票种 ID
+ */
 function link(b: string, t: string) {
   const options = show.value.links[b];
   if (Object.hasOwn(options, t)) delete options[t];
   else options[t] = null;
 }
+/**
+ * 将 Element Plus 输入框的可选数值归一化为 number 或 null。
+ *
+ * @param v 输入值
+ * @returns 归一化数值或 null
+ */
 function nullableNumber(v: number | null | undefined) {
   return v == null || !Number.isFinite(v) ? null : Number(v);
 }
+/**
+ * 保存当前票务工作区配置并反馈冲突或成功信息。
+ */
 async function save() {
   if (saving.value) return;
   const names = new Set<string>();
@@ -218,6 +262,9 @@ async function save() {
     saving.value = false;
   }
 }
+/**
+ * 校验并进入当前场次的售控视图。
+ */
 function enterControl() {
   if (!savedRecords.value[index.value]) {
     message.value = "请先保存图与票务，再进入场次售控";
@@ -225,6 +272,9 @@ function enterControl() {
   }
   control.value = true;
 }
+/**
+ * 关闭票务工作台前检查未保存修改并提示确认。
+ */
 async function back() {
   if (saving.value) return;
   if (control.value) {
@@ -242,6 +292,11 @@ async function back() {
   )
     emit("close");
 }
+/**
+ * 处理票务工作台内的快捷保存与 Escape 返回键。
+ *
+ * @param e 键盘事件
+ */
 function keydown(e: KeyboardEvent) {
   if (editing.value) return;
   if (e.key === "Escape" && !buyer.value?.collapse()) back();
@@ -250,6 +305,11 @@ function keydown(e: KeyboardEvent) {
     if (!preview.value && !control.value) save();
   }
 }
+/**
+ * 存在未保存票务配置时拦截浏览器关闭或刷新。
+ *
+ * @param e 页面卸载事件
+ */
 function unload(e: BeforeUnloadEvent) {
   if (dirty.value) {
     e.preventDefault();

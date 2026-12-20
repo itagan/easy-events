@@ -107,6 +107,12 @@ const mapSize = computed(() => {
   };
 });
 
+/**
+ * 将小地图上的指针屏幕坐标换算为场馆世界坐标。
+ *
+ * @param event 指针事件对象
+ * @returns 世界坐标点；超出可映射范围时返回 undefined
+ */
 function pointToWorld(event: PointerEvent): { x: number; y: number } | undefined {
   const rect = mapSvg.value?.getBoundingClientRect();
   if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
@@ -118,6 +124,11 @@ function pointToWorld(event: PointerEvent): { x: number; y: number } | undefined
   };
 }
 
+/**
+ * 小地图按下指针时开始视口拖拽并立即定位中心。
+ *
+ * @param event 指针按下事件
+ */
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 || !mapSvg.value) return;
   dragging = true;
@@ -126,12 +137,22 @@ function onPointerDown(event: PointerEvent) {
   if (pt) emit("navigate", pt.x, pt.y);
 }
 
+/**
+ * 小地图拖拽移动时连续同步主画布视口中心。
+ *
+ * @param event 指针移动事件
+ */
 function onPointerMove(event: PointerEvent) {
   if (!dragging) return;
   const pt = pointToWorld(event);
   if (pt) emit("navigate", pt.x, pt.y);
 }
 
+/**
+ * 释放指针并结束小地图视口拖拽状态。
+ *
+ * @param event 指针抬起或取消事件
+ */
 function onPointerUp(event: PointerEvent) {
   if (!dragging) return;
   dragging = false;

@@ -19,6 +19,11 @@ const swatches = [
   "#879b99",
   "#ffffff",
 ];
+/**
+ * 确认并将用户选定的颜色值向外派发。
+ *
+ * @param value 选择器返回的颜色值
+ */
 function commit(value: string | null) {
   if (value) emit("change", value.toLowerCase());
 }

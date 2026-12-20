@@ -19,6 +19,14 @@ const activeTicket = ref<{
   code: string;
 } | null>(null);
 
+/**
+ * 基于订单、位置与序号生成稳定的电子票核销码。
+ *
+ * @param orderId 订单 ID
+ * @param placeId 席位或站区 ID
+ * @param idx 票据序号
+ * @returns 电子票核销码
+ */
 function makeTicketCode(orderId: string, placeId: string, idx: number): string {
   let h = 2166136261;
   const s = `${orderId}:${placeId}:${idx}`;
@@ -50,12 +58,24 @@ const qrCells = computed(() => {
   return cells;
 });
 
+/**
+ * 获取出票结果页中某位置对应的展示名称。
+ *
+ * @param placeId 席位或站区 ID
+ * @returns 展示标题
+ */
 function itemTitle(placeId: string): string {
   const p = store.places?.byId.get(placeId);
   if (!p) return placeId;
   return p.kind === "standing" ? p.sectionName : `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
 }
 
+/**
+ * 根据票种 ID 获取票种显示名称。
+ *
+ * @param ticketId 票种 ID
+ * @returns 票种名称
+ */
 function ticketName(ticketId: string): string {
   return store.show?.tickets.find((t) => t.id === ticketId)?.name ?? ticketId;
 }

@@ -55,6 +55,11 @@ const guides = computed(() => {
     };
   });
 });
+/**
+ * 将指定的通道分割位置应用到当前编辑块。
+ *
+ * @param after 第几个座位之后插入通道
+ */
 function apply(after: number) {
   if (props.action === "拆分") return emit("split", after);
   const next = new Set(cuts.value);
@@ -62,11 +67,22 @@ function apply(after: number) {
   else next.add(after);
   emit("aisles", [...next]);
 }
+/**
+ * 按下通道拖拽手柄并记录起始拖拽状态。
+ *
+ * @param e 指针按下事件
+ * @param n 初始通道位置索引
+ */
 function down(e: PointerEvent, n: number) {
   if (e.button !== 0) return;
   drag.value = hover.value = n;
   (e.currentTarget as Element).setPointerCapture(e.pointerId);
 }
+/**
+ * 拖拽过程中实时更新通道引导线位置。
+ *
+ * @param e 指针移动事件
+ */
 function move(e: PointerEvent) {
   if (
     !drag.value ||
@@ -90,6 +106,9 @@ function move(e: PointerEvent) {
     }
   }
 }
+/**
+ * 释放指针并提交最终通道分割位置。
+ */
 function up() {
   const from = drag.value,
     to = hover.value;

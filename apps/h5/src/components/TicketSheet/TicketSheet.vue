@@ -43,12 +43,20 @@ const selectedOption = computed(
     props.options[0],
 );
 
+/**
+ * 为当前固定座位选定票种并立即派发确认事件。
+ *
+ * @param ticketId 选中的票种 ID
+ */
 function selectSeatTicket(ticketId: string) {
   if (!props.place) return;
   emit("confirm", props.place.placeId, ticketId, 1);
   emit("update:open", false);
 }
 
+/**
+ * 确认站立区所选票种及购买数量并派发事件。
+ */
 function confirmStanding() {
   if (!props.place || !selectedOption.value) return;
   emit("confirm", props.place.placeId, selectedOption.value.id, qty.value);

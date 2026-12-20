@@ -29,6 +29,9 @@ const requiredAttendeeCount = computed(() =>
   (store.activeLock?.items ?? []).reduce((s, it) => s + it.qty, 0) || 1,
 );
 
+/**
+ * 新增一名模拟实名观演人并自动勾选。
+ */
 function addMockAttendee() {
   const name = newAttName.value.trim();
   const tail = newAttIdLast4.value.trim().slice(-4);
@@ -52,6 +55,11 @@ function addMockAttendee() {
   showToast("已添加模拟观演人");
 }
 
+/**
+ * 切换指定观演人的勾选状态。
+ *
+ * @param id 观演人 ID
+ */
 function toggleAttendee(id: string) {
   if (selectedAttendees.value.includes(id)) {
     if (selectedAttendees.value.length > 1) {
@@ -62,6 +70,9 @@ function toggleAttendee(id: string) {
   }
 }
 
+/**
+ * 模拟当前锁座倒计时到期（用于 mock 演练）。
+ */
 function handleSimExpire() {
   if (!store.simulateExpireActiveLock()) return;
   expired.value = true;
@@ -74,6 +85,9 @@ let timer: number | undefined;
 let baseRemainingMs = 900_000;
 let baseMonoMs = performance.now();
 
+/**
+ * 基于单调时钟刷新锁座剩余倒计时秒数。
+ */
 function updateClock() {
   const elapsed = performance.now() - baseMonoMs;
   const leftMs = Math.max(0, baseRemainingMs - elapsed);
@@ -84,6 +98,9 @@ function updateClock() {
   }
 }
 
+/**
+ * 恢复并校验当前有效的锁座订单信息。
+ */
 async function hydrateLock() {
   if (!store.show) {
     await store.loadShow(showIdParam.value);
@@ -126,6 +143,12 @@ const extraTotalCents = computed(
 );
 const totalCents = computed(() => ticketSubtotalCents.value + extraTotalCents.value);
 
+/**
+ * 获取订单项对应的座位或站区展示标题。
+ *
+ * @param placeId 席位或站区 ID
+ * @returns 展示标题
+ */
 function itemLabel(placeId: string): string {
   const p = store.places?.byId.get(placeId);
   if (!p) return placeId;
@@ -133,15 +156,27 @@ function itemLabel(placeId: string): string {
   return `${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
 }
 
+/**
+ * 根据票种 ID 查询订单项中的票种名称。
+ *
+ * @param ticketId 票种 ID
+ * @returns 票种名称
+ */
 function ticketLabel(ticketId: string): string {
   return store.show?.tickets.find((t) => t.id === ticketId)?.name ?? ticketId;
 }
 
+/**
+ * 主动释放当前锁座并返回选座页。
+ */
 async function handleBackToSeats() {
   await store.cancelLock();
   void router.replace(`/shows/${showIdParam.value}/seats`);
 }
 
+/**
+ * 校验并提交当前锁座订单完成模拟支付。
+ */
 async function handleSubmit() {
   if (submitting.value || expired.value) return;
   submitting.value = true;

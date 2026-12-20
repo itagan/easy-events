@@ -43,6 +43,11 @@ const selected = computed(() => options.value.find((b) => b.id === key.value));
 const members = computed(() =>
   selected.value ? seats(selected.value.block).map((s) => s.id) : [],
 );
+/**
+ * 按指定销售模式新增一条组票/连售分组配置。
+ *
+ * @param mode 分组销售模式
+ */
 function add(mode: SaleGroup["mode"]) {
   if (!selected.value || members.value.length < 2) return;
   const taken = new Set(members.value);

@@ -25,6 +25,12 @@ const emit = defineEmits<{
 
 const drawerOpen = ref(false);
 
+/**
+ * 生成购物车项对应的座位或站区展示标题。
+ *
+ * @param item 购物车条目
+ * @returns 展示标题
+ */
 function placeTitle(item: CartItem): string {
   const p = props.places.byId.get(item.placeId);
   if (!p) return item.placeId;
@@ -33,10 +39,22 @@ function placeTitle(item: CartItem): string {
   return `${prefix}${p.sectionName} ${p.rowLabel}排${p.seatLabel}座`;
 }
 
+/**
+ * 根据票种 ID 查询票种显示名称。
+ *
+ * @param ticketId 票种唯一标识
+ * @returns 票种名称
+ */
 function ticketName(ticketId: string): string {
   return props.show.tickets.find((t) => t.id === ticketId)?.name ?? ticketId;
 }
 
+/**
+ * 计算并格式化购物车单行的应付金额文本。
+ *
+ * @param item 购物车条目
+ * @returns 格式化金额字符串
+ */
 function linePrice(item: CartItem): string {
   const p = props.places.byId.get(item.placeId);
   if (!p) return "¥0";
@@ -44,6 +62,12 @@ function linePrice(item: CartItem): string {
   return formatCents(unit * item.qty);
 }
 
+/**
+ * 判断该购物车座位是否支持切换其他票种。
+ *
+ * @param item 购物车条目
+ * @returns 若存在多个可选票种则返回 true
+ */
 function canSwitchTicket(item: CartItem): boolean {
   const p = props.places.byId.get(item.placeId);
   if (!p) return false;

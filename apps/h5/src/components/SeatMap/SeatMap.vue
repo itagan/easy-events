@@ -24,11 +24,17 @@ const hostEl = ref<HTMLElement | null>(null);
 let handle: SeatMapHandle | undefined;
 let mounted = false;
 
+/**
+ * 销毁当前已挂载的 Pixi 地图查看器实例并释放引用。
+ */
 function teardown() {
   handle?.destroy();
   handle = undefined;
 }
 
+/**
+ * 挂载并初始化 PixiJS 座位图查看器实例。
+ */
 async function mountViewer() {
   teardown();
   await nextTick();

@@ -141,6 +141,12 @@ const groups = computed(() => {
   }
   return [...blocks].map(([key, rows]) => ({ key, rows }));
 });
+/**
+ * 统计指定席位集合中当前仍可售卖的数量。
+ *
+ * @param rows 席位或站区列表
+ * @returns 剩余可售数量
+ */
 function left(rows: Place[]) {
   return rows.reduce(
     (n, p) =>
@@ -165,6 +171,9 @@ const bandLeft = computed(() => {
 });
 const chosen = computed(() => new Set(cart.value.map((i) => i.place.id)));
 const total = computed(() => cart.value.reduce((n, i) => n + i.qty, 0));
+/**
+ * 收起底部移动端展开的选座购物车抽屉。
+ */
 function collapse() {
   if (!expanded.value) return false;
   expanded.value = false;
@@ -187,9 +196,20 @@ const leavesSingle = computed(() =>
   orphanRule(props.show, places, used.value.seats),
 );
 const conflict = computed(() => conflicts(props.show, cart.value, used.value));
+/**
+ * 判断指定座位或站区是否不可被当前买家选择。
+ *
+ * @param p 席位或站区数据
+ * @returns 不可选时返回 true
+ */
 function blocked(p: Place) {
   return (used.value.seats.get(p.id) || 0) >= p.capacity;
 }
+/**
+ * 计算当前锁座订单的剩余有效秒数。
+ *
+ * @returns 剩余秒数
+ */
 function remaining() {
   return {
     ...props.show,
@@ -215,6 +235,9 @@ let prevPaletteKey = "";
 let prevSeatStates = new Map<string, string>();
 let hasAppliedSeatStates = false;
 
+/**
+ * 按最新库存状态重绘试选视图中的席位着色。
+ */
 function refresh() {
   const bands = props.plan.bands.map((b) => ({
     ...b,
@@ -273,6 +296,9 @@ function refresh() {
   prevSeatStates = nextStates;
   syncSelection();
 }
+/**
+ * 将当前购物车中的选中席位同步高亮到查看器。
+ */
 function syncSelection() {
   scene.select(
     cart.value
@@ -297,11 +323,17 @@ watch(stock, () => {
   }
 });
 let disposed = false;
+/**
+ * 释放当前试选会话持有的临时锁座。
+ */
 async function release() {
   if (!props.shared || !lockId.value) return;
   await releaseLock(lockId.value);
   lockId.value = "";
 }
+/**
+ * 校验购物车并创建锁座核单会话。
+ */
 async function checkout() {
   if (pending.value) return;
   if (!props.shared) {
@@ -331,6 +363,9 @@ async function checkout() {
     pending.value = false;
   }
 }
+/**
+ * 确认提交当前试选订单并更新库存状态。
+ */
 async function submit() {
   if (pending.value) return;
   pending.value = true;
@@ -354,6 +389,9 @@ async function submit() {
     pending.value = false;
   }
 }
+/**
+ * 根据推荐结果替换当前已选席位组合。
+ */
 function replaceSeats() {
   const n = total.value;
   if (!n || n > (props.show.limit ?? Infinity)) return;
@@ -379,17 +417,33 @@ function replaceSeats() {
   warning.value = "已重新选座，请核对票种和金额";
 }
 
+/**
+ * 切换试选视图显示的楼层区域。
+ *
+ * @param index 目标楼层索引
+ */
 function switchArea(index: number) {
   area.value = index;
   scene.switchFloor(props.plan.areas[index].id);
   refresh();
   warning.value = "";
 }
+/**
+ * 从当前选区中移除指定 ID 的座位。
+ *
+ * @param id 待移除座位 ID
+ */
 function removeSelection(id:string) {
   const group=props.show.saleGroups?.find(g=>g.mode==="whole" && g.members.includes(id));
   const ids=new Set(group?.members??[id]);
   cart.value=cart.value.filter(i=>!ids.has(i.place.id));
 }
+/**
+ * 处理点击选中或取消某个座位/站区的逻辑。
+ *
+ * @param p 被点击的席位或站区
+ * @param confirmed 是否已通过无障碍/陪同提示确认
+ */
 async function pick(p: Place, confirmed = false) {
   warning.value = "";
   if (!p.standing && chosen.value.has(p.id)) {
@@ -457,6 +511,9 @@ async function pick(p: Place, confirmed = false) {
   }
   warning.value = addItem(show, cart.value, p, preferred.value) || "";
 }
+/**
+ * 根据人数和偏好票档自动推荐连座组合。
+ */
 function suggest() {
   const n = count.value;
   if (
@@ -484,6 +541,12 @@ function suggest() {
   cart.value = next;
   warning.value = "";
 }
+/**
+ * 切换购物车中某条记录对应的票种。
+ *
+ * @param i 购物车条目
+ * @param ticketId 目标票种 ID
+ */
 function changeTicket(i: Item, ticketId: string) {
   const t = props.show.tickets.find((t) => t.id === ticketId)!;
   if (
@@ -502,6 +565,11 @@ function changeTicket(i: Item, ticketId: string) {
   i.ticket = t.id;
   warning.value = "";
 }
+/**
+ * 从购物车中删除指定条目并同步画布选中态。
+ *
+ * @param i 待删除的购物车条目
+ */
 function remove(i: Item) {
   if (!i.place.standing) removeSelection(i.place.id);
   else if (--i.qty <= 0) cart.value.splice(cart.value.indexOf(i), 1);

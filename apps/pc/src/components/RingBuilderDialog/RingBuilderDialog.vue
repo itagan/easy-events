@@ -107,6 +107,9 @@ const picture = computed(() => {
   );
   return { paths, box: [-w - 25, -h - 25, 2 * w + 50, 2 * h + 50].join(" ") };
 });
+/**
+ * 提交当前参数在编辑器中生成环形/椭圆/跑道式体育场看台。
+ */
 function submit() {
   try {
     props.ed.createStadium(options, props.center);

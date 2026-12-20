@@ -11,6 +11,13 @@ const props = defineProps<{
   };
   metersPerUnit: number;
 }>();
+/**
+ * 根据视口偏移与长度计算标尺刻度坐标与显示标签。
+ *
+ * @param offset 像素偏移量
+ * @param length 标尺可视长度
+ * @returns 刻度列表
+ */
 function ticks(offset: number, length: number) {
   const px = props.camera.scale / props.metersPerUnit;
   return rulerTicks((20 - offset) / px, (length - offset) / px, px, 64).map(

@@ -59,6 +59,12 @@ const appendix = computed(() =>
     : [],
 );
 const colors = new Map(props.map.bands.map((b) => [b.id, b.color]));
+/**
+ * 查找指定席位对应的显示编码文本。
+ *
+ * @param id 席位唯一标识
+ * @returns 席位编码
+ */
 function code(id: string) {
   if (!sales.value) return "";
   return used.value.sold.has(id)
@@ -69,6 +75,13 @@ function code(id: string) {
         ? "锁"
         : "";
 }
+/**
+ * 计算席位在打印图上的填充颜色。
+ *
+ * @param id 席位唯一标识
+ * @param band 所属价位区 ID
+ * @returns 颜色值
+ */
 function fill(id: string, band: string) {
   if (eco.value) return "white";
   return (
@@ -81,6 +94,9 @@ function fill(id: string, band: string) {
           : colors.get(band)) || "#8faaa8"
   );
 }
+/**
+ * 调用浏览器打印能力输出场馆座位分布图。
+ */
 function print() {
   const css = document.createElement("style");
   css.textContent =

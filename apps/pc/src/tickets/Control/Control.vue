@@ -64,6 +64,13 @@ const colors: Record<string, string> = {
   其他: "#d7e1e1",
 };
 const statuses = ["可选", "预留", "锁座", "已售", "未开售"];
+/**
+ * 计算指定席位在售控视图中的当前状态分类。
+ *
+ * @param id 席位 ID
+ * @param b 所属价位区 ID
+ * @returns 状态字符串
+ */
 function status(id: string, b: string) {
   if (used.value.sold.has(id)) return "已售";
   if (stock.value.holds[id]) return "预留";
@@ -86,13 +93,26 @@ const selected = computed(() => {
 });
 const free = computed(() => selected.value.filter((p) => p.state === "可选"));
 const held = computed(() => selected.value.filter((p) => p.state === "预留"));
+/**
+ * 更新售控画布当前选中的席位 ID 集合。
+ *
+ * @param list 待选中的席位 ID 列表
+ */
 function select(list: string[]) {
   ed.select(list);
 }
+/**
+ * 切换售控画布的平移或框选交互模式。
+ *
+ * @param move 是否进入平移模式
+ */
 function mode(move: boolean) {
   pan.value = move;
   ed.choose(move ? "pan" : "seat");
 }
+/**
+ * 根据当前库存与选中状态重新绘制售控画布。
+ */
 function draw() {
   paintStock(
     ed,
@@ -119,6 +139,11 @@ ed.on("selectionChange", () => {
   ids.value = next;
 });
 watch([stock, band, filter], draw);
+/**
+ * 切换售控视图当前显示的楼层区域。
+ *
+ * @param i 目标楼层索引
+ */
 function switchArea(i: number) {
   area.value = i;
   ed.switchArea(i);
@@ -126,6 +151,11 @@ function switchArea(i: number) {
   draw();
   message.value = "";
 }
+/**
+ * 批量锁定或释放当前选中的席位库存。
+ *
+ * @param release 为 true 时释放锁定，否则新增锁定
+ */
 async function update(release: boolean) {
   const targets = (release ? held : free).value.map((p) => p.id);
   busy.value = true;

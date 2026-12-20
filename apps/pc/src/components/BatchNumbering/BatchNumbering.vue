@@ -37,6 +37,11 @@ const fans = computed(() =>
     (b) => b.kind === "rows" && b.layout === "fan",
   ),
 );
+/**
+ * 切换批量编号模式并同步重置起止顺序与环形锚点配置。
+ *
+ * @param mode 目标编号模式名称
+ */
 function changeMode(mode: string) {
   options.value.serial = mode === "分区流水";
   options.value.ring = mode === "环形接续" ? "顺时针" : undefined;
@@ -79,6 +84,9 @@ const slices = computed(() => {
     };
   });
 });
+/**
+ * 将当前预览的批量编号规则正式应用到选中区域。
+ */
 function apply() {
   const ed = props.editor;
   const patches = new Map(preview.value.map((r) => [r.id, r.patch]));

@@ -16,6 +16,12 @@ const store = useBuyerStore();
 
 const activeOrder = ref<(typeof store.orderHistory)[number] | null>(null);
 
+/**
+ * 基于订单 ID 计算稳定的展示用核销短码。
+ *
+ * @param orderId 订单唯一标识
+ * @returns 短码字符串
+ */
 function makeOrderCode(orderId: string): string {
   let h = 2166136261;
   for (let i = 0; i < orderId.length; i++) {

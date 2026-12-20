@@ -49,6 +49,9 @@ const options = computed(() =>
     );
   }),
 );
+/**
+ * 提交当前选定的换座操作并反馈结果。
+ */
 async function move() {
   const e = edit.value!;
   busy.value = true;

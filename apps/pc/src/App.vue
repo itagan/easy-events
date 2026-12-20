@@ -136,6 +136,9 @@ const {
 } = ed;
 const tickets = ref<Workspace>();
 const opening = ref(false);
+/**
+ * 读取当前座位图关联的工作区数据并打开票务配置弹窗。
+ */
 async function openTickets() {
   if (opening.value || saving.value) return;
   opening.value = true;
@@ -182,6 +185,12 @@ const {
   },
 });
 const sorting = ref<{ kind: "areas" | "bands"; i: number } | null>(null);
+/**
+ * 处理区域或价位区列表拖拽排序放置。
+ *
+ * @param kind 排序列表类型
+ * @param to 目标索引
+ */
 function dropAt(kind: "areas" | "bands", to: number) {
   if (sorting.value?.kind === kind) ed.reorder(kind, sorting.value.i, to);
   sorting.value = null;
@@ -235,6 +244,9 @@ const preciseBlock = computed(() => {
   const count = capacity(b);
   if (count <= 15000) return { b, count };
 });
+/**
+ * 在画布中心插入按指定行列数生成的矩形座位排。
+ */
 function insertRows() {
   if (!preciseBlock.value) return;
   ed.add(preciseBlock.value.b);
@@ -249,12 +261,22 @@ const ringCenter = computed(() => {
   const { x, y, width, height, scale } = camera.value;
   return { x: (width / 2 - x) / scale, y: (height / 2 - y) / scale };
 });
+/**
+ * 体育场看台生成完成后的收尾回调（关闭弹窗、适屏并提示）。
+ *
+ * @param spacing 生成的区间通道角度
+ */
 function ringDone(spacing: number) {
   seam.value = spacing;
   ringOpen.value = false;
   fit();
   notify("已生成看台，可选中任一扇区单独编辑");
 }
+/**
+ * 沿顺时针或逆时针方向在当前扇形看台旁拼接新扇区。
+ *
+ * @param direction 拼接方向（1 顺时针 / -1 逆时针）
+ */
 function join(direction: 1 | -1) {
   try {
     ed.appendFan(direction, seam.value);
@@ -263,6 +285,11 @@ function join(direction: 1 | -1) {
     notify((e as Error).message);
   }
 }
+/**
+ * 选中与目标扇区处于同一环形看台内的所有区块。
+ *
+ * @param b 参考区块
+ */
 function selectRing(b: Block) {
   ed.select(area.value.blocks.filter((o) => sameRing(o, b)).map((o) => o.id));
 }
@@ -349,9 +376,21 @@ const fields = computed(() => {
     ? f.filter((v) => !["curve", "extra"].includes(v[0]))
     : f;
 });
+/**
+ * 从原生输入事件中提取字符串值。
+ *
+ * @param e DOM 事件对象
+ * @returns 输入框当前值
+ */
 function value(e: Event) {
   return (e.target as HTMLInputElement).value;
 }
+/**
+ * 提交对象或座位图名称修改并写入编辑历史。
+ *
+ * @param obj 含 name 字段的目标对象
+ * @param e 输入 change 事件
+ */
 function textChange(obj: { name: string }, e: Event) {
   const v = value(e).trim();
   if (!v && obj !== current.value) {
@@ -387,6 +426,11 @@ const curveField: ["curve", string, number, number] = [
   200,
 ];
 const { freeRow } = ed;
+/**
+ * 切换绘排子模式（矩形拉排 / 自由单排 / 曲线单排）。
+ *
+ * @param mode 目标绘排模式
+ */
 function drawMode(mode: "矩形拉排" | "自由单排" | "曲线单排") {
   clearCurve();
   freeRow.value = mode !== "矩形拉排";
@@ -399,6 +443,11 @@ const {
   result: pathResult,
   preview: pathPreview,
 } = pathEditor;
+/**
+ * 开启曲线路径绘制或编辑现有曲线排路径。
+ *
+ * @param b 可选的已有曲线块
+ */
 function beginPath(b?: Block) {
   clearCurve();
   guideMode.value = undefined;
@@ -414,9 +463,17 @@ const linkedGrid = computed(() =>
     ? area.value.blocks.find((b) => b.boundaryId === current.value?.id)
     : undefined,
 );
+/**
+ * 解除指定座位排与分区边界的自动填充关联。
+ *
+ * @param grid 目标座位排块
+ */
 function unlink(grid: Block) {
   edit(() => delete grid.boundaryId);
 }
+/**
+ * 将当前多选对象组合为分区或执行关联分组操作。
+ */
 function groupZone() {
   const boundary = current.value!;
   const hits = new Set(enclosed.value);
@@ -462,6 +519,9 @@ const fillDots = computed(() => {
     })
     .join("");
 });
+/**
+ * 将预览计算出的填充排应用到目标分区边界。
+ */
 function applyFill() {
   const p = proposed.value;
   if (!p?.grid || !p.count) return;
@@ -474,6 +534,9 @@ function applyFill() {
   fillOpen.value = false;
   notify("已填充 " + p.count + " 座");
 }
+/**
+ * 为当前分区边界内被包围的座位统一着色。
+ */
 function colorEnclosed() {
   const b = current.value;
   if (!b) return;
@@ -493,6 +556,9 @@ function colorEnclosed() {
   });
   notify("已将区内 " + hits.size + " 座设为边界价位");
 }
+/**
+ * 重置当前块所有座位的手动偏移量。
+ */
 function resetOffsets() {
   const picked = picks.value;
   edit(() => {
@@ -503,6 +569,11 @@ function resetOffsets() {
   });
 }
 
+/**
+ * 切换座位排布局形态（linear / arc / fan）。
+ *
+ * @param l 目标布局类型
+ */
 function switchLayout(l: Layout) {
   drawMode("矩形拉排");
   ed.switchLayout(l);
@@ -512,6 +583,12 @@ watch(
   [() => current.value?.id, tool, preview],
   () => (guideMode.value = undefined),
 );
+/**
+ * 对当前座位排执行分割或按通道重排替换。
+ *
+ * @param after 分割位置索引
+ * @param reflow 是否按新布局重新排布
+ */
 function replaceRows(after?: number, reflow = false) {
   try {
     const rows = selected.value;
@@ -546,11 +623,19 @@ function replaceRows(after?: number, reflow = false) {
 const enclosed = computed(() =>
   current.value?.kind === "boundary" ? ed.boundarySeats(current.value) : [],
 );
+/**
+ * 选中当前边界多边形内包围的全部座位。
+ */
 function selectEnclosed() {
   const seats = enclosed.value;
   choose("seat");
   ed.select(seats);
 }
+/**
+ * 更新当前座位排的通道分割点集合。
+ *
+ * @param parts 通道位置数组
+ */
 function setCuts(parts: number[]) {
   const b = current.value!;
   edit(() => {
@@ -564,6 +649,9 @@ function setCuts(parts: number[]) {
 
 let session: { before: string; block: Block; original: Block } | undefined;
 let revertingLive = false;
+/**
+ * 在滑块或数值输入过程中实时预览并更新块属性。
+ */
 function live(
   b: Block,
   field: (typeof fields.value)[number] | typeof fanField,
@@ -578,7 +666,12 @@ function live(
   if (!v || !Number.isFinite(n) || n < min || n > max) return;
   const original = session?.original ?? { ...b };
   const next = { ...original, [key]: n };
-  function reject(message: string) {
+  /**
+ * 校验失败时回滚实时编辑或向用户显示错误提示。
+ *
+ * @param message 错误提示文本
+ */
+function reject(message: string) {
     if (
       typeof e !== "number" &&
       e.target instanceof HTMLInputElement &&
@@ -615,6 +708,11 @@ function live(
   if (key === "curve" && b.layout !== "fan") next.layout = n ? "arc" : "linear";
   Object.assign(b, next);
 }
+/**
+ * 结束实时输入会话并将最终修改提交到撤销历史。
+ *
+ * @param e 可选的失焦/变更事件
+ */
 function finishLive(e?: Event) {
   if (session) {
     ed.commit(session.before);
@@ -631,6 +729,12 @@ function finishLive(e?: Event) {
       el.value = String(Number(current.value[field[0]].toFixed(2)));
   }
 }
+/**
+ * 修改指定价位区的显示名称。
+ *
+ * @param b 目标价位区对象
+ * @param e 输入 change 事件
+ */
 function editBand(b: { name: string }, e: Event) {
   const name = value(e).trim();
   if (!name || plan.value.bands.some((v) => v !== b && v.name === name)) {
@@ -641,10 +745,16 @@ function editBand(b: { name: string }, e: Event) {
   textChange(b, e);
 }
 const numberListOpen = ref<string[]>([]);
+/**
+ * 切换编辑态与只读预览态。
+ */
 function togglePreview() {
   preview.value = !preview.value;
   choose();
 }
+/**
+ * 返回座位图库或场次编辑器前处理未保存确认。
+ */
 async function back() {
   if (props.snapshot) {
     if (!dirty.value || (await confirmAction("放弃本场座位图修改？")))
@@ -782,6 +892,9 @@ const conflictAtSelection = computed(() => {
     : ed.chosen.value;
   return numberConflict(area.value.name, ed.shapes.value, scope);
 });
+/**
+ * 在画布中选中并定位所有存在重号的座位。
+ */
 function locateDuplicates() {
   const pair = conflictAtSelection.value;
   if (!pair) return;
@@ -805,12 +918,27 @@ const selectedName = computed(
     "多个价位区",
 );
 const index = ed.index;
+/**
+ * 更新指定价位区或对象的显示颜色。
+ *
+ * @param b 含 color 字段的目标对象
+ * @param color 新的颜色值
+ */
 function setColor(b: { color: string }, color: string) {
   edit(() => (b.color = color));
 }
+/**
+ * 反转当前选中区块的排/座编号顺序。
+ */
 function reverse() {
   edit(() => (current.value!.reverse = !current.value!.reverse));
 }
+/**
+ * 处理右侧属性面板中块级字段的修改提交。
+ *
+ * @param key 属性字段名
+ * @param e 输入事件或直接传入的值
+ */
 function fieldChange(key: string, e: Event | string) {
   const b = current.value!;
   const v = (typeof e === "string" ? e : value(e)).trim();
@@ -829,6 +957,11 @@ function fieldChange(key: string, e: Event | string) {
     }
   });
 }
+/**
+ * 更新座位排的起始排号设置。
+ *
+ * @param e 输入 change 事件
+ */
 function startRow(e: Event) {
   const b = current.value!,
     mode = rowMode(b);
@@ -851,6 +984,12 @@ const commonNote = computed(() =>
     ? picks.value[0].s.note
     : null,
 );
+/**
+ * 处理单个或多个选中座位的属性变更。
+ *
+ * @param key 座位属性字段名
+ * @param e 输入事件或新值
+ */
 function seatChange(key: string, e: Event | string) {
   const v = (typeof e === "string" ? e : value(e)).trim();
   edit(() =>
@@ -861,6 +1000,11 @@ function seatChange(key: string, e: Event | string) {
     ),
   );
 }
+/**
+ * 更新当前座位排的编号规则参数。
+ *
+ * @param e 输入事件或规则值
+ */
 function numbering(e: Event | string) {
   edit(() => {
     current.value!.numbering = typeof e === "string" ? e : value(e);
@@ -899,6 +1043,11 @@ const aisleInput = computed(() => {
     .map((c) => aisleLabels.value[c - 1])
     .join(",");
 });
+/**
+ * 解析并应用通道位置字符串到当前座位排。
+ *
+ * @param e 输入 change 事件
+ */
 function aisles(e: Event) {
   const input = e.target as HTMLInputElement;
   const numbers = input.value
@@ -941,6 +1090,11 @@ const tierLevels = computed(() =>
       a.blocks.some((b) => b.stadiumId === tierSelection.value),
     ),
 );
+/**
+ * 切换到指定体育场楼座层级并聚焦其扇区。
+ *
+ * @param i 目标层级索引
+ */
 function jumpTier(i: number) {
   const id = tierSelection.value;
   ed.switchArea(i);
@@ -948,19 +1102,41 @@ function jumpTier(i: number) {
     area.value.blocks.filter((b) => b.stadiumId === id).map((b) => b.id),
   );
 }
+/**
+ * 读取当前体育场楼座层级的排数或逐排升高值。
+ *
+ * @param key 属性键（rows / rise）
+ * @returns 当前数值
+ */
 function tierNumber(key: "rows" | "rise") {
   const n = selected.value[0]?.[key];
   return selected.value.every((b) => b[key] === n) ? n : "";
 }
+/**
+ * 批量更新当前体育场楼座层级的排数或逐排升高。
+ *
+ * @param key 属性键（rows / rise）
+ * @param v 新数值
+ */
 function changeTier(key: "rows" | "rise", v: number | null | undefined) {
   if (typeof v !== "number" || !Number.isFinite(v)) return;
   ed.changeTier(key, v);
   if (key === "rows") fit();
 }
+/**
+ * 修改当前编辑区域（楼层）的标高米数。
+ *
+ * @param v 标高数值
+ */
 function setElevation(v: number | null | undefined) {
   if (typeof v === "number" && Number.isFinite(v))
     edit(() => (area.value.elevation = v));
 }
+/**
+ * 恢复指定键或全部被移除/覆盖的座位为默认状态。
+ *
+ * @param key 可选的单个座位覆写键
+ */
 function restoreSeats(key?: string) {
   const b = rowBlock.value;
   if (!b) return;

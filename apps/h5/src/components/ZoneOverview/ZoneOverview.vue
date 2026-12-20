@@ -43,6 +43,12 @@ const visibleZones = computed(() => {
   return props.zones.filter((z) => z.floorId === activeFloorId.value);
 });
 
+/**
+ * 统计指定看台或站区的当前可售剩余数量。
+ *
+ * @param zone 看台摘要数据
+ * @returns 可售剩余数
+ */
 function zoneAvailableCount(zone: ZoneSummary): number {
   if (zone.kind === "standing") {
     return props.inventoryMap.get(zone.entityId)?.remaining ?? 0;
@@ -55,20 +61,44 @@ function zoneAvailableCount(zone: ZoneSummary): number {
   return count;
 }
 
+/**
+ * 计算看台对应的最低起步价展示文案。
+ *
+ * @param zone 看台摘要数据
+ * @returns 起步价文本
+ */
 function zonePriceLabel(zone: ZoneSummary): string {
   const min = minBandCents(props.show, zone.styleId);
   return min !== null ? `${formatCents(min)} 起` : "未定价";
 }
 
+/**
+ * 判断看台在当前价位筛选条件下是否需要置灰弱化。
+ *
+ * @param zone 看台摘要数据
+ * @returns 需要弱化时返回 true
+ */
 function isDimmed(zone: ZoneSummary): boolean {
   return props.priceFilter !== "all" && props.priceFilter !== zone.styleId;
 }
 
+/**
+ * 计算看台区域在总览图中的填充颜色。
+ *
+ * @param zone 看台摘要数据
+ * @returns 十六进制颜色值
+ */
 function zoneColor(zone: ZoneSummary): string {
   if (zoneAvailableCount(zone) === 0) return "#d1d5db";
   return bandMap.value.get(zone.styleId)?.color || "#10b981";
 }
 
+/**
+ * 返回看台的观演视角简短提示文案。
+ *
+ * @param zone 看台摘要数据
+ * @returns 视角提示文案
+ */
 function zoneViewHint(zone: ZoneSummary): string {
   if (zone.kind === "standing") return "近距摇滚";
   const name = zone.name || "";
@@ -83,6 +113,12 @@ function zoneViewHint(zone: ZoneSummary): string {
   return "视野良好";
 }
 
+/**
+ * 截断过长的看台名称以适配总览图标签宽度。
+ *
+ * @param name 原始看台名称
+ * @returns 简短标签文本
+ */
 function shortLabel(name: string): string {
   if (!name) return "";
   if (name.includes("主舞台") || name.includes("STAGE")) return "主舞台";

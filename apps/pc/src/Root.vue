@@ -9,6 +9,9 @@ import { useData } from "./data";
 const api = useData();
 const plans = shallowRef<Plan[]>();
 const error = ref("");
+/**
+ * 从数据适配器异步读取座位图库并初始化编辑器入口状态。
+ */
 async function load() {
   error.value = "";
   try {

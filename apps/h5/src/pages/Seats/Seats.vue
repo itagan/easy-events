@@ -86,6 +86,11 @@ let pollTimer: number | undefined;
 let offSse: (() => void) | undefined;
 let lastKnownStockVersion = 0;
 
+/**
+ * 绑定指定场次的库存实时 SSE 推送流并处理断线重连。
+ *
+ * @param showId 场次唯一标识
+ */
 function bindInventoryStream(showId: string) {
   offSse?.();
   offSse = undefined;
@@ -126,17 +131,26 @@ watch(
   { immediate: true },
 );
 
+/**
+ * 页面切回前台时主动刷新库存快照。
+ */
 function handleVisibility() {
   if (document.visibilityState === "visible") {
     void store.refreshInventory();
   }
 }
+/**
+ * 网络恢复时重置离线状态并重新同步库存。
+ */
 function handleOnline() {
   isOffline.value = false;
   void store.refreshInventory();
   bindInventoryStream(showIdParam.value);
   showToast("网络已恢复，正在同步余票");
 }
+/**
+ * 网络断开时标记当前处于离线状态。
+ */
 function handleOffline() {
   isOffline.value = true;
   sseConnected.value = false;
@@ -216,6 +230,11 @@ const sessionActions = computed(() =>
   })),
 );
 
+/**
+ * 处理用户在地图或列表中点选座位/站区的交互。
+ *
+ * @param placeId 席位或站区 ID
+ */
 async function handlePlacePick(placeId: string) {
   if (!store.places || !store.show) return;
   const place = store.places.byId.get(placeId);
@@ -315,6 +334,13 @@ async function handlePlacePick(placeId: string) {
   }
 }
 
+/**
+ * 确认将选定票种与数量加入或更新至购物车。
+ *
+ * @param placeId 席位或站区 ID
+ * @param ticketId 票种 ID
+ * @param qty 购买数量
+ */
 function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
   const res = store.addOrUpdateItem(placeId, ticketId, qty);
   if (res.ok) lastTicketId.value = ticketId;
@@ -325,6 +351,12 @@ function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
   }
 }
 
+/**
+ * 打开票种切换弹层以更换已选座位的票种。
+ *
+ * @param placeId 席位 ID
+ * @param currentTicketId 当前已选票种 ID
+ */
 function handleSwitchTicket(placeId: string, currentTicketId: string) {
   if (!store.places || !store.show) return;
   const place = store.places.byId.get(placeId);
@@ -336,6 +368,11 @@ function handleSwitchTicket(placeId: string, currentTicketId: string) {
   sheetOpen.value = true;
 }
 
+/**
+ * 处理总览模式下点击看台或站区的跳转/选票逻辑。
+ *
+ * @param zone 被选中的看台摘要
+ */
 function handleZoneSelect(zone: ZoneSummary) {
   if (zone.kind === "standing") {
     const rem = store.inventoryMap.get(zone.entityId)?.remaining ?? 0;
@@ -363,6 +400,9 @@ function handleZoneSelect(zone: ZoneSummary) {
   }
 }
 
+/**
+ * 标记座位图查看器已完成挂载就绪。
+ */
 function handleMapReady() {
   mapReady.value = true;
   if (pendingFocusSeatId.value) {
@@ -371,12 +411,22 @@ function handleMapReady() {
   }
 }
 
+/**
+ * 处理 WebGL 渲染失败或上下文丢失并降级为列表选座。
+ *
+ * @param err 渲染异常对象
+ */
 function handleMapFailure(err: unknown) {
   webglError.value =
     err instanceof Error ? err.message : "渲染器不可用，已切换列表模式";
   store.fallbackListMode = true;
 }
 
+/**
+ * 将地图视口定位并聚焦到指定已选座位。
+ *
+ * @param placeId 目标座位 ID
+ */
 function handleLocateSeat(placeId: string) {
   const place = store.places?.byId.get(placeId);
   if (!place) return;
@@ -392,6 +442,11 @@ function handleLocateSeat(placeId: string) {
   }
 }
 
+/**
+ * 切换演出场次并重新载入对应场馆与库存数据。
+ *
+ * @param item 选中的场次菜单项
+ */
 async function handleSelectSession(item: { showId?: string }) {
   sessionSheetOpen.value = false;
   if (!item.showId || item.showId === store.showId) return;
@@ -408,6 +463,9 @@ async function handleSelectSession(item: { showId?: string }) {
   await router.replace(`/shows/${item.showId}/seats`);
 }
 
+/**
+ * 发起锁座校验并在成功后跳转至订单确认页。
+ */
 async function handleCheckout() {
   if (checkingOut.value) return;
   checkingOut.value = true;
@@ -421,6 +479,11 @@ async function handleCheckout() {
   }
 }
 
+/**
+ * 按人数一键推荐最佳连座组合并加入购物车。
+ *
+ * @param count 期望连座人数
+ */
 function handleRecommend(count: number) {
   const res = store.recommendContiguous(count, lastTicketId.value);
   if (!res.ok) {
@@ -435,6 +498,9 @@ function handleRecommend(count: number) {
   else showToast({ message: `已为您优选 ${count} 连座`, position: "bottom" });
 }
 
+/**
+ * 模拟当前已选座位被其他用户抢占（mock 演练用）。
+ */
 async function handleSimClaim() {
   if (!store.simulateClaimSelectedSeat()) {
     showToast("请先至少选择 1 个指定座位");

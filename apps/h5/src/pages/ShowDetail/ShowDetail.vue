@@ -18,6 +18,9 @@ const notesOpen = ref(false);
 const importOpen = ref(false);
 const importJsonText = ref("");
 
+/**
+ * 解析粘贴的 PC 导出快照 JSON 并导入为当前预览场次。
+ */
 async function handleImportPlan() {
   try {
     const res = await store.importCustomPlan(importJsonText.value);
@@ -30,6 +33,11 @@ async function handleImportPlan() {
   }
 }
 
+/**
+ * 读取用户选择的本地 JSON 快照文件并填充到导入框。
+ *
+ * @param event 文件选择框 change 事件
+ */
 async function handleImportFile(event: Event) {
   const input = event.target as HTMLInputElement | null;
   const file = input?.files?.[0];
@@ -104,10 +112,18 @@ const priceRangeText = computed(() => {
     : `${formatCents(min)} - ${formatCents(max)}`;
 });
 
+/**
+ * 切换演示场馆样本路由。
+ *
+ * @param targetShowId 目标演示场次 ID
+ */
 function switchDemoVenue(targetShowId: string) {
   void router.replace(`/shows/${targetShowId}`);
 }
 
+/**
+ * 跳转到当前场次的选座购票页。
+ */
 function goSeats() {
   void router.push(`/shows/${showIdParam.value}/seats`);
 }

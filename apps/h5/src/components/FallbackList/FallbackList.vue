@@ -105,6 +105,12 @@ function statusLabel(p: PlaceRecord): string {
   );
 }
 
+/**
+ * 格式化指定席位或站区的最低起步价格文本。
+ *
+ * @param p 席位或站区记录
+ * @returns 起步价文本或未关联提示
+ */
 function priceText(p: PlaceRecord): string {
   const min = minBandCents(props.show, p.styleId);
   return min !== null ? `${formatCents(min)}起` : "未关联";
