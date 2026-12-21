@@ -1,3 +1,4 @@
+/** 浏览器中保存的 H5 地址偏好。 */
 const H5_ORIGIN_KEY = "ep_pc_h5_origin";
 
 /**
@@ -8,7 +9,13 @@ const H5_ORIGIN_KEY = "ep_pc_h5_origin";
  */
 export function readStoredH5Origin(fallback: string): string {
   if (typeof window === "undefined") return fallback;
-  return window.localStorage.getItem(H5_ORIGIN_KEY) || fallback;
+  const stored = window.localStorage.getItem(H5_ORIGIN_KEY)?.trim();
+  /** 旧版打开弹窗时会自动保存旧默认地址。 */
+  if (stored?.replace(/\/$/, "") === "http://127.0.0.1:5176") {
+    window.localStorage.removeItem(H5_ORIGIN_KEY);
+    return fallback;
+  }
+  return stored || fallback;
 }
 
 /**
@@ -18,6 +25,7 @@ export function readStoredH5Origin(fallback: string): string {
  */
 export function saveStoredH5Origin(origin: string): void {
   const trimmed = origin.trim();
-  if (typeof window === "undefined" || !trimmed) return;
-  window.localStorage.setItem(H5_ORIGIN_KEY, trimmed);
+  if (typeof window === "undefined") return;
+  if (trimmed) window.localStorage.setItem(H5_ORIGIN_KEY, trimmed);
+  else window.localStorage.removeItem(H5_ORIGIN_KEY);
 }

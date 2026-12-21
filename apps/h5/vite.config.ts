@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { H5_DEV_HOST, H5_DEV_PORT } from "../../config/h5-preview";
 
 const localSdk =
   process.env.VITE_LOCAL_VENUE_ENGINE === "1"
@@ -15,6 +16,7 @@ export default defineConfig({
           alias: [
             { find: "@itagan/venue-engine/core", replacement: resolve(localSdk, "core.js") },
             { find: "@itagan/venue-engine/editor", replacement: resolve(localSdk, "editor.js") },
+            { find: "@itagan/venue-engine/profiles", replacement: resolve(localSdk, "profiles.js") },
             { find: "@itagan/venue-engine/viewer", replacement: resolve(localSdk, "viewer.js") },
             { find: "@itagan/venue-engine/objects", replacement: resolve(localSdk, "objects.js") },
             { find: "@itagan/venue-engine/geometry", replacement: resolve(localSdk, "geometry.js") },
@@ -30,7 +32,8 @@ export default defineConfig({
       }
     : {}),
   server: {
-    port: 5181,
+    host: H5_DEV_HOST,
+    port: H5_DEV_PORT,
     strictPort: true,
     proxy: {
       "/api": {

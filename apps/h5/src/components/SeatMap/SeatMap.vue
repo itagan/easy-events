@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
+import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { attachMap } from "../../map/pixi";
-import type { SeatMapHandle } from "../../map/port";
+import type { PaintState, SeatMapHandle } from "../../map/port";
 
 const props = defineProps<{
   document: VenueDocument;
+  hideUnderlay?: boolean;
+  underlayImages?: PaintState["underlayImages"];
   snapshotKey: string;
   palette: readonly { id: string; color: string }[];
   styles: ReadonlyMap<string, string>;
@@ -20,6 +23,11 @@ const emit = defineEmits<{
   zoom: [pct: number];
 }>();
 
+/**
+ * 复用引擎的屏幕坐标与避让结果，标记不拦截画布手势。
+ */
+const cursor = ref<{ x: number; y: number; label: string }>();
+const markers = ref<ProjectedMarker[]>([]);
 const hostEl = ref<HTMLElement | null>(null);
 let handle: SeatMapHandle | undefined;
 let mounted = false;
@@ -28,6 +36,7 @@ let mounted = false;
  * 销毁当前已挂载的 Pixi 地图查看器实例并释放引用。
  */
 function teardown() {
+  cursor.value = undefined;
   handle?.destroy();
   handle = undefined;
 }
@@ -43,6 +52,8 @@ async function mountViewer() {
     hostEl.value,
     props.document,
     {
+      hideUnderlay: props.hideUnderlay,
+      underlayImages: props.underlayImages,
       palette: props.palette,
       styles: props.styles,
       selected: props.selected,
@@ -54,6 +65,8 @@ async function mountViewer() {
     },
     (err) => emit("failure", err),
     (pct) => emit("zoom", pct),
+    (items) => { markers.value = items; },
+    (point) => { cursor.value = point; },
   );
 }
 
@@ -75,9 +88,9 @@ watch(
 );
 
 watch(
-  () => [props.palette, props.styles, props.selected] as const,
-  ([palette, styles, selected]) => {
-    handle?.update({ palette, styles, selected });
+  () => [props.palette, props.styles, props.selected, props.underlayImages, props.hideUnderlay] as const,
+  ([palette, styles, selected, underlayImages, hideUnderlay]) => {
+    handle?.update({ palette, styles, selected, underlayImages, hideUnderlay });
   },
 );
 
@@ -96,10 +109,40 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="hostEl" class="seat-map-host" data-testid="seat-map-host"></div>
+  <div class="seat-map-host" data-testid="seat-map-host">
+    <div ref="hostEl" class="seat-map-surface"></div>
+    <span
+      v-for="marker in markers"
+      :key="marker.id"
+      class="selection-marker"
+      data-testid="selection-marker"
+      aria-hidden="true"
+      :style="{
+        left: marker.x + 'px', top: marker.y + 'px',
+        width: marker.width + 'px', height: marker.height + 'px',
+        background: marker.background, color: marker.color,
+      }"
+    >{{ marker.label }}</span>
+    <span v-if="cursor" class="keyboard-cursor" role="status"
+      :style="{ left: cursor.x + 'px', top: cursor.y + 'px' }">{{ cursor.label }}</span>
+  </div>
 </template>
 
 <style scoped>
+.keyboard-cursor {
+  position: absolute;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid #12365d;
+  box-shadow: 0 0 0 2px white;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 100%;
+}
 .seat-map-host {
   width: 100%;
   height: 100%;
@@ -108,6 +151,21 @@ defineExpose({
   position: relative;
   touch-action: none;
   background: #eef1f6;
+}
+
+.seat-map-surface {
+  position: absolute;
+  inset: 0;
+}
+.selection-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  font: 600 12px system-ui, sans-serif;
+  border-radius: 99px;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px white;
 }
 
 .seat-map-host :deep(canvas) {

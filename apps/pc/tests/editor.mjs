@@ -88,6 +88,7 @@ try {
     ],
   );
   await button("绘制座位排");
+  await page.locator('canvas[data-venue-tool="rows"]').waitFor();
   await page.getByLabel("精确绘制排数").fill("4");
   await page.getByLabel("精确绘制首排座数").fill("11");
   await page.screenshot({ path: output + "precise-rows.png" });
@@ -169,10 +170,24 @@ try {
   const ticks = page.locator(".axes g");
   assert.ok((await ticks.count()) > 5);
   await button("两点测距 (M)");
+  await page.locator('canvas[data-venue-tool="measure"]').waitFor();
   await page.mouse.click(340, 385);
   await page.mouse.click(490, 385);
   const result = page.locator(".measure-panel strong");
   assert.equal(await result.innerText(), "3.000 m");
+  // 逻辑画布横向压缩一半后，75 个视口像素仍应量出相同距离。
+  const surface = page.locator('canvas[data-venue-tool="measure"]');
+  const rect = await surface.boundingBox();
+  await surface.evaluate((el) => { el.style.transform = "scale(0.5, 0.75)"; });
+  try {
+    const x = Math.round(rect.x + rect.width / 2);
+    const y = Math.round(rect.y + rect.height / 2);
+    await page.mouse.click(x, y);
+    await page.mouse.click(x + 75, y);
+    assert.equal(await result.innerText(), "3.000 m");
+  } finally {
+    await surface.evaluate((el) => { el.style.transform = ""; });
+  }
   const beforeTicks = await ticks.first().getAttribute("transform");
   await button("放大");
   assert.equal(await result.innerText(), "3.000 m");
@@ -193,6 +208,13 @@ try {
   await drag(679, 454, 708, 487);
   await total(66);
   await button("撤销");
+  await total(50);
+  // 拖动中撤销只取消预览，不能删除刚绘制的座位组或在松手时补交。
+  await page.mouse.move(534, 369);
+  await page.mouse.down();
+  await page.mouse.move(720, 439, { steps: 5 });
+  await page.keyboard.press("Control+z");
+  await page.mouse.up();
   await total(50);
   await page.mouse.click(534, 369);
   await page.keyboard.down("Shift");

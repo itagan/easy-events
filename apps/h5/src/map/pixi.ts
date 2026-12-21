@@ -1,6 +1,14 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { migrateVenueDocument } from "@itagan/venue-engine/scene";
+import { diffMarkers, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import type { PaintState, SeatMapHandle } from "./port";
+
+/** 选座页和大场景基准共用的单实例缓存上限，单位为字节。 */
+export const seatMapCacheBudget = {
+  overviewBytes: 4 * 1024 ** 2,
+  rowBytes: 12 * 1024 ** 2,
+  stampBytes: 2 * 1024 ** 2,
+} as const;
 
 /**
  * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（compact 模式 + Schema v2 迁移）。
@@ -13,14 +21,17 @@ export function attachMap(
   onReady: () => void,
   onFailure: (error: unknown) => void,
   onZoom?: (zoom: number) => void,
+  onMarkers?: (items: ProjectedMarker[]) => void,
+  onFocus?: (point?: { x: number; y: number; label: string }) => void,
 ): SeatMapHandle {
-  type Viewer = ReturnType<typeof import("@itagan/venue-engine/viewer").createPixiViewer>;
+  type Viewer = ReturnType<typeof import("@itagan/venue-engine/profiles").createSceneViewer>;
   let viewer: Viewer | undefined;
   let offs: Array<() => void> = [];
   let disposed = false;
   let state = initial;
   let appliedStyles: ReadonlyMap<string, string> | undefined;
-  let appliedSelectedKey = "";
+  let appliedImages: PaintState["underlayImages"];
+  let appliedMarkers = new Map<string, VenueMarker>();
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -74,6 +85,12 @@ export function attachMap(
   function render(paletteChanged: boolean, stylesChanged: boolean) {
     const v = viewer;
     if (!v || disposed) return;
+    // 底图异步就绪或移除时只更新背景，保留选座和当前视口。
+    v.setLayerVisible("underlay", !state.hideUnderlay);
+    if (state.underlayImages !== appliedImages) {
+      v.setUnderlayImages(state.underlayImages ?? new Map());
+      appliedImages = state.underlayImages;
+    }
     if (paletteChanged) {
       v.setPalette(state.palette);
     }
@@ -89,10 +106,27 @@ export function attachMap(
       appliedStyles = state.styles;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
-    const selKey = nextSelected.join(",");
-    if (selKey !== appliedSelectedKey) {
-      appliedSelectedKey = selKey;
+    /**
+     * 座位 ID 是稳定身份，序号随购物车重排。只提交增删和顺序变化的标记，
+     * 点击序号与点击对应座位走同一套业务校验。
+     */
+    const next = new Map<string, VenueMarker>();
+    nextSelected.forEach((id, index) => {
+      const key = "selection:" + id;
+      next.set(key, {
+        id: key,
+        anchor: { kind: "seat", id },
+        label: String(index + 1),
+        style: "selection",
+        priority: -index,
+        interactive: true,
+      });
+    });
+    const changes = diffMarkers(appliedMarkers, next);
+    if (changes.length) {
+      v.patchMarkers(changes);
       v.select(nextSelected);
+      appliedMarkers = next;
     }
   }
 
@@ -104,6 +138,8 @@ export function attachMap(
     disposed = true;
     for (const off of offs) off();
     offs = [];
+    appliedMarkers.clear();
+    onMarkers?.([]);
     viewer?.destroy();
     viewer = undefined;
   }
@@ -112,12 +148,14 @@ export function attachMap(
    * 异步加载查看器模块、执行 Schema 迁移、挂载画布并绑定交互与压测回调。
    */
   async function start() {
-    const { createPixiViewer } = await import("@itagan/venue-engine/viewer");
+    const { createSceneViewer } = await import("@itagan/venue-engine/profiles");
     if (disposed) return;
     const normalized = migrateVenueDocument(doc);
-    const current: Viewer = createPixiViewer(normalized, {
-      renderProfile: "compact",
-      textureWarningBytes: 24 * 1024 * 1024,
+    const current: Viewer = createSceneViewer(normalized, {
+      preset: "performance",
+      cacheBudget: seatMapCacheBudget,
+      input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
+      markers: { labelMode: onMarkers ? "external" : "canvas" },
       onTexturePressure() {
         current.trimCaches();
       },
@@ -151,12 +189,34 @@ export function attachMap(
     }
     render(true, true);
     offs.push(
-      current.onPick((id) => {
-        if (!disposed && (current.getSeat(id) || standing.has(id))) {
-          onPlace(id);
+      current.onPickTarget((hit) => {
+        if (disposed) return;
+        if (hit.kind === "marker") {
+          if (hit.anchor.kind === "seat") onPlace(hit.anchor.id);
+        } else if (hit.kind === "seat" || standing.has(hit.id)) {
+          onPlace(hit.id);
         }
       }),
     );
+    /**
+     * 长按只定位，抬手由 SDK 抑制选择。焦点提示与业务选中状态分离，
+     * 确认操作仍由 onPickTarget 统一处理。
+     */
+    offs.push(current.onInteraction("longPress", ({ target }) => {
+      const anchor = target?.kind === "marker" ? target.anchor : target;
+      if (anchor?.kind === "seat") current.focusSeat(anchor.id);
+    }));
+    if (onFocus) offs.push(current.onInteraction("focus", ({ x, y, target }) => {
+      const anchor = target?.kind === "marker" ? target.anchor : target;
+      const seat = anchor?.kind === "seat" ? current.getSeat(anchor.id) : undefined;
+      const label = seat ? [seat.rowLabel, seat.seatLabel].join(" ") : target?.id;
+      onFocus(label ? { x, y, label } : undefined);
+    }));
+    if (onMarkers) {
+      offs.push(current.onViewportChange(() => {
+        if (!disposed) onMarkers(current.projectMarkers());
+      }));
+    }
     if (onZoom) {
       let lastZoom = Math.round(current.zoom);
       onZoom(lastZoom);
