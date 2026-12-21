@@ -71,11 +71,25 @@ const bandPreviews = computed(() => {
     .filter((x): x is { id: string; name: string; color: string; minCents: number } => !!x);
 });
 
+const seriesIdParam = computed(() =>
+  typeof route.params.seriesId === "string" && route.params.seriesId
+    ? route.params.seriesId
+    : "",
+);
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 
 watch(
-  [showIdParam, () => route.query.bundle] as const,
-  async ([id, bundle]) => {
+  [seriesIdParam, showIdParam, () => route.query.bundle] as const,
+  async ([seriesId, id, bundle]) => {
+    if (seriesId) {
+      try {
+        const entryShowId = await store.resolveSeriesEntry(seriesId);
+        await router.replace(`/shows/${entryShowId}`);
+      } catch {
+        // Error state is surfaced via store.errorMessage
+      }
+      return;
+    }
     if (typeof bundle === "string" && bundle.length > 0) {
       try {
         const res = await store.importBundleFromParam(bundle);
@@ -235,7 +249,12 @@ function goSeats() {
 
     <div v-else-if="store.errorMessage" class="center-loading">
       <p>{{ store.errorMessage }}</p>
-      <van-button type="primary" round size="small" @click="store.loadShow(showIdParam)">
+      <van-button
+        type="primary"
+        round
+        size="small"
+        @click="seriesIdParam ? store.resolveSeriesEntry(seriesIdParam).then((id) => router.replace(`/shows/${id}`)) : store.loadShow(showIdParam)"
+      >
         重试
       </van-button>
     </div>

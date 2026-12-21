@@ -210,6 +210,26 @@ async function run() {
       await context.close();
     }
 
+    // 7. Multi-city tour series landing route & cross-city switch (Shanghai -> Beijing -> Shanghai)
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+
+      await page.goto(`${BASE_URL}/#/series/tour-star-ring-2026`);
+      await page.waitForURL(/#\/shows\/demo-b$/);
+      await page.getByTestId("series-city-tabs").waitFor({ state: "visible" });
+      await page.getByTestId("city-tab-北京").click();
+      await page.waitForURL(/#\/shows\/demo-b-bj$/);
+      await page.getByText("国家体育馆").first().waitFor({ state: "visible" });
+      await page.getByTestId("city-tab-上海").click();
+      await page.waitForURL(/#\/shows\/demo-b$/);
+      await page.getByText("东方体育中心体育场").first().waitFor({ state: "visible" });
+      assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
+
     console.log("H5 Playwright mobile E2E tests passed (360px, 390px, 430px)");
   } finally {
     await browser.close();

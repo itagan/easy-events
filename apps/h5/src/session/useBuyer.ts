@@ -203,6 +203,35 @@ export const useBuyerStore = defineStore("buyer", () => {
     return styles;
   });
 
+  async function resolveSeriesEntry(seriesId: string): Promise<string> {
+    if (!api.listSeriesShows) {
+      throw new Error("当前接口未启用巡演查询");
+    }
+    const seq = ++sessionSeq;
+    activeAbort?.abort();
+    activeAbort = new AbortController();
+    loading.value = true;
+    errorMessage.value = null;
+    try {
+      const res = await api.listSeriesShows(seriesId, activeAbort.signal);
+      if (seq !== sessionSeq) return showId.value;
+      series.value = res.series;
+      shows.value = res.items;
+      const first = res.items.find((s) => !s.soldOut) ?? res.items[0];
+      if (!first) {
+        throw new Error(`巡演 ${seriesId} 暂无可见场次`);
+      }
+      return first.id;
+    } catch (err) {
+      if (seq === sessionSeq && !(err instanceof DOMException && err.name === "AbortError")) {
+        errorMessage.value = err instanceof Error ? err.message : "加载巡演信息失败";
+      }
+      throw err;
+    } finally {
+      if (seq === sessionSeq) loading.value = false;
+    }
+  }
+
   async function loadShow(nextShowId: string, preserveCartIfSameShow = false) {
     const seq = ++sessionSeq;
     activeAbort?.abort();
@@ -600,6 +629,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     lastOrder,
     orderHistory,
     loadShow,
+    resolveSeriesEntry,
     refreshInventory,
     addOrUpdateItem,
     removeItem,
