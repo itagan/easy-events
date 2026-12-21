@@ -175,6 +175,19 @@ try {
   await page.mouse.click(490, 385);
   const result = page.locator(".measure-panel strong");
   assert.equal(await result.innerText(), "3.000 m");
+  // 逻辑画布横向压缩一半后，75 个视口像素仍应量出相同距离。
+  const surface = page.locator('canvas[data-venue-tool="measure"]');
+  const rect = await surface.boundingBox();
+  await surface.evaluate((el) => { el.style.transform = "scale(0.5, 0.75)"; });
+  try {
+    const x = Math.round(rect.x + rect.width / 2);
+    const y = Math.round(rect.y + rect.height / 2);
+    await page.mouse.click(x, y);
+    await page.mouse.click(x + 75, y);
+    assert.equal(await result.innerText(), "3.000 m");
+  } finally {
+    await surface.evaluate((el) => { el.style.transform = ""; });
+  }
   const beforeTicks = await ticks.first().getAttribute("transform");
   await button("放大");
   assert.equal(await result.innerText(), "3.000 m");

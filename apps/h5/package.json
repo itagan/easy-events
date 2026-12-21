@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@ep/scenarios": "*",
-    "@itagan/venue-engine": "file:../../../.sdk-local/0.11.0-audit.g6107732183/itagan-venue-engine-0.11.0-audit.g6107732183.tgz",
+    "@itagan/venue-engine": "file:../../../.sdk-local/0.11.0-audit.gcb099bbc7a/itagan-venue-engine-0.11.0-audit.gcb099bbc7a.tgz",
     "openapi-fetch": "^0.14.0",
     "pinia": "^3.0.2",
     "vant": "^4.9.16",
