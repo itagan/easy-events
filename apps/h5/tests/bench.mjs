@@ -107,7 +107,12 @@ try {
       const projectMs = +(performance.now() - t0).toFixed(1);
 
       const t1 = performance.now();
-      const viewer = createSceneViewer(doc, { preset: "performance", markers: { labelMode: "external" } });
+      let painted = 0;
+      const viewer = createSceneViewer(doc, {
+        preset: "performance",
+        markers: { labelMode: "external" },
+        onPaint() { painted++; },
+      });
       await viewer.mount(host);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const mountMs = +(performance.now() - t1).toFixed(1);
@@ -155,8 +160,34 @@ try {
         samples.push(performance.now() - start);
       }
       const markerP95 = +samples.sort((a,b) => a-b)[30].toFixed(1);
+      let offscreenDraws, foregroundPaints;
+      if (doc.seats.length >= 60000) {
+        /**
+         * 视口停在末座时更新首座。屏外补丁不得触发绘制，切回首座后应能读到新标签。
+         * 可见角标更新只重绘覆盖瓦片，不重画底层座位。
+         */
+        const first = doc.seats[0].id, last = doc.seats.at(-1).id;
+        const settle = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        viewer.focusSeat(last);
+        viewer.setSeatOverlays(new Map(doc.seats.map(s => [s.id, { badgeColor: "#e11d48" }])));
+        await settle();
+        const draws = viewer.textureBudget().draws;
+        viewer.patchSeatOverlays([[first, { label: "首", badgeColor: "#2563eb" }]]);
+        await settle();
+        offscreenDraws = viewer.textureBudget().draws - draws;
+        painted = 0;
+        viewer.patchSeatOverlays([[last, { label: "末", badgeColor: "#2563eb" }]]);
+        await settle();
+        foregroundPaints = painted;
+        if (offscreenDraws || painted || viewer.textureBudget().draws !== draws + 1)
+          throw Error("座位提示触发了多余绘制");
+        if (!viewer.projectLabels().some(l => l.id === last && l.text === "末")) throw Error("末座提示缺失");
+        viewer.focusSeat(first);
+        await settle();
+        if (!viewer.projectLabels().some(l => l.id === first && l.text === "首")) throw Error("屏外提示更新丢失");
+      }
       viewer.destroy();
-      out.push({ seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs, markerP95 });
+      out.push({ seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs, markerP95, offscreenDraws, foregroundPaints });
     }
 
     // 20x rapid mount/destroy resource cleanup check
@@ -175,15 +206,16 @@ try {
     const seat = smallDoc.seats[0];
     smallDoc.underlays = [{ floorId: seat.floorId, url: "local", width: 100, depth: 100 }];
     const state = { palette: smallDoc.presentation.palette, selected: [seat.id], styles: new Map() };
+    const underlayImages = new Map([["local", image]]);
     const picked = [];
     let map, pins = [];
     await new Promise((ready, fail) => {
-      map = window.__sdk.attachMap(host, smallDoc, { ...state, underlayImages: new Map([["local", image]]) },
+      map = window.__sdk.attachMap(host, smallDoc, { ...state, underlayImages },
         id => picked.push(id), ready, fail, undefined, items => { pins = items; });
     });
     map.focus(seat.id);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.__plan = { map, state, picked, pin: () => pins[0], getPin: () => pins[0]?.id, expected: "selection:" + seat.id };
+    window.__plan = { map, state, underlayImages, picked, pin: () => pins[0], getPin: () => pins[0]?.id, expected: "selection:" + seat.id };
 
     return { out, leftoverCanvas };
   }, scales);
@@ -200,6 +232,17 @@ try {
     }, "data:image/png;base64," + png.toString("base64"));
   };
   assert.deepEqual(await sample(), [255,0,255]);
+  /** 使用同一张解码图片反复切换显隐，确保不卸载画布、不清空选座序号。 */
+  const original = await page.locator("#host canvas").elementHandle();
+  for (const hideUnderlay of [true, false]) {
+    await page.evaluate(async hideUnderlay => {
+      const { map, state, underlayImages } = window.__plan;
+      map.update({ ...state, underlayImages, hideUnderlay });
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, hideUnderlay);
+    assert.equal(await original.evaluate(el => el.isConnected), true);
+    assert.equal(JSON.stringify(await sample()) === "[255,0,255]", !hideUnderlay);
+  }
   const pin = await page.evaluate(() => window.__plan.pin());
   assert.equal(pin.interactive, true);
   await page.mouse.click(pin.x, pin.y);

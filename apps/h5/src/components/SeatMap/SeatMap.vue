@@ -7,6 +7,7 @@ import type { PaintState, SeatMapHandle } from "../../map/port";
 
 const props = defineProps<{
   document: VenueDocument;
+  hideUnderlay?: boolean;
   underlayImages?: PaintState["underlayImages"];
   snapshotKey: string;
   palette: readonly { id: string; color: string }[];
@@ -51,6 +52,7 @@ async function mountViewer() {
     hostEl.value,
     props.document,
     {
+      hideUnderlay: props.hideUnderlay,
       underlayImages: props.underlayImages,
       palette: props.palette,
       styles: props.styles,
@@ -86,9 +88,9 @@ watch(
 );
 
 watch(
-  () => [props.palette, props.styles, props.selected, props.underlayImages] as const,
-  ([palette, styles, selected, underlayImages]) => {
-    handle?.update({ palette, styles, selected, underlayImages });
+  () => [props.palette, props.styles, props.selected, props.underlayImages, props.hideUnderlay] as const,
+  ([palette, styles, selected, underlayImages, hideUnderlay]) => {
+    handle?.update({ palette, styles, selected, underlayImages, hideUnderlay });
   },
 );
 
