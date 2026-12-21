@@ -84,3 +84,7 @@ H5 在 `apps/h5/src/map/pixi.ts` 动态加载 `@itagan/venue-engine/profiles`，
 SeatMap 可通过 `underlayImages` 传入与文档 URL 对应的已解码图片。宿主替换 Map 时，适配器只刷新背景，省略属性可清空图片。默认场次不会下载外部资源。H5 压测另用合成底图检查实际像素、清空后的选座序号及画布释放。
 
 选座序号使用稳定标记 ID 和独立的购物车顺序，`diffMarkers` 只提交增删与重排变化。`onPickTarget` 将序号锚点和直接点座统一交给 onPlace。站区继续按实体 ID 处理。H5 压测在真实适配器上额外点击底图上方的序号，检查只回传一次对应席位 ID。
+
+### H5 画布输入验证
+
+本地临时包 `0.11.0-audit.gc49819e4cd` 使用统一的 onInteraction。进入模拟演出 `/#/shows/demo-a/seats`，长按座位或序号定位，松开时应保持购物车不变。Tab 聚焦画布后用方向键移动，Enter 或空格选座，Escape 取消焦点提示。切场、选票弹层和提交期间画布暂停输入。仅由 onPickTarget 进入业务选择，保留不可售和票种校验。运行 `npm run verify` 与 `node apps/h5/tests/bench.mjs` 检查交互和渲染。

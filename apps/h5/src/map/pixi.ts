@@ -15,6 +15,7 @@ export function attachMap(
   onFailure: (error: unknown) => void,
   onZoom?: (zoom: number) => void,
   onMarkers?: (items: ProjectedMarker[]) => void,
+  onFocus?: (point?: { x: number; y: number; label: string }) => void,
 ): SeatMapHandle {
   type Viewer = ReturnType<typeof import("@itagan/venue-engine/profiles").createSceneViewer>;
   let viewer: Viewer | undefined;
@@ -144,6 +145,7 @@ export function attachMap(
     const normalized = migrateVenueDocument(doc);
     const current: Viewer = createSceneViewer(normalized, {
       preset: "performance",
+      input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
       onTexturePressure() {
         current.trimCaches();
@@ -187,6 +189,20 @@ export function attachMap(
         }
       }),
     );
+    /**
+     * 长按只定位，抬手由 SDK 抑制选择。焦点提示与业务选中状态分离，
+     * 确认操作仍由 onPickTarget 统一处理。
+     */
+    offs.push(current.onInteraction("longPress", ({ target }) => {
+      const anchor = target?.kind === "marker" ? target.anchor : target;
+      if (anchor?.kind === "seat") current.focusSeat(anchor.id);
+    }));
+    if (onFocus) offs.push(current.onInteraction("focus", ({ x, y, target }) => {
+      const anchor = target?.kind === "marker" ? target.anchor : target;
+      const seat = anchor?.kind === "seat" ? current.getSeat(anchor.id) : undefined;
+      const label = seat ? [seat.rowLabel, seat.seatLabel].join(" ") : target?.id;
+      onFocus(label ? { x, y, label } : undefined);
+    }));
     if (onMarkers) {
       offs.push(current.onViewportChange(() => {
         if (!disposed) onMarkers(current.projectMarkers());

@@ -620,6 +620,7 @@ async function handleSimClaim() {
         <template v-else>
           <SeatMap
             ref="seatMapRef"
+            :inert="sheetOpen || sessionSheetOpen || checkingOut || undefined"
             :document="store.document"
             :snapshot-key="`${store.showId}@${store.revision}`"
             :palette="store.mapPalette"

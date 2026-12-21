@@ -206,6 +206,8 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__plan.picked), [
     await page.evaluate(() => window.__plan.state.selected[0]),
   ]);
+  await page.mouse.click(pin.x, pin.y, {delay: 700});
+  assert.equal(await page.evaluate(() => window.__plan.picked.length), 1);
   await page.evaluate(async () => {
     const { map, state } = window.__plan;
     map.update(state);

@@ -25,6 +25,7 @@ const emit = defineEmits<{
 /**
  * 复用引擎的屏幕坐标与避让结果，标记不拦截画布手势。
  */
+const cursor = ref<{ x: number; y: number; label: string }>();
 const markers = ref<ProjectedMarker[]>([]);
 const hostEl = ref<HTMLElement | null>(null);
 let handle: SeatMapHandle | undefined;
@@ -34,6 +35,7 @@ let mounted = false;
  * 销毁当前已挂载的 Pixi 地图查看器实例并释放引用。
  */
 function teardown() {
+  cursor.value = undefined;
   handle?.destroy();
   handle = undefined;
 }
@@ -62,6 +64,7 @@ async function mountViewer() {
     (err) => emit("failure", err),
     (pct) => emit("zoom", pct),
     (items) => { markers.value = items; },
+    (point) => { cursor.value = point; },
   );
 }
 
@@ -118,10 +121,26 @@ defineExpose({
         background: marker.background, color: marker.color,
       }"
     >{{ marker.label }}</span>
+    <span v-if="cursor" class="keyboard-cursor" role="status"
+      :style="{ left: cursor.x + 'px', top: cursor.y + 'px' }">{{ cursor.label }}</span>
   </div>
 </template>
 
 <style scoped>
+.keyboard-cursor {
+  position: absolute;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid #12365d;
+  box-shadow: 0 0 0 2px white;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 100%;
+}
 .seat-map-host {
   width: 100%;
   height: 100%;
