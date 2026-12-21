@@ -112,6 +112,40 @@ const priceRangeText = computed(() => {
     : `${formatCents(min)} - ${formatCents(max)}`;
 });
 
+const selectedCity = ref<string>("");
+
+watch(
+  () => store.show,
+  (s) => {
+    if (s?.city) {
+      selectedCity.value = s.city;
+    } else if (!store.seriesCities.length) {
+      selectedCity.value = "";
+    }
+  },
+  { immediate: true },
+);
+
+const visibleShows = computed(() => {
+  if (store.seriesCities.length > 1 && selectedCity.value) {
+    return store.showsByCity.get(selectedCity.value) ?? store.shows;
+  }
+  return store.shows;
+});
+
+/**
+ * 切换巡演城市，并自动切换到该城市的第一个场次。
+ *
+ * @param city 目标城市名称
+ */
+function selectCity(city: string) {
+  selectedCity.value = city;
+  const cityShows = store.showsByCity.get(city);
+  if (cityShows?.length && !cityShows.some((s) => s.id === store.showId)) {
+    switchDemoVenue(cityShows[0].id);
+  }
+}
+
 /**
  * 切换演示场馆样本路由。
  *
@@ -265,16 +299,34 @@ function goSeats() {
 
       <section class="card">
         <div class="card-head">
-          <span>选择场次</span>
-          <span class="card-tip">{{ store.show.name }}</span>
+          <span>{{ store.seriesCities.length > 1 ? "选择城市与场次" : "选择场次" }}</span>
+          <span class="card-tip">{{ store.show.city ? `${store.show.city} · ` : "" }}{{ store.show.name }}</span>
+        </div>
+        <div
+          v-if="store.seriesCities.length > 1"
+          class="city-tabs"
+          data-testid="series-city-tabs"
+        >
+          <button
+            v-for="city in store.seriesCities"
+            :key="city"
+            type="button"
+            class="city-tab"
+            :class="{ 'is-active': city === selectedCity }"
+            :data-testid="`city-tab-${city}`"
+            @click="selectCity(city)"
+          >
+            {{ city }}站
+          </button>
         </div>
         <div class="session-list">
           <button
-            v-for="s in store.shows"
+            v-for="s in visibleShows"
             :key="s.id"
             type="button"
             class="session-btn"
             :class="{ 'is-active': s.id === store.showId }"
+            :data-testid="`session-btn-${s.id}`"
             @click="switchDemoVenue(s.id)"
           >
             <div>
@@ -592,6 +644,30 @@ function goSeats() {
   font-size: 12px;
   font-weight: 400;
   color: #6b7280;
+}
+
+.city-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.city-tab {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.city-tab.is-active {
+  border-color: #ff3b5c;
+  background: #ff3b5c;
+  color: #ffffff;
 }
 
 .session-list {

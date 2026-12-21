@@ -1,7 +1,7 @@
 import type { VenueDocument } from "@itagan/venue-engine";
 import type { PlaceInventory } from "../domain/cart";
 import type { ShowConfig } from "../domain/pricing";
-import type { ShowSummary } from "../fixtures/demos";
+import type { SeriesSummary, ShowSummary } from "../fixtures/demos";
 
 export class BuyerApiError extends Error {
   constructor(
@@ -85,6 +85,11 @@ export interface BuyerApi {
     onStatus?: (connected: boolean) => void,
   ): () => void;
   listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]>;
+  listSeriesShows?(
+    seriesId: string,
+    signal?: AbortSignal,
+    city?: string,
+  ): Promise<{ series: SeriesSummary; items: ShowSummary[] }>;
   getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot>;
   getInventory(
     showId: string,

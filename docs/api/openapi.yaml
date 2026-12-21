@@ -572,6 +572,52 @@ paths:
           $ref: "#/components/responses/429"
         default:
           $ref: "#/components/responses/default"
+  /series/{seriesId}/shows:
+    get:
+      operationId: listSeriesShows
+      summary: 查询巡演/系列下的可见场次
+      tags:
+        - 选座
+      description: 按城市分组、开场时间升序返回该巡演/系列下的可见场次摘要，支持跨城市不同场馆底图（planId）。
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: city
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 巡演信息与场次列表
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - series
+                  - items
+                properties:
+                  series:
+                    $ref: "#/components/schemas/SeriesSummary"
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ShowSummary"
+                    minItems: 0
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "404":
+          $ref: "#/components/responses/404"
+        default:
+          $ref: "#/components/responses/default"
   /plans/{planId}/shows:
     get:
       operationId: listShows
@@ -1720,6 +1766,28 @@ components:
           minimum: 1
         retryable:
           type: boolean
+    SeriesSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        subtitle:
+          type: string
+        coverUrl:
+          type: string
+        cities:
+          type: array
+          items:
+            type: string
+            minLength: 1
     ShowSummary:
       type: object
       additionalProperties: false
@@ -1732,6 +1800,25 @@ components:
         id:
           type: string
           minLength: 1
+        planId:
+          type: string
+          minLength: 1
+        seriesId:
+          type: string
+          minLength: 1
+        city:
+          type: string
+          minLength: 1
+        venueId:
+          type: string
+          minLength: 1
+        venueName:
+          type: string
+          minLength: 1
+        statusLabel:
+          type: string
+        soldOut:
+          type: boolean
         name:
           type: string
           minLength: 1

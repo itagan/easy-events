@@ -1,4 +1,4 @@
-import type { ShowSummary } from "../fixtures/demos";
+import type { SeriesSummary, ShowSummary } from "../fixtures/demos";
 import {
   BuyerApiError,
   type BuyerApi,
@@ -153,6 +153,13 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
         { signal },
       );
       return Array.isArray(res.items) ? res.items : [];
+    },
+    async listSeriesShows(seriesId, signal, city) {
+      const qs = city ? `?city=${encodeURIComponent(city)}` : "";
+      return request<{ series: SeriesSummary; items: ShowSummary[] }>(
+        `/series/${encodeURIComponent(seriesId)}/shows${qs}`,
+        { signal },
+      );
     },
     async getCatalog(showId, signal): Promise<CatalogSnapshot> {
       const raw = await request<unknown>(

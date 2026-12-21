@@ -31,6 +31,7 @@ type ApiError = components["schemas"]["Error"]
 |GET /plans|listPlans|cursor、limit → 图库摘要页|editor 初始化与图库，目前最多并发加载 4 份详情|
 |GET P|getWorkspace|planId → Workspace|打开图、初始化 records|
 |PUT P|saveWorkspace|Workspace → 新 Workspace|DataApi.savePlan 与 saveWorkspace 共用|
+|GET /series/{seriesId}/shows|listSeriesShows|seriesId、city → 巡演信息与场次摘要|巡演落地页，支持跨城市不同底图切换|
 |GET P/shows|listShows|cursor、limit → 可见场次摘要页|观众排期，只返回场次名、时间、时区、ID 和版本|
 |GET S/catalog|getCatalog|showId → Catalog|观众切场，返回快照、价位和票种规则，排除员工配置|
 |GET S/inventory|getInventory|showId → Inventory|观众库存、余量、锁座前后刷新|

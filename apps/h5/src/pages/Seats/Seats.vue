@@ -132,8 +132,8 @@ const crossFloorHint = computed(() => {
 
 const sessionActions = computed(() =>
   store.shows.map((s) => ({
-    name: `${s.name} · ${s.statusLabel}`,
-    subname: s.id === store.showId ? "当前场次" : undefined,
+    name: `${s.city ? `${s.city} · ` : ""}${s.name} · ${s.statusLabel}`,
+    subname: s.id === store.showId ? "当前场次" : s.venueName,
     showId: s.id,
   })),
 );
