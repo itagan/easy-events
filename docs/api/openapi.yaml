@@ -1158,6 +1158,18 @@ components:
         id:
           type: string
           minLength: 1
+        seriesId:
+          type: string
+          minLength: 1
+        city:
+          type: string
+          minLength: 1
+        venueId:
+          type: string
+          minLength: 1
+        venueName:
+          type: string
+          minLength: 1
         name:
           type: string
           minLength: 1

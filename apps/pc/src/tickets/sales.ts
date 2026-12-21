@@ -12,6 +12,10 @@ export type Ticket = {
 };
 export type Show = {
   id: string;
+  seriesId?: string;
+  city?: string;
+  venueId?: string;
+  venueName?: string;
   name: string;
   limit: number | null;
   allowMove?: boolean;

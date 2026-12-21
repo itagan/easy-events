@@ -37,9 +37,25 @@ function links(
   );
 }
 export function toShow(show: Show, clock: VenueClock): Schema["Show"] {
-  const { office, extra, startsAt, tickets, links: prices, ...rest } = show;
+  const {
+    office,
+    extra,
+    startsAt,
+    seriesId,
+    city,
+    venueId,
+    venueName,
+    tickets,
+    links: prices,
+    ...rest
+  } = show;
+  const trim = (v?: string) => (v && v.trim() ? v.trim() : undefined);
   return {
     ...rest,
+    ...(trim(seriesId) ? { seriesId: trim(seriesId) } : {}),
+    ...(trim(city) ? { city: trim(city) } : {}),
+    ...(trim(venueId) ? { venueId: trim(venueId) } : {}),
+    ...(trim(venueName) ? { venueName: trim(venueName) } : {}),
     currency: "CNY",
     timeZone: clock.zone,
     ...(startsAt ? { startsAt: clock.encode(startsAt) } : {}),
