@@ -31,10 +31,23 @@ CREATE TABLE IF NOT EXISTS venue_places (
   CONSTRAINT fk_vp_workspace FOREIGN KEY (plan_id) REFERENCES workspaces(plan_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2b. 巡演/系列项目（可选上层聚合，不同城市可绑定不同场馆母图 plan_id）
+CREATE TABLE IF NOT EXISTS series (
+  series_id VARCHAR(128) NOT NULL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  subtitle VARCHAR(255) NULL,
+  cover_url VARCHAR(512) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 3. 场次元信息（移除 show_json，仅保留结构化规则与独立几何快照 layout_json）
 CREATE TABLE IF NOT EXISTS shows (
   show_id VARCHAR(128) NOT NULL PRIMARY KEY,
   plan_id VARCHAR(128) NOT NULL,
+  series_id VARCHAR(128) NULL,
+  city VARCHAR(128) NULL,
+  venue_id VARCHAR(128) NULL,
+  venue_name VARCHAR(255) NULL,
   name VARCHAR(255) NOT NULL,
   currency CHAR(3) NOT NULL DEFAULT 'CNY',
   time_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
@@ -48,7 +61,8 @@ CREATE TABLE IF NOT EXISTS shows (
   layout_json JSON NOT NULL,
   stock_version INT NOT NULL DEFAULT 1,
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  KEY idx_shows_plan_starts (plan_id, starts_at)
+  KEY idx_shows_plan_starts (plan_id, starts_at),
+  KEY idx_shows_series_starts (series_id, city, starts_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 4. 场次物理座位/站区独立快照（保留每场独立编辑座位图能力）

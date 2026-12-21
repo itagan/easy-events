@@ -7,6 +7,7 @@ const tables = schemaStatements().map(sql =>
 assert.deepEqual(tables, [
   "workspaces",
   "venue_places",
+  "series",
   "shows",
   "show_places",
   "show_price_bands",

@@ -11,25 +11,77 @@ import { loadShowTickets, loadWireShow, type WireTicket } from "../repo";
 
 export const showsRoute = new Hono();
 
+function mapShowSummary(r: RowDataPacket) {
+  return {
+    id: String(r.show_id),
+    planId: String(r.plan_id),
+    ...(r.series_id ? { seriesId: String(r.series_id) } : {}),
+    ...(r.city ? { city: String(r.city) } : {}),
+    ...(r.venue_id ? { venueId: String(r.venue_id) } : {}),
+    ...(r.venue_name ? { venueName: String(r.venue_name) } : {}),
+    name: String(r.name),
+    timeZone: String(r.time_zone),
+    startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : undefined,
+    revision: Number(r.revision),
+  };
+}
+
+showsRoute.get("/series/:seriesId/shows", async (c) => {
+  requireAuth(c);
+  const seriesId = c.req.param("seriesId");
+  const city = c.req.query("city")?.trim() || undefined;
+  const pool = getPool();
+
+  const [seriesRows] = await pool.query<RowDataPacket[]>(
+    `SELECT series_id, title, subtitle, cover_url FROM series WHERE series_id = ?`,
+    [seriesId],
+  );
+
+  const [allRows] = await pool.query<RowDataPacket[]>(
+    `SELECT show_id, plan_id, series_id, city, venue_id, venue_name,
+            name, time_zone, starts_at, revision
+     FROM shows
+     WHERE series_id = ?
+     ORDER BY starts_at IS NULL, starts_at ASC, show_id ASC`,
+    [seriesId],
+  );
+
+  if (!seriesRows.length && !allRows.length) {
+    throw new ApiError(404, "NOT_FOUND", `巡演 ${seriesId} 不存在`);
+  }
+
+  const citySet = new Set<string>();
+  for (const r of allRows) {
+    if (r.city) citySet.add(String(r.city));
+  }
+  const filteredRows = city ? allRows.filter((r) => String(r.city ?? "") === city) : allRows;
+  const meta = seriesRows[0];
+
+  return c.json({
+    series: {
+      id: meta ? String(meta.series_id) : seriesId,
+      title: meta ? String(meta.title) : seriesId,
+      ...(meta?.subtitle ? { subtitle: String(meta.subtitle) } : {}),
+      ...(meta?.cover_url ? { coverUrl: String(meta.cover_url) } : {}),
+      cities: [...citySet],
+    },
+    items: filteredRows.map(mapShowSummary),
+  });
+});
+
 showsRoute.get("/plans/:planId/shows", async (c) => {
   requireAuth(c);
   const planId = c.req.param("planId");
   const [rows] = await getPool().query<RowDataPacket[]>(
-    `SELECT show_id, plan_id, name, time_zone, starts_at, revision
+    `SELECT show_id, plan_id, series_id, city, venue_id, venue_name,
+            name, time_zone, starts_at, revision
      FROM shows
      WHERE plan_id = ?
      ORDER BY starts_at IS NULL, starts_at ASC`,
     [planId],
   );
   return c.json({
-    items: rows.map((r) => ({
-      id: String(r.show_id),
-      planId: String(r.plan_id),
-      name: String(r.name),
-      timeZone: String(r.time_zone),
-      startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : undefined,
-      revision: Number(r.revision),
-    })),
+    items: rows.map(mapShowSummary),
     nextCursor: null,
   });
 });
