@@ -10,6 +10,7 @@ export const router = createRouter({
   routes: [
     { path: "/", redirect: "/shows/demo-a" },
     { path: "/orders", name: "orders", component: Orders },
+    { path: "/series/:seriesId", name: "series", component: ShowDetail },
     { path: "/shows/:showId", name: "detail", component: ShowDetail },
     { path: "/shows/:showId/seats", name: "seats", component: Seats },
     {

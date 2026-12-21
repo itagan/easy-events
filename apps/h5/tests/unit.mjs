@@ -320,6 +320,25 @@ async function run() {
     globalThis.fetch = origFetch;
   }
 
+  // 7. Multi-city tour series listing, city filtering, chronological order, and 404
+  {
+    const seriesRes = await api.listSeriesShows("tour-star-ring-2026");
+    assert.deepEqual(seriesRes.series.cities, ["上海", "北京"]);
+    assert.deepEqual(
+      seriesRes.items.map((s) => s.id),
+      ["demo-b", "demo-b-2", "demo-b-bj"],
+    );
+    const bjOnly = await api.listSeriesShows("tour-star-ring-2026", undefined, "北京");
+    assert.deepEqual(
+      bjOnly.items.map((s) => s.id),
+      ["demo-b-bj"],
+    );
+    await assert.rejects(
+      () => api.listSeriesShows("non-existent-series"),
+      (err) => err instanceof BuyerApiError && err.status === 404,
+    );
+  }
+
   console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
 }
 
