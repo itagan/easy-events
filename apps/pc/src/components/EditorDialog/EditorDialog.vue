@@ -32,6 +32,7 @@ const title = computed(() => {
     :title="title"
     width="460px"
     align-center
+    append-to-body
     class="editor-dialog"
     @close="emit('close')"
   >
