@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
+import { createVenueEngineAliases } from "../../config/local-sdk-alias.mjs";
 
 const localSdk =
   process.env.VITE_LOCAL_VENUE_ENGINE === "1"
@@ -12,19 +13,7 @@ export default {
     dedupe: ["pixi.js"],
     ...(localSdk
       ? {
-          alias: [
-            { find: "@itagan/venue-engine/core", replacement: resolve(localSdk, "core.js") },
-            { find: "@itagan/venue-engine/editor", replacement: resolve(localSdk, "editor.js") },
-            { find: "@itagan/venue-engine/viewer", replacement: resolve(localSdk, "viewer.js") },
-            { find: "@itagan/venue-engine/objects", replacement: resolve(localSdk, "objects.js") },
-            { find: "@itagan/venue-engine/geometry", replacement: resolve(localSdk, "geometry.js") },
-            { find: "@itagan/venue-engine/layout", replacement: resolve(localSdk, "layout.js") },
-            { find: "@itagan/venue-engine/interaction", replacement: resolve(localSdk, "interaction.js") },
-            { find: "@itagan/venue-engine/scene", replacement: resolve(localSdk, "scene.js") },
-            { find: "@itagan/venue-engine/seating", replacement: resolve(localSdk, "seating.js") },
-            { find: "@itagan/venue-engine/space", replacement: resolve(localSdk, "space.js") },
-            { find: "@itagan/venue-engine", replacement: resolve(localSdk, "index.js") },
-          ],
+          alias: createVenueEngineAliases(localSdk),
         }
       : {}),
   },

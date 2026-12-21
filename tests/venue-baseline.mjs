@@ -214,3 +214,17 @@ assert.equal(incompleteGroup([{ ...group, mode: "mixed" }], ["a"]), undefined);
   assert.equal(stageMetric(stages, ["missing"])(9, 0, 9, 0), 1);
   assert.equal(stageMetric([])(3, 4, 3, 4), 5);
 }
+
+// inspectShow optionally reports non-blocking clearance findings via checkClearance.
+{
+  const plan = createVenueTemplate("镜框剧场");
+  const base = plan.areas[0].blocks[0];
+  const overlapping = { ...base, id: "clearance-overlap-b", seatNamespace: "clearance-overlap-b", x: base.x + 1, y: base.y };
+  const closePlan = {
+    ...plan,
+    areas: [{ ...plan.areas[0], blocks: [base, overlapping] }, ...plan.areas.slice(1)],
+  };
+  const show = { limit: 6, tickets: [], links: {} };
+  const withClearance = inspectShow(closePlan, show, { minClearanceMeters: 0.6 });
+  assert.ok(withClearance.some((f) => f.blocking === false && f.message.startsWith("净距提示 ·")));
+}

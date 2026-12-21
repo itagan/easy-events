@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { readPlan, type Plan } from "@itagan/venue-engine";
+import { isVenueError } from "@itagan/venue-engine/scene";
 import {
   analyzePlanForH5,
   buildH5PreviewUrl,
@@ -147,7 +148,11 @@ export function useH5Export(options: UseH5ExportOptions) {
     try {
       draft = readPlan(options.exportPlan()).plan;
     } catch (error) {
-      options.notify(error instanceof Error ? error.message : "座位图无法导出");
+      if (isVenueError(error)) {
+        options.notify(`[${error.code}] ${error.message}`);
+      } else {
+        options.notify(error instanceof Error ? error.message : "座位图无法导出");
+      }
       return;
     }
     try {

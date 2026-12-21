@@ -10,6 +10,8 @@ export class ApiError extends Error {
       placeIds?: string[];
       currentRevision?: number;
       retryable?: boolean;
+      sdkErrorCode?: string;
+      context?: Record<string, unknown>;
     },
   ) {
     super(message);

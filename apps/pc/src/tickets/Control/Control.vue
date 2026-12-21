@@ -8,6 +8,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { Maximize, Minus, Plus, Lock, Unlock, Scan } from "@lucide/vue";
 import { createEditor } from "@itagan/venue-engine/core";
 import { createScene } from "@itagan/venue-engine/editor";
+import { createLookup } from "@itagan/venue-engine/seating";
 import { type Plan } from "@itagan/venue-engine";
 import { type Show, inventory, priceOptions } from "../sales";
 import PrintMap from "../PrintMap/PrintMap.vue";
@@ -93,14 +94,19 @@ const rows = computed(() =>
     )
     .map((p) => ({ ...p, state: status(p.id, p.band) })),
 );
+const lookup = computed(() => {
+  const holds = stock.value.holds;
+  return createLookup(rows.value, (p) => [
+    p.section,
+    p.label,
+    holds[p.id]?.reason ?? "",
+  ]);
+});
 const visible = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  return rows.value.filter((p) => {
-    if (filter.value !== "全部" && p.state !== filter.value) return false;
-    if (!q) return true;
-    const holdReason = stock.value.holds[p.id]?.reason ?? "";
-    return `${p.section} ${p.label} ${holdReason}`.toLowerCase().includes(q);
-  });
+  const q = query.value.trim();
+  const base = q ? lookup.value.search(q) : rows.value;
+  if (filter.value === "全部") return base;
+  return base.filter((p) => p.state === filter.value);
 });
 const selected = computed(() => {
   const set = new Set(ids.value);
@@ -125,11 +131,33 @@ function mode(move: boolean) {
   pan.value = move;
   ed.choose(move ? "pan" : "seat");
 }
+let lastDrawSignature = "";
+/**
+ * 计算当前楼层有效着色快照签名，避免无实际状态变化的库存刷新触发全量重绘。
+ */
+function computeDrawSignature() {
+  const parts: string[] = [`${area.value}|${band.value}|${filter.value}`];
+  for (const p of places) {
+    if (p.index !== area.value) continue;
+    const code = status(p.id, p.band);
+    const visual =
+      (band.value && band.value !== p.band) ||
+      (filter.value !== "全部" && filter.value !== code)
+        ? "其他"
+        : code;
+    parts.push(`${p.id}:${visual}`);
+  }
+  return parts.join(";");
+}
 /**
  * 根据当前库存与选中状态重新绘制售控画布。
  */
-function draw() {
-  paintStock(
+function draw(force = false) {
+  const signature = computeDrawSignature();
+  if (!force && signature === lastDrawSignature) {
+    return;
+  }
+  const changed = paintStock(
     ed,
     props.plan,
     (id, b) => {
@@ -141,8 +169,9 @@ function draw() {
     },
     colors,
   );
+  lastDrawSignature = signature;
   select(selected.value.map((p) => p.id));
-  scene.redraw();
+  if (force || changed) scene.redraw();
 }
 ed.on("selectionChange", () => {
   const valid = new Set(visible.value.map((p) => p.id));
@@ -153,7 +182,7 @@ ed.on("selectionChange", () => {
   }
   ids.value = next;
 });
-watch([stock, band, filter], draw);
+watch([stock, band, filter], () => draw(false));
 /**
  * 切换售控视图当前显示的楼层区域。
  *
@@ -163,7 +192,7 @@ function switchArea(i: number) {
   area.value = i;
   ed.switchArea(i);
   mode(false);
-  draw();
+  draw(true);
   message.value = "";
 }
 /**
@@ -191,7 +220,7 @@ async function update(release: boolean) {
 }
 onMounted(async () => {
   mode(false);
-  draw();
+  draw(true);
   await scene.mount(host.value!);
   if (!scene.ready.value) message.value = scene.tooltip.value;
 });

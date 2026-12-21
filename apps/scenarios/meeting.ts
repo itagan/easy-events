@@ -1,5 +1,5 @@
 import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
-import { createViewer } from "@itagan/venue-engine";
+import { validateVenueDocument } from "@itagan/venue-engine";
 
 export type FurnitureKind =
   | "ROUND_TABLE"
@@ -339,6 +339,7 @@ export function meetingDocument(
   }
   for (const id of status.keys())
     if (!ids.has(id)) throw new RangeError("席位状态引用不存在");
-  createViewer(doc).destroy();
+  const validationError = validateVenueDocument(doc);
+  if (validationError) throw new RangeError(validationError);
   return doc;
 }

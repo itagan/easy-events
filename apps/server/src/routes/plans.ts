@@ -3,6 +3,7 @@ import { groupIssue } from "@ep/scenarios/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import { toVenueDocument, type Plan } from "@itagan/venue-engine";
+import { isVenueError } from "@itagan/venue-engine/scene";
 import { requireAdmin } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
@@ -27,6 +28,12 @@ function checkedDocument(plan: Plan) {
   try {
     return toVenueDocument(plan);
   } catch (error) {
+    if (isVenueError(error)) {
+      throw new ApiError(422, "VALIDATION_FAILED", error.message, {
+        sdkErrorCode: error.code,
+        ...(error.context ? { context: error.context } : {}),
+      });
+    }
     throw new ApiError(422, "VALIDATION_FAILED", error instanceof Error ? error.message : "座位图无效");
   }
 }
@@ -91,7 +98,7 @@ plansRoute.put("/:planId", async (c) => {
   if (!body?.plan || body.plan.id !== planId) {
     throw new ApiError(422, "VALIDATION_FAILED", "路径 planId 与正文 plan.id 不一致");
   }
-  checkedDocument(body.plan);
+  const planDoc = checkedDocument(body.plan);
   if (!Array.isArray(body.bindings))
     throw new ApiError(422, "VALIDATION_FAILED", "场次列表格式无效");
 
@@ -125,7 +132,6 @@ plansRoute.put("/:planId", async (c) => {
          revision = VALUES(revision)`,
       [planId, body.plan.name || planId, JSON.stringify(body.plan), updatedRev],
     );
-    const planDoc = checkedDocument(body.plan);
     await syncVenuePlaces(conn, planId, planDoc);
 
     const bindings = body.bindings;

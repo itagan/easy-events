@@ -1,14 +1,11 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { diffMarkers, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import { diffMarkers, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
+import { seatMapCacheBudget } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle } from "./port";
 
 /** 选座页和大场景基准共用的单实例缓存上限，单位为字节。 */
-export const seatMapCacheBudget = {
-  overviewBytes: 4 * 1024 ** 2,
-  rowBytes: 12 * 1024 ** 2,
-  stampBytes: 2 * 1024 ** 2,
-} as const;
+export { seatMapCacheBudget };
 
 /**
  * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（自适应渲染档位 + Schema v2 迁移）。
@@ -30,6 +27,7 @@ export function attachMap(
   let disposed = false;
   let state = initial;
   let appliedStyles: ReadonlyMap<string, string> | undefined;
+  let appliedSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
   let appliedImages: PaintState["underlayImages"];
   let appliedMarkers = new Map<string, VenueMarker>();
   const standing = new Set(
@@ -52,31 +50,6 @@ export function attachMap(
   }
 
   /**
-   * 计算前后两帧席位样式映射的增量差异补丁。
-   *
-   * @param prev 上一帧样式映射
-   * @param next 当前帧样式映射
-   * @returns 增量补丁数组
-   */
-  function diffStyles(
-    prev: ReadonlyMap<string, string>,
-    next: ReadonlyMap<string, string>,
-  ): Array<[string, SeatVisualState | null]> {
-    const changes: Array<[string, SeatVisualState | null]> = [];
-    for (const [id, colorKey] of next) {
-      if (prev.get(id) !== colorKey) {
-        changes.push([id, { colorKey }]);
-      }
-    }
-    for (const id of prev.keys()) {
-      if (!next.has(id)) {
-        changes.push([id, null]);
-      }
-    }
-    return changes;
-  }
-
-  /**
    * 根据变更标志向查看器同步调色板、席位状态补丁及当前选区。
    *
    * @param paletteChanged 调色板是否变化
@@ -95,15 +68,17 @@ export function attachMap(
       v.setPalette(state.palette);
     }
     if (stylesChanged) {
-      if (!appliedStyles) {
-        v.setSeatStates(toVisualStates(state.styles));
-      } else {
-        const changes = diffStyles(appliedStyles, state.styles);
+      const nextStates = toVisualStates(state.styles);
+      if (!appliedSeatStates) {
+        v.setSeatStates(nextStates);
+      } else if (appliedStyles !== state.styles) {
+        const changes = diffSeatStates(appliedSeatStates, nextStates);
         if (changes.length > 0) {
           v.patchSeatStates(changes);
         }
       }
       appliedStyles = state.styles;
+      appliedSeatStates = nextStates;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
     /**

@@ -1,5 +1,6 @@
 import { watch, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { createScene } from "@itagan/venue-engine/editor";
+import { editorCacheBudget } from "../../../config/viewer-budget";
 import type { Editor, VueBindings } from "./editor";
 
 /**
@@ -12,7 +13,7 @@ import type { Editor, VueBindings } from "./editor";
 export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   const instance = createScene(ed, {
     /** 概览和座位行分开限额，切换到细节后释放全场贴图。 */
-    cacheBudget: { overviewBytes: 16 * 1024 ** 2, rowBytes: 12 * 1024 ** 2, releaseInactive: true },
+    cacheBudget: editorCacheBudget,
     labels: {
       companion: "伴",
       emptyBlock: "空",
@@ -33,26 +34,16 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
     redraw,
     { deep: false },
   );
-  watch(
-    () =>
-      area.value.blocks.map((b) => [
-        b.x,
-        b.y,
-        b.rotation,
-        b.name,
-        b.color,
-        b.band,
-        b.capacity,
-        b.objectType,
-        b.tableShape,
-        b.fontSize,
-        b.section,
-        b.polygon,
-        b.mirrored,
-      ]),
-    redraw,
-  );
-  watch(() => plan.value.bands.map((b) => b.color), redraw);
+  // 用轻量标量签名替代全排块二维数组深比较，避免大场馆每次响应变更分配大量临时数组。
+  watch(() => {
+    let sig = "";
+    for (const b of area.value.blocks) {
+      const poly = b.polygon ? b.polygon.map((p) => `${p.x},${p.y}`).join(",") : "";
+      sig += `${b.id}:${b.x},${b.y},${b.rotation},${b.name},${b.color},${b.band},${b.capacity},${b.objectType},${b.tableShape},${b.fontSize},${b.section},${poly},${b.mirrored}|`;
+    }
+    return sig;
+  }, redraw);
+  watch(() => plan.value.bands.map((b) => b.color).join(","), redraw);
 
   onMounted(() => scene.mount(host.value!));
   onBeforeUnmount(scene.destroy);
