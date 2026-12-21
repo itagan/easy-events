@@ -3,6 +3,13 @@ import { diffMarkers, migrateVenueDocument, type VenueMarker } from "@itagan/ven
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import type { PaintState, SeatMapHandle } from "./port";
 
+/** 选座页和大场景基准共用的单实例缓存上限，单位为字节。 */
+export const seatMapCacheBudget = {
+  overviewBytes: 4 * 1024 ** 2,
+  rowBytes: 12 * 1024 ** 2,
+  stampBytes: 2 * 1024 ** 2,
+} as const;
+
 /**
  * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（compact 模式 + Schema v2 迁移）。
  */
@@ -146,6 +153,7 @@ export function attachMap(
     const normalized = migrateVenueDocument(doc);
     const current: Viewer = createSceneViewer(normalized, {
       preset: "performance",
+      cacheBudget: seatMapCacheBudget,
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
       onTexturePressure() {

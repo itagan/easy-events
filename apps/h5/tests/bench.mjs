@@ -39,8 +39,8 @@ writeFileSync(
   `import { toVenueDocument } from "@itagan/venue-engine";
 import { block } from "@itagan/venue-engine/layout";
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
-import { attachMap } from "/@fs${join(repoRoot, "apps/h5/src/map/pixi.ts")}";
-window.__sdk = { attachMap, toVenueDocument, block, createSceneViewer };
+import { attachMap, seatMapCacheBudget } from "/@fs${join(repoRoot, "apps/h5/src/map/pixi.ts")}";
+window.__sdk = { attachMap, seatMapCacheBudget, toVenueDocument, block, createSceneViewer };
 `,
 );
 
@@ -68,7 +68,7 @@ try {
   await page.waitForFunction(() => Boolean(window.__sdk), null, { timeout: 15000 });
 
   const results = await page.evaluate(async (targetScales) => {
-    const { toVenueDocument, block, createSceneViewer } = window.__sdk;
+    const { toVenueDocument, block, createSceneViewer, seatMapCacheBudget } = window.__sdk;
 
     function makePlan(targetSeats) {
       const cols = 25;
@@ -110,11 +110,21 @@ try {
       let painted = 0;
       const viewer = createSceneViewer(doc, {
         preset: "performance",
+        cacheBudget: seatMapCacheBudget,
         markers: { labelMode: "external" },
         onPaint() { painted++; },
       });
       await viewer.mount(host);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const checkBudget = () => {
+        const { limits, overviewBytes, rowBytes, staticCanvasBytes } = viewer.textureBudget();
+        if (limits.overviewBytes !== 4 * 1024 ** 2 || limits.rowBytes !== 12 * 1024 ** 2 ||
+            limits.stampBytes !== 2 * 1024 ** 2 || overviewBytes > limits.overviewBytes ||
+            rowBytes > limits.rowBytes || staticCanvasBytes > limits.stampBytes)
+          throw Error("画布缓存超出场景预算");
+        return { overviewBytes, rowBytes, staticCanvasBytes };
+      };
+      const initialCache = checkBudget();
       const mountMs = +(performance.now() - t1).toFixed(1);
 
       const t2 = performance.now();
@@ -186,8 +196,9 @@ try {
         await settle();
         if (!viewer.projectLabels().some(l => l.id === first && l.text === "首")) throw Error("屏外提示更新丢失");
       }
+      const focusedCache = checkBudget();
       viewer.destroy();
-      out.push({ seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs, markerP95, offscreenDraws, foregroundPaints });
+      out.push({ initialCache, focusedCache, seats: doc.seats.length, projectMs, mountMs, fullStateMs, patchMs, selectMs, markerP95, offscreenDraws, foregroundPaints });
     }
 
     // 20x rapid mount/destroy resource cleanup check
@@ -265,7 +276,10 @@ try {
   }), true);
   assert.equal(results.leftoverCanvas, 0, "Expected 0 leftover canvas elements after 20 mount/destroy cycles");
   console.log("H5 PixiViewer Benchmark (Chrome 390x844 headless):");
-  console.table(results.out);
+  console.table(results.out.map(({ initialCache, focusedCache, ...timings }) => timings));
+  console.table(results.out.map(({ seats, initialCache, focusedCache }) => ({
+    seats, initialOverviewBytes: initialCache.overviewBytes, ...focusedCache,
+  })));
   console.log(`20x mount/destroy leftover canvases: ${results.leftoverCanvas}`);
 } finally {
   await browser.close();

@@ -11,6 +11,8 @@ import type { Editor, VueBindings } from "./editor";
  */
 export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   const instance = createScene(ed, {
+    /** 概览和座位行分开限额，切换到细节后释放全场贴图。 */
+    cacheBudget: { overviewBytes: 16 * 1024 ** 2, rowBytes: 12 * 1024 ** 2, releaseInactive: true },
     labels: {
       companion: "伴",
       emptyBlock: "空",
@@ -19,9 +21,9 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
     },
   });
   const scene = instance as VueBindings<typeof instance>;
-  const { redraw, clearHover, clearPolygon, space } = scene;
+  const { redraw, clearHover, space } = scene;
   const { area, preview, plan, shapes, tool, chosen } = ed;
-  watch(preview, clearPolygon);
+  watch(preview, () => instance.toolkit.sync());
   watch([tool, ed.brush, ed.band, shapes, space, preview], clearHover);
   watch([ed.brush, ed.band], () => {
     ed.brushCount.value = 0;

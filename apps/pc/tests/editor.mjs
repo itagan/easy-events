@@ -88,6 +88,7 @@ try {
     ],
   );
   await button("绘制座位排");
+  await page.locator('canvas[data-venue-tool="rows"]').waitFor();
   await page.getByLabel("精确绘制排数").fill("4");
   await page.getByLabel("精确绘制首排座数").fill("11");
   await page.screenshot({ path: output + "precise-rows.png" });
@@ -169,6 +170,7 @@ try {
   const ticks = page.locator(".axes g");
   assert.ok((await ticks.count()) > 5);
   await button("两点测距 (M)");
+  await page.locator('canvas[data-venue-tool="measure"]').waitFor();
   await page.mouse.click(340, 385);
   await page.mouse.click(490, 385);
   const result = page.locator(".measure-panel strong");
