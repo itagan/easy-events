@@ -39,7 +39,8 @@ writeFileSync(
   `import { toVenueDocument } from "@itagan/venue-engine";
 import { block } from "@itagan/venue-engine/layout";
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
-window.__sdk = { toVenueDocument, block, createSceneViewer };
+import { attachMap } from "/@fs${join(repoRoot, "apps/h5/src/map/pixi.ts")}";
+window.__sdk = { attachMap, toVenueDocument, block, createSceneViewer };
 `,
 );
 
@@ -48,6 +49,7 @@ const server = await createServer({
   root: tempDir,
   resolve: {
     alias: {
+      "@itagan/venue-engine/scene": join(sdkDist, "scene.js"),
       "@itagan/venue-engine/layout": join(sdkDist, "layout.js"),
       "@itagan/venue-engine/profiles": join(sdkDist, "profiles.js"),
       "@itagan/venue-engine": join(sdkDist, "index.js"),
@@ -165,10 +167,50 @@ try {
       v.destroy();
     }
     const leftoverCanvas = host.querySelectorAll("canvas").length;
+    // 经过真实 H5 适配器挂载合成底图，移除底图后保留购物车标记。
+    const image = document.createElement("canvas");
+    const ctx = image.getContext("2d");
+    ctx.fillStyle = "#ff00ff";
+    ctx.fillRect(0, 0, image.width, image.height);
+    const seat = smallDoc.seats[0];
+    smallDoc.underlays = [{ floorId: seat.floorId, url: "local", width: 100, depth: 100 }];
+    const state = { palette: smallDoc.presentation.palette, selected: [seat.id], styles: new Map() };
+    let map, pins = [];
+    await new Promise((ready, fail) => {
+      map = window.__sdk.attachMap(host, smallDoc, { ...state, underlayImages: new Map([["local", image]]) },
+        () => {}, ready, fail, undefined, items => { pins = items; });
+    });
+    map.focus(seat.id);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__plan = { map, state, getPin: () => pins[0]?.id, expected: "selection:" + seat.id };
 
     return { out, leftoverCanvas };
   }, scales);
 
+  const sample = async () => {
+    const png = await page.screenshot({clip:{x:5,y:5,width:1,height:1}});
+    return page.evaluate(async src => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return [...ctx.getImageData(0,0,1,1).data].slice(0,3);
+    }, "data:image/png;base64," + png.toString("base64"));
+  };
+  assert.deepEqual(await sample(), [255,0,255]);
+  await page.evaluate(async () => {
+    const { map, state } = window.__plan;
+    map.update(state);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  assert.notDeepEqual(await sample(), [255,0,255]);
+  assert.equal(await page.evaluate(() => {
+    const { map, getPin, expected } = window.__plan;
+    const retained = getPin() === expected;
+    map.destroy();
+    return retained && !document.querySelector("#host canvas");
+  }), true);
   assert.equal(results.leftoverCanvas, 0, "Expected 0 leftover canvas elements after 20 mount/destroy cycles");
   console.log("H5 PixiViewer Benchmark (Chrome 390x844 headless):");
   console.table(results.out);

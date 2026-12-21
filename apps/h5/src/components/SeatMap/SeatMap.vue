@@ -3,10 +3,11 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { attachMap } from "../../map/pixi";
-import type { SeatMapHandle } from "../../map/port";
+import type { PaintState, SeatMapHandle } from "../../map/port";
 
 const props = defineProps<{
   document: VenueDocument;
+  underlayImages?: PaintState["underlayImages"];
   snapshotKey: string;
   palette: readonly { id: string; color: string }[];
   styles: ReadonlyMap<string, string>;
@@ -48,6 +49,7 @@ async function mountViewer() {
     hostEl.value,
     props.document,
     {
+      underlayImages: props.underlayImages,
       palette: props.palette,
       styles: props.styles,
       selected: props.selected,
@@ -81,9 +83,9 @@ watch(
 );
 
 watch(
-  () => [props.palette, props.styles, props.selected] as const,
-  ([palette, styles, selected]) => {
-    handle?.update({ palette, styles, selected });
+  () => [props.palette, props.styles, props.selected, props.underlayImages] as const,
+  ([palette, styles, selected, underlayImages]) => {
+    handle?.update({ palette, styles, selected, underlayImages });
   },
 );
 

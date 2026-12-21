@@ -22,6 +22,7 @@ export function attachMap(
   let disposed = false;
   let state = initial;
   let appliedStyles: ReadonlyMap<string, string> | undefined;
+  let appliedImages: PaintState["underlayImages"];
   let appliedSelectedKey = "";
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
@@ -76,6 +77,11 @@ export function attachMap(
   function render(paletteChanged: boolean, stylesChanged: boolean) {
     const v = viewer;
     if (!v || disposed) return;
+    // 底图异步就绪或移除时只更新背景，保留选座和当前视口。
+    if (state.underlayImages !== appliedImages) {
+      v.setUnderlayImages(state.underlayImages ?? new Map());
+      appliedImages = state.underlayImages;
+    }
     if (paletteChanged) {
       v.setPalette(state.palette);
     }
