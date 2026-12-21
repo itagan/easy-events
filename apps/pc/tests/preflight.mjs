@@ -28,6 +28,7 @@ try {
   page.setDefaultTimeout(6000);
   await page.addInitScript(
     ({ plan, invalid, valid }) => {
+      localStorage.setItem("ep_pc_h5_origin", "http://127.0.0.1:5176");
       localStorage.setItem("ep.plans.v1", JSON.stringify([plan]));
       localStorage.setItem(
         "ep.shows.v1." + plan.id,
@@ -47,6 +48,16 @@ try {
   await picker.click();
   await page.getByRole("option", { name: new RegExp(valid.name) }).click();
   await url.waitFor();
+  const open = page.getByRole("link", { name: "在 H5 打开" });
+  assert.equal(new URL(await open.getAttribute("href")).origin, "http://127.0.0.1:5181");
+  assert.equal(await page.evaluate(() => localStorage.getItem("ep_pc_h5_origin")), null);
+  const origin = page.getByPlaceholder("http://127.0.0.1:5181");
+  await origin.fill("http://127.0.0.1:54181");
+  await origin.press("Tab");
+  await page.waitForSelector('a.open-link[href^="http://127.0.0.1:54181/"]');
+  await origin.fill("");
+  await origin.press("Tab");
+  await page.waitForSelector('a.open-link[href^="http://127.0.0.1:5181/"]');
   await picker.click();
   await page.getByRole("option", { name: new RegExp(invalid.name) }).click();
   await list.getByRole("button", { name: "定位", exact: true }).click();

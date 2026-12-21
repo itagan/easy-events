@@ -13,9 +13,9 @@ npm run dev:h5
 ```
 
 打开内置浏览器或移动端调试工具访问：
-- **小剧院（直接选座模式）**：`http://localhost:5181/#/shows/demo-a/seats`
-- **大型体育场（先看台后选座模式）**：`http://localhost:5181/#/shows/demo-b/seats`
-- **WebGL 降级列表模式演示**：`http://localhost:5181/#/shows/demo-a/seats?mockFailWebgl=1`
+- **小剧院（直接选座模式）**：`http://127.0.0.1:5181/#/shows/demo-a/seats`
+- **大型体育场（先看台后选座模式）**：`http://127.0.0.1:5181/#/shows/demo-b/seats`
+- **WebGL 降级列表模式演示**：`http://127.0.0.1:5181/#/shows/demo-a/seats?mockFailWebgl=1`
 
 ## 环境变量
 

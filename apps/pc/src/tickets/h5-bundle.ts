@@ -1,4 +1,5 @@
 import { findStandingOverlaps as detectStandingOverlaps, summarizeVenueEntities, toVenueDocument, type Plan } from "@itagan/venue-engine";
+import { DEFAULT_H5_ORIGIN } from "../../../../config/h5-preview";
 import type { Show } from "./sales";
 
 export interface PcH5Bundle {
@@ -77,7 +78,7 @@ export async function encodeH5Bundle(bundle: PcH5Bundle): Promise<string> {
   return "raw_" + toBase64Url(raw);
 }
 
-export const DEFAULT_H5_ORIGIN = "http://127.0.0.1:5176";
+export { DEFAULT_H5_ORIGIN };
 
 export async function buildH5PreviewUrl(
   bundle: PcH5Bundle,

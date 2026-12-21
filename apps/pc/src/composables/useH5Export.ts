@@ -101,9 +101,10 @@ export function useH5Export(options: UseH5ExportOptions) {
       show: selectedShow,
     };
     if (findings.value.some((f) => f.blocking)) return;
-    const url = await buildH5PreviewUrl(bundle, h5Origin.value, h5Target.value);
+    const origin = h5Origin.value.trim() || envH5Origin;
+    const url = await buildH5PreviewUrl(bundle, origin, h5Target.value);
     if (request !== exportRequest) return;
-    saveStoredH5Origin(h5Origin.value);
+    saveStoredH5Origin(origin === envH5Origin ? "" : origin);
     h5Json.value = JSON.stringify(bundle, null, 2);
     h5Url.value = url;
     const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
