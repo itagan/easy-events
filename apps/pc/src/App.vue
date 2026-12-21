@@ -50,6 +50,9 @@ import {
   X,
   Accessibility,
 } from "@lucide/vue";
+import CanvasContextMenu, {
+  type ContextMenuItem,
+} from "./components/CanvasContextMenu/CanvasContextMenu.vue";
 import EditorDialog from "./components/EditorDialog/EditorDialog.vue";
 import EditorToolbarLayout from "./components/EditorToolbarLayout/EditorToolbarLayout.vue";
 import { buildToolbarItems } from "./components/EditorToolbarLayout/config";
@@ -95,7 +98,7 @@ import VenueMinimap from "./components/VenueMinimap/VenueMinimap.vue";
 import { useScene } from "./scene";
 import { type Block } from "@itagan/venue-engine";
 import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan, rowCount, rowMode, rowIndex, rowText } from "@itagan/venue-engine/layout";
-import { world } from "@itagan/venue-engine/geometry";
+import { local, world } from "@itagan/venue-engine/geometry";
 import type { Finding } from "./tickets/preflight";
 import type { Plan } from "@itagan/venue-engine";
 import { useData, type Workspace } from "./data";
@@ -208,6 +211,7 @@ const {
   moveCenter,
   measurement,
   focusSelection,
+  pick,
   zoom,
   fit,
   scale,
@@ -788,6 +792,142 @@ async function back() {
 }
 /** 左侧工具栏按钮配置清单 */
 const toolbarItems = buildToolbarItems(tools);
+const isMac =
+  typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
+const modKey = isMac ? "⌘" : "Ctrl+";
+const ctxMenu = ref({
+  visible: false,
+  x: 0,
+  y: 0,
+  width: 0,
+  height: 0,
+});
+function closeCanvasMenu() {
+  if (ctxMenu.value.visible) ctxMenu.value.visible = false;
+}
+function hitBlockAt(wx: number, wy: number): string | undefined {
+  const list = ed.shapes.value;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const { b, w, h, cy, list: seatList } = list[i];
+    const lp = local(b, { x: wx, y: wy });
+    const halfW = (w || 0) / 2;
+    const halfH = (h || 0) / 2;
+    if (
+      Math.abs(lp.x) <= halfW + 8 &&
+      Math.abs(lp.y - (cy || 0)) <= halfH + 8
+    ) {
+      return b.id;
+    }
+    if (
+      seatList.some((s) => Math.hypot(s.x - wx, s.y - wy) <= 13)
+    ) {
+      return b.id;
+    }
+  }
+  return undefined;
+}
+function openCanvasMenu(e: MouseEvent) {
+  if (
+    preview.value ||
+    busy() ||
+    pathDraft.value ||
+    tickets.value ||
+    ringOpen.value ||
+    opening.value ||
+    saving.value ||
+    help.value ||
+    manage.value ||
+    gallery.value
+  )
+    return;
+  const el = host.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const wx = (sx - camera.value.x) / camera.value.scale;
+  const wy = (sy - camera.value.y) / camera.value.scale;
+
+  if (tool.value === "seat") {
+    const seatId = pick({
+      pointerId: 0,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      button: e.button,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+    });
+    if (seatId && !ids.value.includes(seatId)) {
+      ed.select([seatId]);
+    } else if (!seatId) {
+      ed.select([]);
+    }
+  } else {
+    const blockId = hitBlockAt(wx, wy);
+    if (blockId) {
+      if (!ids.value.includes(blockId)) {
+        ed.select([blockId]);
+      }
+    } else {
+      ed.select([]);
+    }
+  }
+
+  ctxMenu.value = {
+    visible: true,
+    x: sx,
+    y: sy,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+const ctxMenuItems = computed<ContextMenuItem[]>(() => {
+  const hasSelection = ids.value.length > 0;
+  if (hasSelection) {
+    return [
+      { id: "duplicate", label: "复制", shortcut: `${modKey}D` },
+      { id: "focus", label: "聚焦到选区", shortcut: "F" },
+      { id: "sep-1", separator: true },
+      { id: "delete", label: "删除", shortcut: "Delete", danger: true },
+    ];
+  }
+  return [
+    { id: "fit", label: "适应屏幕" },
+    {
+      id: "selectAll",
+      label: tool.value === "seat" ? "全选座位" : "全选当前楼层",
+      shortcut: `${modKey}A`,
+    },
+    { id: "sep-1", separator: true },
+    {
+      id: "undo",
+      label: "撤销",
+      shortcut: `${modKey}Z`,
+      disabled: past.value.length === 0,
+    },
+    {
+      id: "redo",
+      label: "重做",
+      shortcut: isMac ? "⇧⌘Z" : "Ctrl+Shift+Z",
+      disabled: future.value.length === 0,
+    },
+  ];
+});
+function runCanvasMenuAction(id: string) {
+  if (id === "duplicate") ed.duplicate();
+  else if (id === "focus") focusSelection();
+  else if (id === "delete") ed.remove();
+  else if (id === "fit") fit();
+  else if (id === "selectAll") {
+    ed.select(
+      tool.value === "seat"
+        ? ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id))
+        : area.value.blocks.map((b) => b.id),
+    );
+  } else if (id === "undo") history(false);
+  else if (id === "redo") history(true);
+}
+
 /**
  * 注册全局编辑器快捷键与离开确认监听。
  */
@@ -830,6 +970,7 @@ useEditorShortcuts({
     return true;
   },
   onEscapeAll: () => {
+    closeCanvasMenu();
     gallery.value = false;
     cancel();
     help.value = false;
@@ -1305,7 +1446,22 @@ function restoreSeats(key?: string) {
         @open-help="help = true"
       />
       <div key="board" class="board" :class="{ ruled: rulers && !preview }">
-        <div class="hall" ref="host" aria-label="场馆画布"></div>
+        <div
+          class="hall"
+          ref="host"
+          aria-label="场馆画布"
+          @contextmenu.prevent="openCanvasMenu"
+        ></div>
+        <CanvasContextMenu
+          :visible="ctxMenu.visible"
+          :x="ctxMenu.x"
+          :y="ctxMenu.y"
+          :container-width="ctxMenu.width"
+          :container-height="ctxMenu.height"
+          :items="ctxMenuItems"
+          @select="runCanvasMenuAction"
+          @close="closeCanvasMenu"
+        />
         <svg
           v-if="fillDots"
           style="
