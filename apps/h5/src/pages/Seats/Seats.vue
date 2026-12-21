@@ -227,6 +227,11 @@ async function handlePlacePick(placeId: string) {
     }
   }
 
+  if (store.priceFilter !== "all" && place.styleId !== store.priceFilter && !existing) {
+    showToast("当前已筛选价位区，请切换筛选或选择高亮席位");
+    return;
+  }
+
   const opts = priceOptions(store.show, place.styleId);
   if (!opts.length) {
     showToast("该价位区暂未关联可售票种");
@@ -602,6 +607,8 @@ async function handleSimClaim() {
           :inventory-map="store.inventoryMap"
           :price-filter="store.priceFilter"
           :seats-by-entity="store.places.seatsByEntity"
+          :floor-id="store.activeFloorId"
+          hide-floor-pills
           @select-zone="handleZoneSelect"
         />
 
