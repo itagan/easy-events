@@ -175,14 +175,15 @@ try {
     const seat = smallDoc.seats[0];
     smallDoc.underlays = [{ floorId: seat.floorId, url: "local", width: 100, depth: 100 }];
     const state = { palette: smallDoc.presentation.palette, selected: [seat.id], styles: new Map() };
+    const picked = [];
     let map, pins = [];
     await new Promise((ready, fail) => {
       map = window.__sdk.attachMap(host, smallDoc, { ...state, underlayImages: new Map([["local", image]]) },
-        () => {}, ready, fail, undefined, items => { pins = items; });
+        id => picked.push(id), ready, fail, undefined, items => { pins = items; });
     });
     map.focus(seat.id);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.__plan = { map, state, getPin: () => pins[0]?.id, expected: "selection:" + seat.id };
+    window.__plan = { map, state, picked, pin: () => pins[0], getPin: () => pins[0]?.id, expected: "selection:" + seat.id };
 
     return { out, leftoverCanvas };
   }, scales);
@@ -199,6 +200,12 @@ try {
     }, "data:image/png;base64," + png.toString("base64"));
   };
   assert.deepEqual(await sample(), [255,0,255]);
+  const pin = await page.evaluate(() => window.__plan.pin());
+  assert.equal(pin.interactive, true);
+  await page.mouse.click(pin.x, pin.y);
+  assert.deepEqual(await page.evaluate(() => window.__plan.picked), [
+    await page.evaluate(() => window.__plan.state.selected[0]),
+  ]);
   await page.evaluate(async () => {
     const { map, state } = window.__plan;
     map.update(state);

@@ -1,5 +1,5 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { migrateVenueDocument } from "@itagan/venue-engine/scene";
+import { diffMarkers, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import type { PaintState, SeatMapHandle } from "./port";
 
@@ -23,7 +23,7 @@ export function attachMap(
   let state = initial;
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let appliedImages: PaintState["underlayImages"];
-  let appliedSelectedKey = "";
+  let appliedMarkers = new Map<string, VenueMarker>();
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -97,20 +97,27 @@ export function attachMap(
       appliedStyles = state.styles;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
-    const selKey = JSON.stringify(nextSelected);
-    if (selKey !== appliedSelectedKey) {
-      appliedSelectedKey = selKey;
-      v.select(nextSelected);
-      /**
-       * 序号始终对应购物车的座位顺序。只投影已选座位，站区继续按数量购买。
-       */
-      v.setMarkers(nextSelected.map((id, index) => ({
-        id: "selection:" + id,
+    /**
+     * 座位 ID 是稳定身份，序号随购物车重排。只提交增删和顺序变化的标记，
+     * 点击序号与点击对应座位走同一套业务校验。
+     */
+    const next = new Map<string, VenueMarker>();
+    nextSelected.forEach((id, index) => {
+      const key = "selection:" + id;
+      next.set(key, {
+        id: key,
         anchor: { kind: "seat", id },
         label: String(index + 1),
         style: "selection",
         priority: -index,
-      })));
+        interactive: true,
+      });
+    });
+    const changes = diffMarkers(appliedMarkers, next);
+    if (changes.length) {
+      v.patchMarkers(changes);
+      v.select(nextSelected);
+      appliedMarkers = next;
     }
   }
 
@@ -122,6 +129,7 @@ export function attachMap(
     disposed = true;
     for (const off of offs) off();
     offs = [];
+    appliedMarkers.clear();
     onMarkers?.([]);
     viewer?.destroy();
     viewer = undefined;
@@ -170,9 +178,12 @@ export function attachMap(
     }
     render(true, true);
     offs.push(
-      current.onPick((id) => {
-        if (!disposed && (current.getSeat(id) || standing.has(id))) {
-          onPlace(id);
+      current.onPickTarget((hit) => {
+        if (disposed) return;
+        if (hit.kind === "marker") {
+          if (hit.anchor.kind === "seat") onPlace(hit.anchor.id);
+        } else if (hit.kind === "seat" || standing.has(hit.id)) {
+          onPlace(hit.id);
         }
       }),
     );

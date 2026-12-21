@@ -82,3 +82,5 @@ git status --short --branch
 H5 在 `apps/h5/src/map/pixi.ts` 动态加载 `@itagan/venue-engine/profiles`，选用 `performance` 预设。入参顺序来自已选座位列表，不含站区数量。引擎按楼层和视口过滤，返回 CSS 像素位置，SeatMap 将其投影为不拦截点击的序号。序号只表示选座顺序，不改变席号、价格、状态或订单。清空购物车同步移除标记。自动化用 `demo-a` 验证双人推荐、标记和清空，`npm run bench:h5` 记录两条标记中更新一条至下一帧的 P95。
 
 SeatMap 可通过 `underlayImages` 传入与文档 URL 对应的已解码图片。宿主替换 Map 时，适配器只刷新背景，省略属性可清空图片。默认场次不会下载外部资源。H5 压测另用合成底图检查实际像素、清空后的选座序号及画布释放。
+
+选座序号使用稳定标记 ID 和独立的购物车顺序，`diffMarkers` 只提交增删与重排变化。`onPickTarget` 将序号锚点和直接点座统一交给 onPlace。站区继续按实体 ID 处理。H5 压测在真实适配器上额外点击底图上方的序号，检查只回传一次对应席位 ID。
