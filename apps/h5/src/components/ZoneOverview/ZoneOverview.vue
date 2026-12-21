@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { isCustomEntityKind } from "@itagan/venue-engine/scene";
 import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
 import type { ZoneSummary } from "../../domain/places";
 import type { PlaceInventory } from "../../domain/cart";
@@ -93,13 +94,33 @@ function zoneColor(zone: ZoneSummary): string {
   return bandMap.value.get(zone.styleId)?.color || "#10b981";
 }
 
+const entityById = computed(
+  () => new Map((props.document?.entities ?? []).map((e) => [e.id, e])),
+);
+
+/**
+ * 读取实体 extension.fields 中结构化的视角提示（若为非空字符串）。
+ */
+function extensionViewHint(entityId: string): string | undefined {
+  const fields = entityById.value.get(entityId)?.extension?.fields;
+  if (!fields || typeof fields !== "object") return undefined;
+  const raw = (fields as Record<string, unknown>).viewHint;
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  const level = (fields as Record<string, unknown>).viewLevel;
+  if (typeof level === "string" && level.trim()) return level.trim();
+  return undefined;
+}
+
 /**
  * 返回看台的观演视角简短提示文案。
+ * 优先读取实体 `extension.fields` 的视角元数据，缺省时回退到名称启发式判断。
  *
  * @param zone 看台摘要数据
  * @returns 视角提示文案
  */
 function zoneViewHint(zone: ZoneSummary): string {
+  const explicit = extensionViewHint(zone.entityId);
+  if (explicit) return explicit;
   if (zone.kind === "standing") return "近距摇滚";
   const name = zone.name || "";
   if (name.includes("SVIP") || name.includes("VIP") || name.includes("内场")) {
@@ -143,7 +164,12 @@ interface DynamicShape {
 const dynamicMap = computed(() => {
   const entities = (props.document?.entities ?? []).filter(
     (e) =>
-      (e.kind === "stage" || e.kind === "standing" || e.kind === "rows") &&
+      (e.kind === "stage" ||
+        e.kind === "standing" ||
+        e.kind === "rows" ||
+        e.kind === "table" ||
+        isCustomEntityKind(e.kind) ||
+        zoneById.value.has(e.id)) &&
       (svgFloorId.value === "all" || e.floorId === svgFloorId.value),
   );
   if (entities.length === 0) {
@@ -177,7 +203,7 @@ const dynamicMap = computed(() => {
       h,
       rotation: e.rotation,
       label: shortLabel(e.name || ""),
-      isStage: e.kind === "stage",
+      isStage: e.kind === "stage" || (isCustomEntityKind(e.kind) && e.kind.includes("stage")),
       zone: zoneById.value.get(e.id),
     };
   });

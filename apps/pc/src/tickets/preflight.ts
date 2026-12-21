@@ -1,5 +1,6 @@
 import { numberConflict, seats } from "@itagan/venue-engine/core";
 import { findStandingOverlaps, toVenueDocument, type Plan } from "@itagan/venue-engine";
+import { checkClearance, toSpatialVolumes } from "@itagan/venue-engine/scene";
 import { groupProblems } from "@ep/scenarios/performance";
 import { priceOptions, type Show } from "./sales";
 
@@ -11,6 +12,11 @@ export interface Finding {
   blocking?: boolean;
 }
 
+export interface InspectShowOptions {
+  /** 可选：启用实体水平净距检查的最小净距阈值（单位：米），仅输出非阻塞提示。 */
+  minClearanceMeters?: number;
+}
+
 /**
  * 在导出或发布场次前对座位图与票务规则执行完整性预检。
  *
@@ -18,7 +24,7 @@ export interface Finding {
  * @param show 待校验的场次售票配置
  * @returns 发现的问题清单（含阻塞项与可定位坐标信息）
  */
-export function inspectShow(plan: Plan, show: Show) {
+export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions) {
   const doc = toVenueDocument(plan);
   const findings: Finding[] = [];
   for (const issue of findStandingOverlaps(doc)) {
@@ -100,6 +106,31 @@ export function inspectShow(plan: Plan, show: Show) {
           blocking: true,
         });
       }
+    }
+  }
+  if (options?.minClearanceMeters != null && options.minClearanceMeters > 0) {
+    const entityById = new Map(doc.entities.map((e) => [e.id, e]));
+    // 2D Plan 投影实体不含 height，toSpatialVolumes 会产出 baseY === topY（height=0），
+    // 当前 SDK checkClearance 会因垂直区间未相交而跳过；此处补齐最小 1m 虚拟高度以启用水平净距检查。
+    const volumes = toSpatialVolumes(doc.entities).map((v) => {
+      const baseY = v.baseY ?? 0;
+      const topY = v.topY ?? baseY;
+      return topY > baseY ? v : { ...v, baseY, topY: baseY + 1 };
+    });
+    const clearanceIssues = checkClearance(volumes, options.minClearanceMeters);
+    for (const issue of clearanceIssues) {
+      const a = entityById.get(issue.aId);
+      const b = entityById.get(issue.bId);
+      const floor = plan.areas.findIndex((area) => area.id === (issue.floorId ?? a?.floorId));
+      const aName = a?.name || issue.aId;
+      const bName = b?.name || issue.bId;
+      findings.push({
+        message: `净距提示 · ${aName} 与 ${bName} 间距 ${issue.gap.toFixed(2)}m（建议 ≥ ${issue.minGap.toFixed(2)}m）`,
+        floor,
+        ids: [issue.aId, issue.bId],
+        seat: false,
+        blocking: false,
+      });
     }
   }
   return [...findings, ...missing.values()];

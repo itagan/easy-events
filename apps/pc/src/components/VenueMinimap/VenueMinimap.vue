@@ -3,6 +3,12 @@ import { computed, ref } from "vue";
 import { Map as MapIcon, Maximize, Minimize2 } from "@lucide/vue";
 import type { Block } from "@itagan/venue-engine";
 import { geometry } from "@itagan/venue-engine/layout";
+import {
+  createMinimapProjection,
+  documentBounds,
+  entityBounds,
+  type BoundsInput,
+} from "@itagan/venue-engine/geometry";
 
 /**
  * PC 座位设计器 2D 鸟瞰小地图（Minimap Navigator）。
@@ -31,21 +37,29 @@ const bandColors = computed(
   () => new Map(props.bands.map((b) => [b.id, b.color])),
 );
 
-const items = computed(() =>
+const boundsInputs = computed<BoundsInput[]>(() =>
   props.blocks.map((b) => {
     const g = geometry(b);
-    const rad = ((b.rotation || 0) * Math.PI) / 180;
-    const cos = Math.abs(Math.cos(rad));
-    const sin = Math.abs(Math.sin(rad));
-    const bw = Math.max(8, g.w * cos + g.h * sin);
-    const bh = Math.max(8, g.w * sin + g.h * cos);
+    return {
+      x: b.x,
+      z: b.y,
+      width: Math.max(8, g.w),
+      depth: Math.max(8, g.h),
+      rotation: b.rotation || 0,
+    };
+  }),
+);
+
+const items = computed(() =>
+  props.blocks.map((b, idx) => {
+    const box = entityBounds(boundsInputs.value[idx]);
     return {
       id: b.id,
       kind: b.kind,
-      x: b.x - bw / 2,
-      y: b.y - bh / 2,
-      w: bw,
-      h: bh,
+      x: box.minX,
+      y: box.minZ,
+      w: Math.max(8, box.width),
+      h: Math.max(8, box.depth),
       fill:
         b.kind === "stage"
           ? "#64748b"
@@ -67,45 +81,42 @@ const viewport = computed(() => {
   };
 });
 
-/** 联合所有对象与当前视口计算鸟瞰图世界包围盒。 */
-const worldBox = computed(() => {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const it of items.value) {
-    minX = Math.min(minX, it.x);
-    minY = Math.min(minY, it.y);
-    maxX = Math.max(maxX, it.x + it.w);
-    maxY = Math.max(maxY, it.y + it.h);
-  }
-  if (!Number.isFinite(minX)) {
-    minX = viewport.value.x;
-    minY = viewport.value.y;
-    maxX = viewport.value.x + Math.max(200, viewport.value.w);
-    maxY = viewport.value.y + Math.max(120, viewport.value.h);
-  }
-  const spanX = Math.max(100, maxX - minX);
-  const spanY = Math.max(80, maxY - minY);
-  const padX = spanX * 0.1;
-  const padY = spanY * 0.12;
-  return {
-    x: minX - padX,
-    y: minY - padY,
-    w: spanX + padX * 2,
-    h: spanY + padY * 2,
-  };
-});
+/** 联合所有对象与当前视口计算鸟瞰图世界包围盒（复用 SDK documentBounds）。 */
+const sdkWorldBox = computed(() =>
+  documentBounds(boundsInputs.value, 0.12, {
+    x: viewport.value.x,
+    z: viewport.value.y,
+    width: Math.max(200, viewport.value.w),
+    depth: Math.max(120, viewport.value.h),
+  }),
+);
 
-const mapSize = computed(() => {
-  const maxW = 160;
-  const maxH = 96;
-  const scale = Math.min(maxW / worldBox.value.w, maxH / worldBox.value.h);
-  return {
-    width: Math.max(80, Math.round(worldBox.value.w * scale)),
-    height: Math.max(52, Math.round(worldBox.value.h * scale)),
-  };
-});
+const worldBox = computed(() => ({
+  x: sdkWorldBox.value.x,
+  y: sdkWorldBox.value.z,
+  w: Math.max(100, sdkWorldBox.value.width),
+  h: Math.max(80, sdkWorldBox.value.depth),
+}));
+
+const projection = computed(() =>
+  createMinimapProjection(
+    {
+      x: worldBox.value.x,
+      z: worldBox.value.y,
+      width: worldBox.value.w,
+      depth: worldBox.value.h,
+    },
+    160,
+    96,
+    80,
+    52,
+  ),
+);
+
+const mapSize = computed(() => ({
+  width: projection.value.width,
+  height: projection.value.height,
+}));
 
 /**
  * 将小地图上的指针屏幕坐标换算为场馆世界坐标。
@@ -118,10 +129,11 @@ function pointToWorld(event: PointerEvent): { x: number; y: number } | undefined
   if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
   const rx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
   const ry = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-  return {
-    x: worldBox.value.x + rx * worldBox.value.w,
-    y: worldBox.value.y + ry * worldBox.value.h,
-  };
+  const pt = projection.value.toWorld(
+    rx * projection.value.width,
+    ry * projection.value.height,
+  );
+  return { x: pt.x, y: pt.z };
 }
 
 /**

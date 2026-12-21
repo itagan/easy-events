@@ -1,5 +1,7 @@
-import { createPixiViewer } from "@itagan/venue-engine/viewer";
-import { toVenueDocument, type Plan } from "@itagan/venue-engine";
+import { createSceneViewer } from "@itagan/venue-engine/profiles";
+import { diffSeatStates } from "@itagan/venue-engine/scene";
+import { toVenueDocument, type Plan, type SeatVisualState } from "@itagan/venue-engine";
+import { seatMapCacheBudget } from "../../../../../config/viewer-budget";
 import type { ComputedRef, Ref } from "vue";
 import type { Item, Place } from "../sales";
 import type { Stock } from "../stock";
@@ -33,8 +35,14 @@ export interface UseBuyerViewerOptions {
  * @returns 查看器实例及 refresh / syncSelection 同步方法
  */
 export function useBuyerViewer(options: UseBuyerViewerOptions) {
-  /** PixiJS 场馆查看器实例 */
-  const scene = createPixiViewer(toVenueDocument(options.plan), {
+  /** PixiJS 场馆查看器实例（统一使用 performance 预设与共享显存预算） */
+  const scene = createSceneViewer(toVenueDocument(options.plan), {
+    preset: "performance",
+    renderProfile: "auto",
+    cacheBudget: seatMapCacheBudget,
+    onTexturePressure() {
+      scene.trimCaches();
+    },
     labels: {
       companion: "伴",
       emptyBlock: "空",
@@ -44,10 +52,8 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   });
   /** 上一次应用的调色板摘要键 */
   let prevPaletteKey = "";
-  /** 上一次应用的席位状态颜色键映射 */
-  let prevSeatStates = new Map<string, string>();
-  /** 是否已完成首次全量席位状态写入 */
-  let hasAppliedSeatStates = false;
+  /** 上一次应用的席位视觉状态映射 */
+  let prevSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
 
   /**
    * 将当前购物车中的非站区可用席位同步高亮到查看器。
@@ -85,36 +91,22 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
         })),
       ]);
     }
-    const nextStates = new Map<string, string>();
+    const nextStates = new Map<string, SeatVisualState>();
     for (const [id, p] of options.byId) {
       if (options.blocked(p)) {
-        nextStates.set(
-          id,
-          options.used.value.sold.has(id)
+        nextStates.set(id, {
+          colorKey: options.used.value.sold.has(id)
             ? "已售"
             : options.stock.value.holds[id]
               ? "预留"
               : "锁座",
-        );
+        });
       }
     }
-    if (!hasAppliedSeatStates) {
-      hasAppliedSeatStates = true;
-      const initial = new Map<string, { colorKey: string }>();
-      for (const [id, colorKey] of nextStates) initial.set(id, { colorKey });
-      scene.setSeatStates(initial);
+    if (!prevSeatStates) {
+      scene.setSeatStates(nextStates);
     } else {
-      const changes: Array<[string, { colorKey: string } | null]> = [];
-      for (const [id, colorKey] of nextStates) {
-        if (prevSeatStates.get(id) !== colorKey) {
-          changes.push([id, { colorKey }]);
-        }
-      }
-      for (const id of prevSeatStates.keys()) {
-        if (!nextStates.has(id)) {
-          changes.push([id, null]);
-        }
-      }
+      const changes = diffSeatStates(prevSeatStates, nextStates);
       if (changes.length > 0) {
         scene.patchSeatStates(changes);
       }

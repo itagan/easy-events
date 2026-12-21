@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "vite";
+import { createVenueEngineAliases } from "../../../config/local-sdk-alias.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../../..");
@@ -44,16 +45,14 @@ window.__sdk = { attachMap, seatMapCacheBudget, toVenueDocument, block, createSc
 `,
 );
 
-const sdkDist = resolve(repoRoot, "node_modules/@itagan/venue-engine/dist");
+const sdkDist =
+  process.env.VITE_LOCAL_VENUE_ENGINE === "1"
+    ? resolve(repoRoot, "../venue-engine/packages/venue-engine/dist")
+    : resolve(repoRoot, "node_modules/@itagan/venue-engine/dist");
 const server = await createServer({
   root: tempDir,
   resolve: {
-    alias: {
-      "@itagan/venue-engine/scene": join(sdkDist, "scene.js"),
-      "@itagan/venue-engine/layout": join(sdkDist, "layout.js"),
-      "@itagan/venue-engine/profiles": join(sdkDist, "profiles.js"),
-      "@itagan/venue-engine": join(sdkDist, "index.js"),
-    },
+    alias: createVenueEngineAliases(sdkDist),
   },
   server: { host: "127.0.0.1", port: 0, fs: { allow: [repoRoot, tempDir] } },
   optimizeDeps: { include: ["pixi.js"] },
