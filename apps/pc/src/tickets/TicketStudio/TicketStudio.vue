@@ -198,9 +198,14 @@ function addShow() {
   const data = clone(binding.value);
   data.show.id = uid();
   data.show.name = "场次 " + (records.value.length + 1);
+  if (data.show.city) {
+    data.show.startsAt = undefined;
+  }
   records.value.push(data);
   index.value = records.value.length - 1;
-  message.value = "已复制本场配置，请填写新场次名称";
+  message.value = data.show.city
+    ? `已复制「${data.show.city}站」同城加场配置，请填写开场时间与场次名称`
+    : "已复制本场配置，请填写新场次名称";
 }
 /**
  * 为当前场次新增一条票种配置。
@@ -393,7 +398,7 @@ onBeforeUnmount(() => {
           :disabled="counter && !r.show.office"
           :key="r.show.id"
           :value="i"
-          :label="r.show.name"
+          :label="r.show.city ? `${r.show.city} · ${r.show.name}` : r.show.name"
         />
       </ElSelect>
       <template v-if="!preview && !control">
@@ -561,6 +566,27 @@ onBeforeUnmount(() => {
             v-model="show.name"
             maxlength="32"
             aria-label="场次名称"
+        /></label>
+        <label
+          >所属巡演 ID（选填）<input
+            v-model="show.seriesId"
+            maxlength="64"
+            placeholder="例如 tour-demo-2026"
+            aria-label="所属巡演 ID"
+        /></label>
+        <label
+          >举办城市（选填）<input
+            v-model="show.city"
+            maxlength="32"
+            placeholder="例如 上海"
+            aria-label="举办城市"
+        /></label>
+        <label
+          >场馆名称（选填）<input
+            v-model="show.venueName"
+            maxlength="64"
+            placeholder="例如 东方体育中心"
+            aria-label="场馆名称"
         /></label>
         <label
           >每单限购（含站区）<ElInputNumber
