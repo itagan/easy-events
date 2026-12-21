@@ -194,6 +194,13 @@ try {
   await total(66);
   await button("撤销");
   await total(50);
+  // 拖动中撤销只取消预览，不能删除刚绘制的座位组或在松手时补交。
+  await page.mouse.move(534, 369);
+  await page.mouse.down();
+  await page.mouse.move(720, 439, { steps: 5 });
+  await page.keyboard.press("Control+z");
+  await page.mouse.up();
+  await total(50);
   await page.mouse.click(534, 369);
   await page.keyboard.down("Shift");
   await drag(534, 257, 649, 369);

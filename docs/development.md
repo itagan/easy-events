@@ -88,3 +88,9 @@ SeatMap 可通过 `underlayImages` 传入与文档 URL 对应的已解码图片�
 ### H5 画布输入验证
 
 本地临时包 `0.11.0-audit.gc49819e4cd` 使用统一的 onInteraction。进入模拟演出 `/#/shows/demo-a/seats`，长按座位或序号定位，松开时应保持购物车不变。Tab 聚焦画布后用方向键移动，Enter 或空格选座，Escape 取消焦点提示。切场、选票弹层和提交期间画布暂停输入。仅由 onPickTarget 进入业务选择，保留不可售和票种校验。运行 `npm run verify` 与 `node apps/h5/tests/bench.mjs` 检查交互和渲染。
+
+### PC 编辑输入与画布刷新
+
+本地临时包 `0.11.0-audit.gcc716fe6b0` 通过 `@itagan/venue-engine/interaction` 解析公共快捷键和方向键位移。先检查输入焦点、工具占用和预览状态。普通方向键移动 1 个绘图单位，Shift 加速到 10。拖动开始后按住 Shift 锁定主轴，按 Alt 暂停吸附。拖动中撤销或重做先取消当前预览，放开指针不会再提交。框选和旋转手柄仍使用原有工具。
+
+使用模拟场馆运行 `npm run verify`。PC 的 `tests/editor.mjs` 在绘制 50 座后拖动并撤销，预期座位仍在原位，接下来的旋转手柄操作能旋转至 90 度。H5 的 `node apps/h5/tests/bench.mjs` 复核新帧队列的挂载、更新与销毁。

@@ -1,3 +1,4 @@
+import { editorCommand, nudgeDelta } from "@itagan/venue-engine/interaction";
 import { onMounted, onUnmounted, type ComputedRef, type Ref } from "vue";
 import type { Block } from "@itagan/venue-engine";
 
@@ -67,12 +68,15 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
    * @param e 浏览器键盘事件
    */
   function handleKeyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.isComposing) return;
+    const command = editorCommand(e);
     if (options.isBlocked()) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      if (command === "save") {
         e.preventDefault();
       }
       return;
     }
+    if (e.target instanceof Element && e.target.closest("textarea, [contenteditable]:not([contenteditable=false])")) return;
     if (options.onPathKey(e)) return;
     if (e.key === "Alt") options.setAlt(true);
     if (!(e.target instanceof HTMLInputElement) && options.onPolygonKey(e)) return;
@@ -85,9 +89,10 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
       return;
     }
     if (options.busy()) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      if (command === "undo" || command === "redo") {
         e.preventDefault();
-      }
+        options.cancel();
+      } else if (command === "save") e.preventDefault();
       return;
     }
     const cmd = e.ctrlKey || e.metaKey;
@@ -96,10 +101,10 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLSelectElement
     ) {
-      if (e.key === "Enter" || (cmd && k === "s")) e.target.blur();
+      if (e.key === "Enter" || command === "save") e.target.blur();
       else return;
     }
-    if (cmd && k === "s") {
+    if (command === "save") {
       e.preventDefault();
       options.save();
       return;
@@ -110,7 +115,7 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
       return;
     }
     if (options.preview.value) return;
-    if (cmd && k === "a" && (options.tool.value === "select" || options.tool.value === "seat")) {
+    if (command === "selectAll" && (options.tool.value === "select" || options.tool.value === "seat")) {
       e.preventDefault();
       options.select(
         options.tool.value === "seat"
@@ -119,24 +124,22 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
       );
       return;
     }
-    if (cmd && ["z", "y", "d"].includes(k)) {
+    if (command === "undo" || command === "redo" || command === "duplicate") {
       e.preventDefault();
-      if (k === "d") options.duplicate();
-      else options.history(k === "y" || e.shiftKey);
+      if (command === "duplicate") options.duplicate();
+      else options.history(command === "redo");
       return;
     }
     if (cmd) return;
-    if (k === "delete" || k === "backspace") {
+    if (command === "delete") {
       e.preventDefault();
       options.remove();
     }
-    if (k.startsWith("arrow") && options.selected.value.length) {
-      const step = e.shiftKey ? 10 : 1;
+    /** 演出画布使用绘图单位，普通步长 1，Shift 加速到 10。 */
+    const delta = !e.altKey && nudgeDelta(e.key, e.shiftKey, 1, 10);
+    if (delta && options.selected.value.length) {
       e.preventDefault();
-      options.nudge(
-        k === "arrowleft" ? -step : k === "arrowright" ? step : 0,
-        k === "arrowup" ? -step : k === "arrowdown" ? step : 0,
-      );
+      options.nudge(delta.x, delta.y);
     }
     if (k === "m") options.choose("measure");
     if (k === "f") options.focusSelection();
