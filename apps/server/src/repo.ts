@@ -15,6 +15,10 @@ export interface WireTicket {
 
 export interface WireShow {
   id: string;
+  seriesId?: string;
+  city?: string;
+  venueId?: string;
+  venueName?: string;
   name: string;
   limit: number | null;
   currency: string;
@@ -152,11 +156,16 @@ export async function syncShowSnapshot(
   if (options?.isSeed) {
     await conn.query(
       `INSERT INTO shows (
-        show_id, plan_id, name, currency, time_zone, starts_at,
+        show_id, plan_id, series_id, city, venue_id, venue_name,
+        name, currency, time_zone, starts_at,
         order_limit, prevent_singles, extra_name, extra_price_cents,
         sale_groups_json, revision, layout_json, stock_version
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
       ON DUPLICATE KEY UPDATE
+        series_id = VALUES(series_id),
+        city = VALUES(city),
+        venue_id = VALUES(venue_id),
+        venue_name = VALUES(venue_name),
         name = VALUES(name),
         currency = VALUES(currency),
         time_zone = VALUES(time_zone),
@@ -169,6 +178,10 @@ export async function syncShowSnapshot(
       [
         showId,
         planId,
+        show.seriesId ?? null,
+        show.city ?? null,
+        show.venueId ?? null,
+        show.venueName ?? null,
         show.name || showId,
         show.currency || "CNY",
         show.timeZone || "Asia/Shanghai",
@@ -185,11 +198,16 @@ export async function syncShowSnapshot(
   } else {
     await conn.query(
       `INSERT INTO shows (
-        show_id, plan_id, name, currency, time_zone, starts_at,
+        show_id, plan_id, series_id, city, venue_id, venue_name,
+        name, currency, time_zone, starts_at,
         order_limit, prevent_singles, extra_name, extra_price_cents,
         sale_groups_json, revision, layout_json, stock_version
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
       ON DUPLICATE KEY UPDATE
+        series_id = COALESCE(VALUES(series_id), series_id),
+        city = COALESCE(VALUES(city), city),
+        venue_id = COALESCE(VALUES(venue_id), venue_id),
+        venue_name = COALESCE(VALUES(venue_name), venue_name),
         name = VALUES(name),
         currency = VALUES(currency),
         time_zone = VALUES(time_zone),
@@ -205,6 +223,10 @@ export async function syncShowSnapshot(
       [
         showId,
         planId,
+        show.seriesId ?? null,
+        show.city ?? null,
+        show.venueId ?? null,
+        show.venueName ?? null,
         show.name || showId,
         show.currency || "CNY",
         show.timeZone || "Asia/Shanghai",
@@ -394,7 +416,8 @@ export async function loadWireShow(
   showId: string,
 ): Promise<WireShow | null> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT show_id, name, currency, time_zone, starts_at,
+    `SELECT show_id, series_id, city, venue_id, venue_name,
+            name, currency, time_zone, starts_at,
             order_limit, prevent_singles, extra_name, extra_price_cents, sale_groups_json
      FROM shows
      WHERE show_id = ?`,
@@ -406,6 +429,10 @@ export async function loadWireShow(
   const linksCents = await loadShowLinksCents(db, showId);
   return {
     id: String(r.show_id),
+    ...(r.series_id ? { seriesId: String(r.series_id) } : {}),
+    ...(r.city ? { city: String(r.city) } : {}),
+    ...(r.venue_id ? { venueId: String(r.venue_id) } : {}),
+    ...(r.venue_name ? { venueName: String(r.venue_name) } : {}),
     name: String(r.name),
     limit: r.order_limit == null ? null : Number(r.order_limit),
     currency: String(r.currency),
