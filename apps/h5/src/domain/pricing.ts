@@ -16,6 +16,9 @@ export interface PriceBand {
 export interface ShowConfig {
   id: string;
   planId: string;
+  seriesId?: string;
+  city?: string;
+  venueId?: string;
   name: string;
   title: string;
   venueName: string;

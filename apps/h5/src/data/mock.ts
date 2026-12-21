@@ -7,6 +7,7 @@ import {
   buildCustomCatalogFromPlan,
   createDemoCatalogs,
   type DemoCatalog,
+  type SeriesSummary,
   type ShowSummary,
 } from "../fixtures/demos";
 import {
@@ -128,24 +129,60 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     return cat;
   }
 
+  function toSummary(cat: DemoCatalog): ShowSummary {
+    return {
+      id: cat.show.id,
+      planId: cat.show.planId,
+      seriesId: cat.show.seriesId,
+      city: cat.show.city,
+      venueId: cat.show.venueId,
+      name: cat.show.name,
+      title: cat.show.title,
+      venueName: cat.show.venueName,
+      startsAt: cat.show.startsAt,
+      timeZone: cat.show.timeZone,
+      statusLabel: cat.show.id.endsWith("-2") ? "仅剩少量" : "热卖中",
+      revision: cat.revision,
+    };
+  }
+
   async function listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]> {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const list: ShowSummary[] = [];
     for (const cat of catalogs.values()) {
       if (planId && cat.show.planId !== planId) continue;
-      list.push({
-        id: cat.show.id,
-        planId: cat.show.planId,
-        name: cat.show.name,
-        title: cat.show.title,
-        venueName: cat.show.venueName,
-        startsAt: cat.show.startsAt,
-        timeZone: cat.show.timeZone,
-        statusLabel: cat.show.id.endsWith("-2") ? "仅剩少量" : "热卖中",
-        revision: cat.revision,
-      });
+      list.push(toSummary(cat));
     }
     return list;
+  }
+
+  async function listSeriesShows(
+    seriesId: string,
+    signal?: AbortSignal,
+    city?: string,
+  ): Promise<{ series: SeriesSummary; items: ShowSummary[] }> {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const all: ShowSummary[] = [];
+    const citySet = new Set<string>();
+    for (const cat of catalogs.values()) {
+      if (cat.show.seriesId !== seriesId) continue;
+      if (cat.show.city) citySet.add(cat.show.city);
+      all.push(toSummary(cat));
+    }
+    if (!all.length) {
+      throw new BuyerApiError(404, "NOT_FOUND", `巡演 ${seriesId} 不存在`);
+    }
+    const items = city ? all.filter((s) => s.city === city) : all;
+    items.sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.id.localeCompare(b.id));
+    return {
+      series: {
+        id: seriesId,
+        title: all[0].title,
+        subtitle: "多城市巡回演出 · 跨城自动切换场馆底图",
+        cities: [...citySet],
+      },
+      items,
+    };
   }
 
   async function getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot> {
@@ -437,6 +474,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
   return {
     mode: "mock",
     listShows,
+    listSeriesShows,
     getCatalog,
     getInventory,
     createLock,

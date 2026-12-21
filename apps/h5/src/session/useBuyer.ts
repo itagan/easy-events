@@ -29,7 +29,7 @@ import { createMockBuyerApi } from "../data/mock";
 import { createHttpBuyerApi } from "../data/http";
 import { mergeInventory } from "../data/normalize";
 import { decodeH5BundleParam } from "../data/bundle";
-import type { ShowSummary } from "../fixtures/demos";
+import type { SeriesSummary, ShowSummary } from "../fixtures/demos";
 
 export const INVENTORY_STYLE_PALETTE = [
   { id: "__sold", color: "#d1d5db" },
@@ -91,7 +91,26 @@ export const useBuyerStore = defineStore("buyer", () => {
   const errorMessage = ref<string | null>(null);
   const overlapWarnings = ref<string[]>([]);
   let lastBundleParam: string | null = null;
+  const series = ref<SeriesSummary | null>(null);
   const shows = ref<ShowSummary[]>([]);
+  const seriesCities = computed<string[]>(() => {
+    if (series.value?.cities?.length) return series.value.cities;
+    const set = new Set<string>();
+    for (const s of shows.value) {
+      if (s.city) set.add(s.city);
+    }
+    return [...set];
+  });
+  const showsByCity = computed<Map<string, ShowSummary[]>>(() => {
+    const map = new Map<string, ShowSummary[]>();
+    for (const s of shows.value) {
+      const key = s.city ?? "";
+      const list = map.get(key) ?? [];
+      list.push(s);
+      map.set(key, list);
+    }
+    return map;
+  });
   const showId = ref<string>("demo-a");
   const revision = ref<number>(0);
   const inventoryStale = ref(false);
@@ -235,9 +254,18 @@ export const useBuyerStore = defineStore("buyer", () => {
       inventoryMap.value = nextInvMap;
       activeFloorId.value = finalCat.document.floors[0]?.id ?? "";
 
-      const list = await api.listShows(finalCat.show.planId, signal);
-      if (seq === sessionSeq) {
-        shows.value = list;
+      if (finalCat.show.seriesId && api.listSeriesShows) {
+        const res = await api.listSeriesShows(finalCat.show.seriesId, signal);
+        if (seq === sessionSeq) {
+          series.value = res.series;
+          shows.value = res.items;
+        }
+      } else {
+        const list = await api.listShows(finalCat.show.planId, signal);
+        if (seq === sessionSeq) {
+          series.value = null;
+          shows.value = list;
+        }
       }
     } catch (err) {
       if (seq !== sessionSeq) return;
@@ -543,6 +571,9 @@ export const useBuyerStore = defineStore("buyer", () => {
     loading,
     errorMessage,
     overlapWarnings,
+    series,
+    seriesCities,
+    showsByCity,
     shows,
     showId,
     revision,

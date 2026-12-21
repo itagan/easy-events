@@ -14,9 +14,20 @@ export interface DemoCatalog {
   initialInventory: PlaceInventory[];
 }
 
+export interface SeriesSummary {
+  id: string;
+  title: string;
+  subtitle?: string;
+  coverUrl?: string;
+  cities?: string[];
+}
+
 export interface ShowSummary {
   id: string;
   planId: string;
+  seriesId?: string;
+  city?: string;
+  venueId?: string;
   name: string;
   title: string;
   venueName: string;
@@ -478,6 +489,9 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
   const stadiumShowB: ShowConfig = {
     id: "demo-b",
     planId: stadiumPlan.id,
+    seriesId: "tour-star-ring-2026",
+    city: "上海",
+    venueId: "venue-sh-oriental",
     name: "周六场 · 19:00",
     title: "「星环轨迹」2026 巡回演唱会",
     venueName: "东方体育中心体育场（虚构演示）",
@@ -505,6 +519,35 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     id: "demo-b-2",
     name: "周日加场 · 19:00",
     startsAt: "2027-01-10T19:00:00+08:00",
+  };
+
+  const beijingTourShow: ShowConfig = {
+    id: "demo-b-bj",
+    planId: arenaPlan.id,
+    seriesId: "tour-star-ring-2026",
+    city: "北京",
+    venueId: "venue-bj-arena",
+    name: "周六场 · 19:30",
+    title: "「星环轨迹」2026 巡回演唱会",
+    venueName: "国家体育馆（虚构演示）",
+    address: "朝阳区天辰东路 9 号 · 多层体育馆分区",
+    mode: "zone-first",
+    startsAt: "2027-01-23T19:30:00+08:00",
+    timeZone: "Asia/Shanghai",
+    limit: 4,
+    preventSingles: true,
+    extra: { name: "北京站限定纪念票夹", priceCents: 9800 },
+    tickets: [
+      { id: "adult", name: "实名正价票", description: "一证一票实名入场", priceCents: 128000, perOrder: null, quota: null },
+      { id: "student", name: "二层学生特惠", description: "仅限二层看台（限2张）", priceCents: 38000, perOrder: 2, quota: null },
+    ],
+    linksCents: {
+      svip: { adult: 218000 },
+      vip: { adult: 168000 },
+      stand: { adult: 88000 },
+      l1: { adult: 108000 },
+      l2: { adult: 58000, student: 38000 },
+    },
   };
 
   const map = new Map<string, DemoCatalog>();
@@ -535,6 +578,13 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     show: stadiumShowB2,
     initialStockVersion: 35,
     initialInventory: generateInventoryForPlan(stadiumPlan, 13, new Set(["stand-201"])),
+  });
+  map.set("demo-b-bj", {
+    revision: 5,
+    plan: arenaPlan,
+    show: beijingTourShow,
+    initialStockVersion: 42,
+    initialInventory: generateInventoryForPlan(arenaPlan, 29, new Set(["ar-205"])),
   });
   const liveShow: ShowConfig = {
     id: "demo-live",
