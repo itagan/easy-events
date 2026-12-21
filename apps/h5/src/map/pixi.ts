@@ -11,7 +11,7 @@ export const seatMapCacheBudget = {
 } as const;
 
 /**
- * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（compact 模式 + Schema v2 迁移）。
+ * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（自适应渲染档位 + Schema v2 迁移）。
  */
 export function attachMap(
   host: HTMLElement,
@@ -153,6 +153,7 @@ export function attachMap(
     const normalized = migrateVenueDocument(doc);
     const current: Viewer = createSceneViewer(normalized, {
       preset: "performance",
+      renderProfile: "auto",
       cacheBudget: seatMapCacheBudget,
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
