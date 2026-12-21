@@ -959,6 +959,8 @@ body {
 .editor-dialog.el-dialog {
   --el-dialog-padding-primary: 22px;
   --el-dialog-border-radius: 12px;
+  --el-dialog-bg-color: #ffffff;
+  --el-bg-color: #ffffff;
   position: relative;
   isolation: isolate;
   background-color: #ffffff !important;
@@ -967,10 +969,17 @@ body {
   overflow: auto;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
 }
+.el-select__popper.el-popper,
+.el-select-dropdown {
+  --el-bg-color-overlay: #ffffff;
+  --el-bg-color: #ffffff;
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+}
 .el-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(16, 41, 37, 0.45);
+  background-color: rgba(16, 41, 37, 0.52);
 }
 .editor-dialog .el-dialog__title {
   font-size: 16px;

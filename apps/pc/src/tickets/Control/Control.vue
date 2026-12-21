@@ -99,6 +99,8 @@ const lookup = computed(() => {
   return createLookup(rows.value, (p) => [
     p.section,
     p.label,
+    `${p.section} · ${p.label}`,
+    `${p.section} ${p.label}`,
     holds[p.id]?.reason ?? "",
   ]);
 });

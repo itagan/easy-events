@@ -14,6 +14,8 @@ const props = defineProps<{
   inventoryMap: ReadonlyMap<string, PlaceInventory>;
   priceFilter: string;
   seatsByEntity: ReadonlyMap<string, readonly { id: string }[]>;
+  floorId?: string;
+  hideFloorPills?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -23,21 +25,18 @@ const emit = defineEmits<{
 const bandMap = computed(() => new Map(props.bands.map((b) => [b.id, b])));
 const zoneById = computed(() => new Map(props.zones.map((z) => [z.entityId, z])));
 
-const activeFloorId = ref<string>("all");
+const activeFloorId = ref<string>(props.floorId || "all");
 watch(
-  () => props.document?.id,
-  () => {
-    activeFloorId.value = "all";
+  () => [props.document?.id, props.floorId],
+  ([, floorId]) => {
+    activeFloorId.value = floorId || "all";
   },
   { immediate: true },
 );
 
 const floors = computed(() => props.document?.floors ?? []);
 
-const svgFloorId = computed(() => {
-  if (activeFloorId.value !== "all") return activeFloorId.value;
-  return floors.value[0]?.id ?? "all";
-});
+const svgFloorId = computed(() => activeFloorId.value);
 
 const visibleZones = computed(() => {
   if (activeFloorId.value === "all") return props.zones;
@@ -226,7 +225,7 @@ const dynamicMap = computed(() => {
         <span class="bowl-sub">点击看台或站区进入选座</span>
       </div>
 
-      <div v-if="floors.length > 1" class="floor-pills">
+      <div v-if="!hideFloorPills && floors.length > 1" class="floor-pills">
         <button
           type="button"
           class="floor-pill"
