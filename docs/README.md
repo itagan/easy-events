@@ -17,7 +17,7 @@
 |排查保存、抢座、换座问题|[数据流和状态](flows.md)|[库存读写](../apps/pc/src/tickets/useStock.ts)|
 |高并发抢票、SSE 实时刷新与冲突提示|[技术方案](high-concurrency-ticketing.md)|[SSE 推送](../apps/server/src/routes/events.ts) · [H5 选座](../apps/h5/src/pages/Seats/Seats.vue)|
 |讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
-|排查与参考产品的差异|[Hi.Events 实测](Hi.Events座位票务实测与对齐.md) · [差距与迭代计划](hievents-gap-and-roadmap.md)|[场景回归](../apps/pc/tests/parity.mjs)|
+|票务与交互场景回归|[功能与交互](interactions.md)|[场景回归](../apps/pc/tests/parity.mjs)|
 |五类演出场馆回归|[旧图与跨端推荐基线](venue-baseline.md)|[样本](../tests/venue-baseline.mjs)|
 |运行独立演示和大场馆测试|[Playground 与交互基准](playground.md)|`示例`|
 |独立 SDK 打包与验证|[场景契约与 Viewer](sdk.md)|`npm 入口`|
@@ -26,7 +26,7 @@
 |前端架构与模块说明|[分层结构、Composables 清单与 SDK 接入现状](frontend-architecture.md)|[PC 入口](../apps/pc/src/App.vue) · [H5 选座](../apps/h5/src/pages/Seats/Seats.vue)|
 |接入其他管理系统|[Vue 2.7 示例](../examples/vue27/README.md)|`SDK`|
 
-## 新同事第一次运行
+## 快速开始
 
 在仓库根目录使用 Node 22、npm 10。首次安装后通过 localhost 打开，浏览器需要 WebGL，跨窗口库存依赖 Web Locks。
 
