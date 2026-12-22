@@ -436,9 +436,9 @@ onBeforeUnmount(() => {
       <div class="row">
         <strong>已选 {{ selected.length }} 座</strong>
         <div class="space" />
-        <button @click="select(visible.map((p) => p.id))">全选</button
-        ><button @click="invertSelection">反选</button
-        ><button @click="select([])">清空</button>
+        <button :disabled="!visible.length" @click="select(visible.map((p) => p.id))">全选</button
+        ><button :disabled="!visible.length" @click="invertSelection">反选</button
+        ><button :disabled="!ids.length" @click="select([])">清空</button>
       </div>
       <div class="listing">
         <div v-for="p in selected.length ? selected : visible" :key="p.id">

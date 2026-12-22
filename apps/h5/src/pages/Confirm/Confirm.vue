@@ -21,12 +21,45 @@ const lockIdParam = computed(() => String(route.params.lockId || ""));
 const remainingSec = ref(900);
 const expired = ref(false);
 const submitting = ref(false);
-const agreedTerms = ref(true);
-const selectedAttendees = ref<string[]>(["att-1"]);
-const mockAttendees = ref([
+const ATTENDEES_STORAGE_KEY = "ep.h5.mock_attendees.v1";
+const DEFAULT_ATTENDEES = [
   { id: "att-1", name: "张*明", idNo: "3101**********1234" },
   { id: "att-2", name: "李*华", idNo: "3101**********5678" },
-]);
+];
+function loadStoredAttendees() {
+  try {
+    const raw = localStorage.getItem(ATTENDEES_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_ATTENDEES];
+    const parsed = JSON.parse(raw);
+    if (
+      Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed.every(
+        (a) =>
+          a &&
+          typeof a.id === "string" &&
+          typeof a.name === "string" &&
+          typeof a.idNo === "string",
+      )
+    ) {
+      return parsed as { id: string; name: string; idNo: string }[];
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [...DEFAULT_ATTENDEES];
+}
+function saveStoredAttendees(list: { id: string; name: string; idNo: string }[]) {
+  try {
+    localStorage.setItem(ATTENDEES_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const agreedTerms = ref(true);
+const mockAttendees = ref(loadStoredAttendees());
+const selectedAttendees = ref<string[]>([mockAttendees.value[0].id]);
 const addingAttendee = ref(false);
 const newAttName = ref("");
 const newAttIdLast4 = ref("");
@@ -52,6 +85,7 @@ function addMockAttendee() {
     name: maskedName,
     idNo: `3101**********${tail || "0000"}`,
   });
+  saveStoredAttendees(mockAttendees.value);
   if (selectedAttendees.value.length < requiredAttendeeCount.value) {
     selectedAttendees.value = [...selectedAttendees.value, id];
   }
@@ -313,6 +347,13 @@ async function handleSubmit() {
             <div class="lr-name">{{ att.name }}</div>
             <div class="lr-ticket tnum">{{ att.idNo }}</div>
           </button>
+        </div>
+        <div
+          v-if="selectedAttendees.length < requiredAttendeeCount"
+          style="margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: #fffbeb; color: #b45309; font-size: 12px"
+          data-testid="attendee-count-hint"
+        >
+          当前订单共 {{ requiredAttendeeCount }} 张票，已选 {{ selectedAttendees.length }} 位观演人（演示环境允许直接提交，正式环境需补齐实名信息）。
         </div>
         <div class="rule-note">
           入场方式：凭观演人本人有效身份证件及模拟电子票二维码核验入场。演示环境默认选择 1 位联系人即可提交订单，如需模拟多人可点击「+ 添加观演人」。

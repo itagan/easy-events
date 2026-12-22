@@ -45,6 +45,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 import Control from "../Control/Control.vue";
+import { inspectShow } from "../preflight";
 import type { Binding } from "../stock";
 const counter = ref(false);
 const control = ref(false),
@@ -154,11 +155,19 @@ const preflight = computed(() => {
       maxRevenue += cap * top;
     }
   }
+  const findings = inspectShow(map.value, show.value, {
+    minClearanceMeters: 0.6,
+  });
+  const blockingFindings = findings.filter((f) => f.blocking);
+  const warningFindings = findings.filter((f) => !f.blocking);
   return {
     total,
     sellable: Math.max(0, total - unlinked.value),
     unlinked: unlinked.value,
     maxRevenue,
+    blockingCount: blockingFindings.length,
+    warningCount: warningFindings.length,
+    previewFindings: [...blockingFindings, ...warningFindings].slice(0, 3),
   };
 });
 const mapError = computed(() => validate(map.value));
@@ -559,6 +568,27 @@ onBeforeUnmount(() => {
           <p v-if="preflight.unlinked > 0" class="preflight-tip">
             有 {{ preflight.unlinked }} 个席位未关联票种，观众端将显示为不可选。
           </p>
+          <div
+            v-if="preflight.blockingCount || preflight.warningCount"
+            class="preflight-findings"
+            data-testid="preflight-findings-summary"
+          >
+            <span v-if="preflight.blockingCount" class="pf-badge is-error">
+              阻塞 {{ preflight.blockingCount }}
+            </span>
+            <span v-if="preflight.warningCount" class="pf-badge is-warn">
+              提示 {{ preflight.warningCount }}
+            </span>
+            <ul>
+              <li
+                v-for="(item, idx) in preflight.previewFindings"
+                :key="idx"
+                :class="{ 'is-error': item.blocking }"
+              >
+                {{ item.message }}
+              </li>
+            </ul>
+          </div>
         </div>
         <h3>场次与限购</h3>
         <label
@@ -957,6 +987,37 @@ onBeforeUnmount(() => {
   margin: 6px 0 0;
   font-size: 12px;
   color: #b45309;
+}
+.preflight-findings {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cfdddb;
+  font-size: 12px;
+}
+.pf-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pf-badge.is-error {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.pf-badge.is-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+.preflight-findings ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  color: #536966;
+}
+.preflight-findings li.is-error {
+  color: #b91c1c;
+  font-weight: 500;
 }
 .tickets h2 {
   font-size: 20px;
