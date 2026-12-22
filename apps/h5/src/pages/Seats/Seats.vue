@@ -209,6 +209,7 @@ async function handlePlacePick(placeId: string) {
         message: "此位置供使用轮椅的观众使用，请确认符合需求后继续选座。",
         confirmButtonText: "确认符合",
         cancelButtonText: "取消",
+        closeOnClickOverlay: false,
       });
     } catch {
       return;
@@ -222,6 +223,7 @@ async function handlePlacePick(placeId: string) {
         message:
           "这是供轮椅使用者陪同人员使用的陪同座位（需按 1:1 比例搭配）。请先选择一个轮椅席位，再添加此陪同席。",
         confirmButtonText: "知道了",
+        closeOnClickOverlay: false,
       });
       return;
     }

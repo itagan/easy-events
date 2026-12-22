@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import {
   Button as VanButton,
   Popup as VanPopup,
@@ -24,17 +24,38 @@ const emit = defineEmits<{
 
 const qty = ref(1);
 const pickedTicketId = ref("");
+const canCloseByOverlay = ref(false);
+let overlayTimer: number | undefined;
 
 watch(
   () => [props.open, props.place?.placeId, props.initialTicketId] as const,
   ([isOpen]) => {
-    if (!isOpen) return;
+    if (overlayTimer !== undefined) {
+      window.clearTimeout(overlayTimer);
+      overlayTimer = undefined;
+    }
+    if (!isOpen) {
+      canCloseByOverlay.value = false;
+      return;
+    }
+    canCloseByOverlay.value = false;
+    overlayTimer = window.setTimeout(() => {
+      canCloseByOverlay.value = true;
+      overlayTimer = undefined;
+    }, 250);
     qty.value = Math.max(1, props.initialQty);
     pickedTicketId.value =
       props.initialTicketId || props.options[0]?.id || "";
   },
   { immediate: true },
 );
+
+onBeforeUnmount(() => {
+  if (overlayTimer !== undefined) {
+    window.clearTimeout(overlayTimer);
+    overlayTimer = undefined;
+  }
+});
 
 const isStanding = computed(() => props.place?.kind === "standing");
 const selectedOption = computed(
@@ -70,6 +91,7 @@ function confirmStanding() {
     position="bottom"
     round
     safe-area-inset-bottom
+    :close-on-click-overlay="canCloseByOverlay"
     :style="{ maxHeight: '68dvh' }"
     @update:show="(v) => emit('update:open', v)"
   >
