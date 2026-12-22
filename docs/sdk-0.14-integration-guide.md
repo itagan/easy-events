@@ -7,8 +7,8 @@
 
 ## 一、依赖升级与 `vendor/` 替换
 
-1. 将 `/Users/agan/Desktop/events/venue-engine`（`dc93ac9`）打包产物 `itagan-venue-engine-0.14.0-alpha.0.tgz` 放入 `vendor/` 目录（建议命名为 `vendor/itagan-venue-engine-0.14.0-alpha.0-dc93ac9.tgz`），并移除旧包 `vendor/itagan-venue-engine-0.12.0-alpha.0-f67d33e.tgz`。
-   - 若本机临时目录中的包已清理，可在 `/Users/agan/Desktop/events/venue-engine` 执行 `npm run pack:all` 重新生成后拷贝。
+1. 将 `../venue-engine`（`dc93ac9`）打包产物 `itagan-venue-engine-0.14.0-alpha.0.tgz` 放入 `vendor/` 目录（建议命名为 `vendor/itagan-venue-engine-0.14.0-alpha.0-dc93ac9.tgz`），并移除旧包 `vendor/itagan-venue-engine-0.12.0-alpha.0-f67d33e.tgz`。
+   - 若本机临时目录中的包已清理，可在 `../venue-engine` 执行 `npm run pack:all` 重新生成后拷贝。
 2. 更新根目录 `package.json` 中的 `"@itagan/venue-engine"` 指向新 tarball，重新执行 `npm install` 刷新 `package-lock.json` 与工作区符号链接。
 3. 如 `docs/sdk.md` 记录了当前锁定的 SDK 版本/提交号，同步更新其中版本说明。
 

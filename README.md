@@ -7,7 +7,7 @@
 
 [开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [PC 数据访问层](docs/data-access.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
 
-新同事可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。PC 默认使用浏览器 Mock。在 apps/pc/.env.local 设置 `VITE_DATA_SOURCE=http` 和 `VITE_API_BASE_URL=/api/v1` 后重启，按[HTTP 接入说明](docs/data-access.md)提供登录凭据。
+首次接入可先按开发手册跑通从制图到核单的流程。执行 `npm run test:contract` 可生成接口类型并检查示例数据。PC 默认使用浏览器 Mock。在 apps/pc/.env.local 设置 `VITE_DATA_SOURCE=http` 和 `VITE_API_BASE_URL=/api/v1` 后重启，按[HTTP 接入说明](docs/data-access.md)提供登录凭据。
 
 PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单独管理依赖和构建配置。开发环境使用 Node 22 和 npm 10。
 
@@ -19,7 +19,7 @@ PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单�
 | packages/venue-core | 纯 TypeScript 编辑状态、手势、分区、吸附、撤销和校验 | npm run test:core |
 | packages/venue-renderer | PixiJS 8、pixi-viewport 7 和浏览器 SDK | npm run build:sdk |
 | examples/vue27 | 独立 Vue 2.7 接入示例 | npm run dev:vue27，5181 |
-| apps/h5 | 预留 Vue 3、Vant 4、Vite 独立应用 | 本阶段未开发 |
+| apps/h5 | Vue 3、Vant 4、Vite 独立观众选座应用 | npm run dev:h5 |
 
 在仓库根目录执行 npm ci 和 npm run dev:pc，打开 http://localhost:5180/ 。使用支持 WebGL 的桌面浏览器。首次访问载入星河剧院示例，可用左上角返回箭头打开座位图库。设计稿见 [design/README.md](design/README.md)。
 
@@ -58,7 +58,7 @@ PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单�
 
 ## 编号与过道
 
-展开排块编号预览可核对实际座号、过道和删座缺口，按座或整块恢复。过道默认按首排座号输入。多选分区后，同排接续支持逐排增座，逐区流水支持不同排数。详见 [Hi.Events 编号复测](docs/Hi.Events座位票务实测与对齐.md) 与[交互手册](docs/interactions.md)。
+展开排块编号预览可核对实际座号、过道和删座缺口，按座或整块恢复。过道默认按首排座号输入。多选分区后，同排接续支持逐排增座，逐区流水支持不同排数。详见[交互手册](docs/interactions.md)。
 
 ## 排座、排序与场次票务
 
@@ -67,13 +67,13 @@ PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单�
 3. 顶部「关联票务」提供两场本地演示数据。默认贵宾席、标准席、经济席有示例关联，其他区需要勾选可售票种。可添加票种、设置每单限购、票种跨区限量和分区价。分区价留空沿用原价，0 表示免费。未关联票种的位置显示灰色且不可选。多票种共享同一个座位。
 4. 「复制场次」生成独立的场次座位图与价格配置。保存图与票务后，后续编辑原图不会自动改动已保存的场次副本。通过「同步当前座位图」替换当前场次的图，保留相同价位区 ID 的关联。同步后再次保存才会持久化。
 5. 「观众试选」支持地图和列表、按区域和价位筛选、列表排序、逐座选票种、站区按张添加与模拟核单。连座推荐仅搜索当前区域，不跨排块、排、过道、移除位置或价位区。优先靠近舞台，无舞台时参考排号与中心。轮椅位及陪同位需手选，核单时陪同位需要轮椅位。切换场次会先确认清空试选。
-6. 票务配置使用本机 localStorage 的 ep.shows.v1.<图 ID>。座位图和票务分两次写入，若第二次失败会尝试回滚图库并提示。已保存场次模拟同浏览器跨标签页锁座与限量，未接入真实售出数据、支付或出票。外部参考站点：[Hi.Events 指定座销售](https://hi.events/docs/help-center/seating-and-box-office/selling-reserved-seats)（仅作流程调研参考，本项目独立设计实现）。
+6. 票务配置使用本机 localStorage 的 ep.shows.v1.<图 ID>。座位图和票务分两次写入，若第二次失败会尝试回滚图库并提示。已保存场次模拟同浏览器跨标签页锁座与限量，未接入真实售出数据、支付或出票。指定座销售流程仅作通用行业参考，本项目独立设计实现。
 
 ## 本场副本、售票与打印
 
 - 「编辑本场座位图」复用完整编辑器，应用后再保存票务。启用开场前同区换座、附加项或现场售票处后，保存即可体验。填写开场时间后，观众试选按日期和时段切场。
 - 「核对模拟订单」后可提交本机模拟订单，占用库存。观众与现场共用同一场次库存。进入「场次售控」查看已售、管理模拟换座或打印分区图。浏览器本机数据无账户隔离，请使用虚构数据。
-- [实测记录、操作路径与已知差异](docs/Hi.Events座位票务实测与对齐.md) · [回归测试](apps/pc/tests/parity.mjs)
+- [交互说明与已知差异](docs/interactions.md) · [回归测试](apps/pc/tests/parity.mjs)
 
 ## 场次售控与模拟锁座
 
@@ -99,9 +99,9 @@ F 聚焦选中的物体或单座，M 点击两点或按住拖动测距，Shift �
 
 按 R 选择曲线单排，先拖出首末座，再移动指针设置弧度并单击确认。弧排与扇形支持按列拆分。按 S 切换拖动座位可微调单座或选区。选中分区边界可预览自动补座，也可统一区内已有座位价位。顶部「避让」可在放置和移动时为看台寻找空位。使用范围及数据字段见[交互说明](docs/interactions.md)、[模型说明](docs/model.md)和[浏览器测试](apps/pc/tests/curves.mjs)。
 
-## Hi.Events 对照与本轮更新
+## 交互功能范围与本轮更新
 
-对照主办方后台 402 座示例，检查了工具提示、排块、单座与多选面板、物体类型和各下拉菜单。临时添加的桌子、站区及标签已撤回，未保存。以下是本地 PC 工程的实现范围。
+以下是当前本地 PC 工程在制图、选座、编号与场地对象方面的主要交互实现范围。
 
 | 操作 | 当前交互 |
 | --- | --- |

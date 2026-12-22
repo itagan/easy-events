@@ -22,22 +22,22 @@
 ### P0 — 功能闭环缺口与易踩坑缺陷
 
 #### P0-1. PC 导出前检未实际启用 `checkClearance` 净距检查
-- **位置**：[preflight.ts](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/tickets/preflight.ts#L15-L115)、[useH5Export.ts](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/composables/useH5Export.ts#L95)
+- **位置**：[preflight.ts](../apps/pc/src/tickets/preflight.ts)、[useH5Export.ts](../apps/pc/src/composables/useH5Export.ts)
 - **现状**：`inspectShow(plan, show, options)` 已支持 `options.minClearanceMeters` 并基于 `venue-engine@f67d33e` 原生 2D 零高度 `checkClearance` 返回非阻塞净距提示，但 **`useH5Export.ts:95` 调用时未传 `options`**，导致实际 UI 导出前检查从未触发过该能力。
 - **建议**：在 `H5ExportDialog` 中增加可选开关或默认非阻塞阈值（如 `minClearanceMeters: 0.6`），并允许定位到间距不足的实体对。
 
 #### P0-2. PC 售控台（`Control.vue`）完全过滤了站区（`standing`），无法做站区预留/扣减
-- **位置**：[Control.vue](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/tickets/Control/Control.vue#L77)
+- **位置**：[Control.vue](../apps/pc/src/tickets/Control/Control.vue)
 - **现状**：`const places = inventory(props.plan).filter((p) => !p.standing);`。像「音乐俱乐部（360 站区 + 48 座）」或「Livehouse（1,200 站区 + 160 卡座）」在售控台切到站区楼层时，显示「指定座 0」、「当前范围没有符合条件的指定座」，运营无法查看站区剩余量或预留站区配额。
 - **建议**：在售控台侧栏增加独立的「站立区配额/预留」分组面板（支持查看容量、已售、锁定、预留与按数量调整预留），避免与指定座 `ids` 批量框选混用。
 
 #### P0-3. PC 售控台 `query` 搜索变化不会同步清理隐藏的选中项
-- **位置**：[Control.vue](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/tickets/Control/Control.vue#L190-L220)
+- **位置**：[Control.vue](../apps/pc/src/tickets/Control/Control.vue)
 - **现状**：`watch([stock, band, filter], () => applySeatStates(false))` 只监听了 `stock`/`band`/`filter`，`selected` 计算属性虽然按 `visible` 过滤，但 **`ids.value` 与画布 `viewer.select(...)` 在 `query` 变化时未同步**，会出现画布上仍高亮旧座位但右侧显示已选数量变少的不一致。
 - **建议**：补监听 `query`（或 `visible`），保持 `viewer.select(selected.value.map(p => p.id))` 与右侧已选列表严格一致，或在搜索时保留已选集合但明确提示「另有 N 座不在当前筛选中」。
 
 #### P0-4. `PcH5Bundle` / `findStandingOverlaps` 在 PC 与 H5 双端重复定义
-- **位置**：[apps/pc/src/tickets/h5-bundle.ts](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/tickets/h5-bundle.ts#L5-L57)、[apps/h5/src/data/bundle.ts](file:///Users/agan/Desktop/events/easy-events/apps/h5/src/data/bundle.ts#L28-L36)
+- **位置**：[apps/pc/src/tickets/h5-bundle.ts](../apps/pc/src/tickets/h5-bundle.ts)、[apps/h5/src/data/bundle.ts](../apps/h5/src/data/bundle.ts)
 - **现状**：PC 端 `show?: Show` 与 H5 端 `show?: PcShowInput` 各自维护一套结构相似但字段不完全一致的接口；`findStandingOverlaps` 封装重复。后续加字段（如 `allowMove`、`venueName`、`extension`）极易出现单端漏同步。
 - **建议**：将 `PcH5Bundle` 契约及 `encodeH5Bundle` / `decodeH5BundleParam` 抽离到共享包（如 `@ep/scenarios` 或根目录共享模块）。
 
@@ -46,12 +46,12 @@
 ### P1 — 关键交互体验与数据一致性待优化
 
 #### P1-1. `TicketStudio` 与 `H5ExportDialog` 的「开票前体检」口径分裂
-- **位置**：[TicketStudio.vue](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/tickets/TicketStudio/TicketStudio.vue#L145-L163)、[preflight.ts](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/tickets/preflight.ts#L27-L128)
+- **位置**：[TicketStudio.vue](../apps/pc/src/tickets/TicketStudio/TicketStudio.vue)、[preflight.ts](../apps/pc/src/tickets/preflight.ts)
 - **现状**：`TicketStudio` 内联手写了简化版 `preflight`（仅算总容量、可售、未关联、最高票房），不会提示**座号重复、站区重叠、套票组异常**；直到点击「导出给 H5」才调用 `inspectShow` 暴露阻塞项。
 - **建议**：在 `TicketStudio` 的「开票前体检」卡片直接复用 `inspectShow` 摘要，并在「保存图与票务」前直观展示阻塞/非阻塞项数量与一键定位。
 
 #### P1-2. `demo-b`（体育场）多楼层 fixture 世界坐标重叠导致「全部楼层」SVG 只能画首层
-- **位置**：[ZoneOverview.vue](file:///Users/agan/Desktop/events/easy-events/apps/h5/src/components/ZoneOverview/ZoneOverview.vue#L39-L42) 及 `apps/h5/src/fixtures/demos.ts`
+- **位置**：[ZoneOverview.vue](../apps/h5/src/components/ZoneOverview/ZoneOverview.vue) 及 `apps/h5/src/fixtures/demos.ts`
 - **实测证据**（上一轮浏览器验证）：`demo-b` 中 `一层看台`（`105` `y:[2.28,10.32]`）与 `内场`（`A/B` `y:[-2.90,6.80]`）存在几何重叠，`二层看台`（`205` `y:[6.20,14.21]`）亦与 `A/B` 交叠 `0.60`。因此 `ZoneOverview` 在「全部楼层」下只画首层（仅显示 `主舞台/站区/A/B`），与 `demo-arena`（万人馆单层含内场+一层看台）体验不一致。
 - **建议**：调整 `demo-b` fixture 的外围看台坐标（使其环绕内场无重叠，与 `demo-arena` 一致），或为 `ZoneOverview` 增加独立的 `overviewLayout` 归一化偏移。
 
@@ -63,14 +63,14 @@
   4. **缺少 `Control.vue` 的 `focusSelection` 复用**：可向 SDK 提议内置 `viewer.focusSelection()`，删除宿主手工遍历 `getSeat` 算包围盒的代码。
 
 #### P1-4. PC → H5 快照导出字段损失与 URL 体积提示
-- **位置**：[demos.ts](file:///Users/agan/Desktop/events/easy-events/apps/h5/src/fixtures/demos.ts#L263-L294)、[useH5Export.ts](file:///Users/agan/Desktop/events/easy-events/apps/pc/src/composables/useH5Export.ts#L105-L119)
+- **位置**：[demos.ts](../apps/h5/src/fixtures/demos.ts)、[useH5Export.ts](../apps/pc/src/composables/useH5Export.ts)
 - **现状**：
   1. `buildCustomCatalogFromPlan` 会丢失 `pcShow.allowMove`、`pcShow.city`、`pcShow.venueName`、`pcShow.office`（若仅预览 H5 无需 `office`，但 `venueName`/`city` 应保留，避免被硬编码为 `PC 设计器同步预览` 或回退字符串）。
   2. `h5Url.value.length > 32 * 1024` 仅输出警告文字，但仍允许复制/打开超长链接；部分浏览器/微信 WebView 对 >16KB–32KB hash URL 会截断导致白屏。
 - **建议**：补齐 `venueName`/`city` 映射；超长 URL 时默认引导下载 JSON 或提供一键本地 `localStorage`/后端草稿预览通道。
 
 #### P1-5. H5 `Confirm.vue` 实名观演人与票务校验完善
-- **位置**：[Confirm.vue](file:///Users/agan/Desktop/events/easy-events/apps/h5/src/pages/Confirm/Confirm.vue#L25-L77)
+- **位置**：[Confirm.vue](../apps/h5/src/pages/Confirm/Confirm.vue)
 - **现状**：模拟观演人列表硬编码在组件内（未持久化到 store/localStorage），且 `toggleAttendee` 未强校验勾选人数是否等于 `requiredAttendeeCount`（买 3 张票默认只勾选了 1 个观演人也能提交订单）。
 - **建议**：至少在 `requiredAttendeeCount > 1` 时给出人数提示或自动补齐演示提醒；将常用观演人持久化到 `localStorage`。
 

@@ -9,7 +9,7 @@
 ## 一、升级与接入范围
 
 ### 1. 依赖与版本记录
-- 在 `/Users/agan/Desktop/events/venue-engine`（`dc93ac9`，`dirty: false`）执行 `npm run pack:all` 生成 `itagan-venue-engine-0.14.0-alpha.0.tgz`（`156137` bytes，sha512 `cDjPLwwVXHhmf5O+YQvyOmzpToFt4r4ZFx3r6p/uIZc3qmK1QtEa5+IlMZKWTIRgwVAodTosFdYbPHDxYU5b+A==`）。
+- 在 `../venue-engine`（`dc93ac9`，`dirty: false`）执行 `npm run pack:all` 生成 `itagan-venue-engine-0.14.0-alpha.0.tgz`（`156137` bytes，sha512 `cDjPLwwVXHhmf5O+YQvyOmzpToFt4r4ZFx3r6p/uIZc3qmK1QtEa5+IlMZKWTIRgwVAodTosFdYbPHDxYU5b+A==`）。
 - 拷贝至 `vendor/itagan-venue-engine-0.14.0-alpha.0-dc93ac9.tgz`，删除旧包 `vendor/itagan-venue-engine-0.12.0-alpha.0-f67d33e.tgz`。
 - 同步更新根目录 [package.json](../package.json) 及全部 4 个工作区子包（[apps/h5/package.json](../apps/h5/package.json)、[apps/pc/package.json](../apps/pc/package.json)、[apps/scenarios/package.json](../apps/scenarios/package.json)、[apps/server/package.json](../apps/server/package.json)）的 `@itagan/venue-engine` 依赖指向新 tarball，并执行 `npm install` 刷新 `package-lock.json`（实装版本校验为 `0.14.0-alpha.0`）。
 - 同步更新 [sdk.md](sdk.md) 版本基线及 [local-sdk-alias.mjs](../config/local-sdk-alias.mjs) 注释。
