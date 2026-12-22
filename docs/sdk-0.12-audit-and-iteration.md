@@ -1,7 +1,7 @@
 # `@itagan/venue-engine` 0.12 接入全面排查与迭代计划（完整版）
 
-> **适用仓库**：`easy-events`（基线 `main` @ `a0bbbd1`，当前工作分支 `docs/sdk-0.12-audit-plan`）
-> **目标 SDK 基线**：`@itagan/venue-engine@0.12.0-alpha.0`（`venue-engine` @ `b99d26f`，13 个 ESM 子路径）
+> **适用仓库**：`easy-events`（基线 `main` @ `a0bbbd1`，0.13 接入分支 `feat/sdk-0.13-integration`）
+> **目标 SDK 基线**：`@itagan/venue-engine@0.12.0-alpha.0`（`venue-engine` @ `f67d33e`，含 `0.13` 迭代及最新修复，13 个 ESM 子路径）
 > **文档用途**：面向执行 AI 与研发团队的全面排查基线与可执行迭代计划，覆盖 `apps/pc`、`apps/h5`、`apps/server`、`apps/scenarios` 及 `docs/` 全仓范围，并沉淀需回传给 `venue-engine@0.13` 的真实业务诉求。
 
 ---
@@ -256,27 +256,24 @@
 
 完成上述排查后，以下问题属于底层 SDK 能力缺口，**不应在 `easy-events` 侧继续堆胶水代码**，建议与 `smart-seating-platform` 的反馈汇合后统一驱动 `venue-engine@0.13` 迭代：
 
-1. **Viewer / Profiles 支持可选的框选（Marquee Select）能力（高优）**：
-   - **背景**：`apps/pc/src/tickets/Control/Control.vue` 之所以被迫实例化重型的 `createEditor` + `createScene` 并通过 `paintStock` 暴力改写 `Plan.overrides`，唯一核心原因是需要「拖框批量选座 + 状态筛选」。
-   - **诉求**：若 `createSceneViewer` 支持可选的框选模式（回调返回框内可见座位 ID 集合），售控台即可彻底迁移到只读 Viewer + `patchSeatStates`，与 H5/PC 试选共用同一套高性能增量渲染路径。
-2. **`createSceneViewer` 内置移动端/大场显存预算默认策略（高优）**：
-   - **背景**：`easy-events/apps/h5` 与 `smart-seating-platform/apps/h5-web` 逐字重复硬编码了 `{ overviewBytes: 4MB, rowBytes: 12MB, stampBytes: 2MB }` 与 `onTexturePressure -> trimCaches()`。
-   - **诉求**：将其作为 `preset: "performance"` 的默认内置策略（仍允许宿主覆盖），消除跨项目重复配置。
-3. **编辑侧（`./editor` 与 `./objects`）补齐 `drawEntity` 自定义绘制钩子（高优）**：
-   - **背景**：0.12 仅在 `./viewer` / `./profiles` 支持 `drawEntity`，演出编排端（PC）若要支持 T 台、延伸台、调音台、VIP 卡座的自定义绘制，目前无法与 H5 预览端共享同一套 `drawEntity` 渲染逻辑。
-4. **2D 渲染器原生渲染 `doc.room` 与 `doc.features`（高优，与会务场景共性诉求）**：
-   - **背景**：演出场馆的检票口、疏散通道、安保分区与会务场景的入口/通道同属 `VenueSpatialFeature`，原生渲染后可避免双项目各自维护 `boundary` 伪实体与过滤逻辑。
-5. **`Plan` 与 `VenueDocument` v2 的长期演进边界明确化（中优）**：
+1. **Viewer / Profiles 支持可选的框选（Marquee Select）能力（高优）** — ✅ **已在 `0.13`（`f67d33e`）解决并接入**：
+   - **背景**：`apps/pc/src/tickets/Control/Control.vue` 此前被迫实例化重型的 `createEditor` + `createScene` 并通过 `paintStock` 暴力改写 `Plan.overrides`。
+   - **落地**：`Control.vue` 已迁移为只读 `createSceneViewer` + `marquee: { enabled: true, modifier: "none" }` + `setMarquee(...)` + `onMarqueeSelect` + `diffSeatStates` + `patchSeatStates`，删除了 `paintStock`。
+2. **`createSceneViewer` 内置移动端/大场显存预算默认策略（高优）** — ✅ **已在 `0.13`（`f67d33e`）解决并接入**：
+   - **落地**：`preset: "performance"` 已内置 `4MB / 12MB / 2MB` 显存预算及 `autoTrimOnPressure: true` 默认压降策略，`apps/h5/src/map/pixi.ts` 与 `apps/pc/src/tickets/Buyer/useBuyerViewer.ts` 已移除重复硬编码。
+3. **编辑侧（`./editor` 与 `./objects`）补齐 `drawEntity` 自定义绘制钩子（高优）** — ✅ **已在 `0.13`（`f67d33e`）提供**：
+   - **评估结论**：`./editor`（`createScene`）与 `./profiles`（`createSceneViewer`）已共享同构的 `renderHooks.drawEntity` 签名。当前 `easy-events` 的 `Plan` 模型尚未引入 `x-*` 自定义舞台/设施类型，待后续产品明确 T 台/FOH/VIP 卡座建模后直接复用同一绘制函数接入。
+4. **2D 渲染器原生渲染 `doc.room` 与 `doc.features`（高优，与会务场景共性诉求）** — ✅ **已在 `0.13`（`f67d33e`）解决并接入**：
+   - **落地**：`apps/scenarios/meeting.ts` 已升级为直出 `schemaVersion: 2` 文档，使用原生 `doc.room` / `doc.features` 替代 `kind: "boundary"` 伪实体。
+5. **`Plan` 与 `VenueDocument` v2 的长期演进边界明确化（中优）** — ⏳ 待后续评估：
    - **背景**：`easy-events` 当前在 PC 编辑、Server 持久化、PrintMap 打印侧仍以 `Plan` 为主，进入 H5/前检/Server 席位表时反复调用 `toVenueDocument(plan)`（全仓共 14 处业务/测试调用点）。
-   - **诉求**：在 0.13 明确 `Plan` 是否作为演出编排专用域模型长期稳定存在，还是提供增量投影/双向适配器，减少多处重复全量转换。
-6. **`@itagan/venue-engine/routing` 面向大型演出场馆的构图 helper（中优）**：
-   - **诉求**：针对 1 万～6 万席、多看台多检票口的体育场场景，验证是否需要提供「楼层/看台入口节点 → 座位」的轻量化寻路构图工具，避免应用层在万席规模下手工组装障碍多边形。
-7. **`checkClearance` 对 2D 零高度投影体（`baseY === topY`）静默漏检（缺陷，本轮实测发现）**：
-   - **复现**：`toVenueDocument(plan)` 生成的 `VenueEntity` 不含 `height`，经 `toSpatialVolumes(doc.entities)` 后所有体积均为 `baseY: 0, topY: 0`（`shape.height: 0`）。此时即使两个 `rows` 排块相距仅 0.03m 严重重叠，`checkClearance(volumes, 0.6)` 仍返回 `[]`。
-   - **临时规避**：`apps/pc/src/tickets/preflight.ts` 在调用前对 `topY <= baseY` 的体积补齐最小 1m 虚拟高度后可正常检出（单测已覆盖）。
-   - **诉求**：建议 0.13 明确 `checkClearance` 的 2D 水平净距模式（或在 `toSpatialVolumes` / 垂直区间判定中兼容 `height === 0` 的平面对象）。
-8. **`validateVenueDocument(doc)` 与 `createViewer(doc)` 的契约差异说明（低优）**：
-   - **说明**：`validateVenueDocument(doc)` 返回首个错误文案或 `undefined`（不抛异常），迁移 `apps/scenarios/meeting.ts` 中旧 `createViewer(doc).destroy()` 时需显式 `if (err) throw new RangeError(err)` 才能保持既有异常契约。
+   - **诉求**：明确 `Plan` 是否作为演出编排专用域模型长期稳定存在，还是提供增量投影/双向适配器，减少多处重复全量转换。
+6. **`@itagan/venue-engine/routing` 面向大型演出场馆的构图 helper（中优）** — ◐ **`0.13`（`f67d33e`）已提供 `extractRoutingLayout`**：
+   - **评估结论**：`extractRoutingLayout(doc, floorId, options)` 已导出 `obstacles`、`corridors`、`connectors`，可用于缓存或自定义寻路管线。当前 `easy-events` H5/PC 尚未上线「检票口 → 目标座位」入场导览交互，且 `Plan` 数据暂未录入 `FloorConnector` / `entrance` 空间要素；待导览功能排期后可直接基于 `extractRoutingLayout` 接入并配合 `setRouteOverlays` 绘制。
+7. **`checkClearance` 对 2D 零高度投影体（`baseY === topY`）静默漏检（缺陷，本轮实测发现）** — ✅ **已在 `0.13`（`f67d33e`）修复并清理规避**：
+   - **落地**：`apps/pc/src/tickets/preflight.ts` 已移除 `topY <= baseY` 补 1m 虚拟高度的临时补丁，直接传递 `toSpatialVolumes(doc.entities)` 并跑通净距单测。
+8. **`validateVenueDocument(doc)` 与 `createViewer(doc)` 的契约差异说明（低优）** — 已在宿主层显式处理：
+   - **说明**：`validateVenueDocument(doc)` 返回首个错误文案或 `undefined`（不抛异常），`apps/scenarios/meeting.ts` 已通过 `if (validationError) throw new RangeError(validationError)` 保持既有异常契约。
 
 ---
 
@@ -288,5 +285,5 @@
 - [x] Task 4：优化 `Control.vue` 重绘、`VenueMinimap.vue` 投影复用、`scene.ts` watcher
 - [x] Task 5：清理 `scenarios/meeting.ts` 过期校验、增强 `ZoneOverview.vue` 实体兼容、评估 `preflight.ts` 接入 `checkClearance`
 - [x] Task 6：全仓 `VenueError` 兼容性确认与 `docs/sdk.md` 过期内容更新
-- [ ] Task 7（可选）：完成 `drawEntity` 与 `/routing` 试点评估并补充实测数据
+- [x] Task 7（评估）：已完成 `drawEntity`（编辑/查看同构）与 `extractRoutingLayout` 评估，并同步 `0.13`（`f67d33e`）接入结果
 - [x] 跑通全仓类型检查、PC/H5/Server/Scenarios 单元测试及 `apps/h5/tests/bench.mjs` 性能回归（注：`bench.mjs` / `test:server` / `test:pc` / `test:h5` 实际结果见本轮交付汇报）
