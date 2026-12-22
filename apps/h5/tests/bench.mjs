@@ -40,8 +40,8 @@ writeFileSync(
   `import { toVenueDocument } from "@itagan/venue-engine";
 import { block } from "@itagan/venue-engine/layout";
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
-import { attachMap, seatMapCacheBudget } from "/@fs${join(repoRoot, "apps/h5/src/map/pixi.ts")}";
-window.__sdk = { attachMap, seatMapCacheBudget, toVenueDocument, block, createSceneViewer };
+import { attachMap } from "/@fs${join(repoRoot, "apps/h5/src/map/pixi.ts")}";
+window.__sdk = { attachMap, toVenueDocument, block, createSceneViewer };
 `,
 );
 
@@ -67,7 +67,7 @@ try {
   await page.waitForFunction(() => Boolean(window.__sdk), null, { timeout: 15000 });
 
   const results = await page.evaluate(async (targetScales) => {
-    const { toVenueDocument, block, createSceneViewer, seatMapCacheBudget } = window.__sdk;
+    const { toVenueDocument, block, createSceneViewer } = window.__sdk;
 
     function makePlan(targetSeats) {
       const cols = 25;
@@ -109,7 +109,6 @@ try {
       let painted = 0;
       const viewer = createSceneViewer(doc, {
         preset: "performance",
-        cacheBudget: seatMapCacheBudget,
         markers: { labelMode: "external" },
         onPaint() { painted++; },
       });
