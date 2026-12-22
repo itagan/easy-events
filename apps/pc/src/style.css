@@ -981,6 +981,13 @@ body {
   inset: 0;
   background-color: rgba(16, 41, 37, 0.52);
 }
+.dialog-fade-enter-active,
+.dialog-fade-leave-active,
+.dialog-fade-enter-active .el-overlay-dialog,
+.dialog-fade-leave-active .el-overlay-dialog {
+  animation: none !important;
+  transition: none !important;
+}
 .editor-dialog .el-dialog__title {
   font-size: 16px;
   font-weight: 600;
