@@ -92,7 +92,9 @@ export function useH5Export(options: UseH5ExportOptions) {
     const selectedShow = h5Shows.value[h5ShowIndex.value];
     const stats = analyzePlanForH5(draft, selectedShow);
     h5Stats.value = stats;
-    findings.value = inspectShow(draft, selectedShow);
+    findings.value = inspectShow(draft, selectedShow, {
+      minClearanceMeters: 0.6,
+    });
     h5Warnings.value = stats.warnings.filter(
       (w) => !findings.value.some((i) => w.startsWith(i.message)),
     );

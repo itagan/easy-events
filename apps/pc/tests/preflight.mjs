@@ -60,7 +60,7 @@ try {
   await page.waitForSelector('a.open-link[href^="http://127.0.0.1:5181/"]');
   await picker.click();
   await page.getByRole("option", { name: new RegExp(invalid.name) }).click();
-  await list.getByRole("button", { name: "定位", exact: true }).click();
+  await list.getByRole("button", { name: "定位", exact: true }).first().click();
   await page.getByText("已选 3 个座位", { exact: true }).waitFor();
   assert.equal(await url.count(), 0);
   console.log(
