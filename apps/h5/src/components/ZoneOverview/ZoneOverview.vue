@@ -36,7 +36,10 @@ watch(
 
 const floors = computed(() => props.document?.floors ?? []);
 
-const svgFloorId = computed(() => activeFloorId.value);
+const svgFloorId = computed(() => {
+  if (activeFloorId.value !== "all") return activeFloorId.value;
+  return floors.value[0]?.id ?? "all";
+});
 
 const visibleZones = computed(() => {
   if (activeFloorId.value === "all") return props.zones;

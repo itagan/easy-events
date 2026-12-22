@@ -607,8 +607,7 @@ async function handleSimClaim() {
           :inventory-map="store.inventoryMap"
           :price-filter="store.priceFilter"
           :seats-by-entity="store.places.seatsByEntity"
-          :floor-id="store.activeFloorId"
-          hide-floor-pills
+          floor-id="all"
           @select-zone="handleZoneSelect"
         />
 
