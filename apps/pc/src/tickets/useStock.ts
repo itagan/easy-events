@@ -1,6 +1,4 @@
 import { computed, onBeforeUnmount, shallowRef, ref } from "vue";
-import type { Editor } from "@itagan/venue-engine/core";
-import type { Plan } from "@itagan/venue-engine";
 import {
   useData,
   type HoldChange,
@@ -100,59 +98,4 @@ export function useStock(binding: Binding, scope: StockScope) {
       await commit(() => api.moveSeat(input));
     },
   };
-}
-// Paint only the scene's private copy. The saved band IDs and overrides never change.
-// Returns true if any block's visual overrides changed.
-export function paintStock(
-  ed: Editor,
-  map: Plan,
-  status: (id: string, band: string) => string,
-  colors: Record<string, string>,
-): boolean {
-  let changed = false;
-  const nextBands = [
-    ...map.bands,
-    ...Object.entries(colors).map(([id, color]) => ({ id, name: id, color })),
-  ];
-  const prevBands = ed.plan.value.bands;
-  if (
-    prevBands.length !== nextBands.length ||
-    nextBands.some((nb, i) => prevBands[i]?.id !== nb.id || prevBands[i]?.color !== nb.color)
-  ) {
-    ed.plan.value.bands = nextBands;
-    changed = true;
-  }
-  const blocks = map.areas[ed.index.value].blocks;
-  for (const { b, list } of ed.shapes.value) {
-    const source = blocks.find((v) => v.id === b.id);
-    if (!source) continue;
-    const prevOverrides = b.overrides;
-    let blockChanged = false;
-    const next = { ...source.overrides };
-    for (const seat of list) {
-      const band =
-        source.overrides[seat.key]?.band ||
-        source.rowBands?.[seat.rowIndex] ||
-        source.band;
-      const code = status(seat.id, band);
-      if (code) {
-        next[seat.key] = { ...next[seat.key], band: code };
-        if (prevOverrides[seat.key]?.band !== code) blockChanged = true;
-      } else if (prevOverrides[seat.key]?.band !== source.overrides[seat.key]?.band) {
-        blockChanged = true;
-      }
-    }
-    if (blockChanged || Object.keys(prevOverrides).length !== Object.keys(next).length) {
-      b.overrides = next;
-      changed = true;
-    }
-    if (b.kind === "standing") {
-      const nextBand = status(b.id, source.band) || source.band;
-      if (b.band !== nextBand) {
-        b.band = nextBand;
-        changed = true;
-      }
-    }
-  }
-  return changed;
 }

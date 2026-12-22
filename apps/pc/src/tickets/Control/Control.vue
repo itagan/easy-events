@@ -6,17 +6,21 @@ import { useData } from "../../data";
 const remote = useData().mode === "http";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { Maximize, Minus, Plus, Lock, Unlock, Scan } from "@lucide/vue";
-import { createEditor } from "@itagan/venue-engine/core";
-import { createScene } from "@itagan/venue-engine/editor";
+import { createSceneViewer } from "@itagan/venue-engine/profiles";
+import { diffSeatStates } from "@itagan/venue-engine/scene";
 import { createLookup } from "@itagan/venue-engine/seating";
-import { type Plan } from "@itagan/venue-engine";
+import {
+  toVenueDocument,
+  type Plan,
+  type SeatVisualState,
+} from "@itagan/venue-engine";
 import { type Show, inventory, priceOptions } from "../sales";
 import PrintMap from "../PrintMap/PrintMap.vue";
 const printing = ref(false);
 import Orders from "../Orders/Orders.vue";
 const orders = ref(false);
 import { usage } from "../stock";
-import { useStock, paintStock } from "../useStock";
+import { useStock } from "../useStock";
 const props = defineProps<{ plan: Plan; show: Show }>();
 const {
   stock,
@@ -33,15 +37,32 @@ const {
   },
   "CONTROL",
 );
-const ed = createEditor(props.plan, { toggleSeats: true }),
-  scene = createScene(ed, {
-    labels: {
-      companion: "伴",
-      emptyBlock: "空",
-      standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
-      canvasAriaLabel: "控台座位图画布",
-    },
-  });
+const doc = toVenueDocument(props.plan);
+const viewer = createSceneViewer(doc, {
+  preset: "performance",
+  renderProfile: "auto",
+  marquee: { enabled: true, modifier: "none" },
+  onMarqueeSelect(seatIds, event) {
+    const valid = new Set(visible.value.map((p) => p.id));
+    const hits = seatIds.filter((id) => valid.has(id));
+    if (event.shiftKey) {
+      const merged = new Set(ids.value);
+      for (const id of hits) merged.add(id);
+      select([...merged]);
+    } else {
+      select(hits);
+    }
+  },
+  labels: {
+    companion: "伴",
+    emptyBlock: "空",
+    standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
+    canvasAriaLabel: "控台座位图画布",
+  },
+});
+const offs: Array<() => void> = [];
+let disposed = false;
+let prevSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
 const host = ref<HTMLElement>(),
   area = ref(0),
   band = ref(""),
@@ -122,7 +143,10 @@ const held = computed(() => selected.value.filter((p) => p.state === "预留"));
  * @param list 待选中的席位 ID 列表
  */
 function select(list: string[]) {
-  ed.select(list);
+  const valid = new Set(visible.value.map((p) => p.id));
+  const next = list.filter((id) => valid.has(id));
+  ids.value = next;
+  viewer.select(next);
 }
 /**
  * 切换售控画布的平移或框选交互模式。
@@ -131,14 +155,44 @@ function select(list: string[]) {
  */
 function mode(move: boolean) {
   pan.value = move;
-  ed.choose(move ? "pan" : "seat");
+  viewer.setMarquee(move ? false : { enabled: true, modifier: "none" });
 }
-let lastDrawSignature = "";
 /**
- * 计算当前楼层有效着色快照签名，避免无实际状态变化的库存刷新触发全量重绘。
+ * 聚焦当前选中的席位区域。
  */
-function computeDrawSignature() {
-  const parts: string[] = [`${area.value}|${band.value}|${filter.value}`];
+function focusSelection() {
+  if (!ids.value.length) return;
+  if (ids.value.length === 1) {
+    viewer.focusSeat(ids.value[0]);
+    return;
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const id of ids.value) {
+    const seat = viewer.getSeat(id);
+    if (!seat) continue;
+    const { x, z } = seat.position;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  if (!Number.isFinite(minX)) return;
+  const pad = 0.8;
+  viewer.focusBounds({
+    minX: minX - pad,
+    maxX: maxX + pad,
+    minZ: minZ - pad,
+    maxZ: maxZ + pad,
+  });
+}
+/**
+ * 计算当前楼层席位视觉状态并增量下发至只读查看器。
+ */
+function applySeatStates(force = false) {
+  const nextStates = new Map<string, SeatVisualState>();
   for (const p of places) {
     if (p.index !== area.value) continue;
     const code = status(p.id, p.band);
@@ -147,44 +201,20 @@ function computeDrawSignature() {
       (filter.value !== "全部" && filter.value !== code)
         ? "其他"
         : code;
-    parts.push(`${p.id}:${visual}`);
+    nextStates.set(p.id, { colorKey: visual });
   }
-  return parts.join(";");
-}
-/**
- * 根据当前库存与选中状态重新绘制售控画布。
- */
-function draw(force = false) {
-  const signature = computeDrawSignature();
-  if (!force && signature === lastDrawSignature) {
-    return;
+  if (force || !prevSeatStates) {
+    viewer.setSeatStates(nextStates);
+  } else {
+    const changes = diffSeatStates(prevSeatStates, nextStates);
+    if (changes.length > 0) {
+      viewer.patchSeatStates(changes);
+    }
   }
-  const changed = paintStock(
-    ed,
-    props.plan,
-    (id, b) => {
-      const code = status(id, b);
-      return (band.value && band.value !== b) ||
-        (filter.value !== "全部" && filter.value !== code)
-        ? "其他"
-        : code;
-    },
-    colors,
-  );
-  lastDrawSignature = signature;
+  prevSeatStates = nextStates;
   select(selected.value.map((p) => p.id));
-  if (force || changed) scene.redraw();
 }
-ed.on("selectionChange", () => {
-  const valid = new Set(visible.value.map((p) => p.id));
-  const next = ed.ids.value.filter((id) => valid.has(id));
-  if (next.length !== ed.ids.value.length) {
-    ed.select(next);
-    return;
-  }
-  ids.value = next;
-});
-watch([stock, band, filter], () => draw(false));
+watch([stock, band, filter], () => applySeatStates(false));
 /**
  * 切换售控视图当前显示的楼层区域。
  *
@@ -192,9 +222,10 @@ watch([stock, band, filter], () => draw(false));
  */
 function switchArea(i: number) {
   area.value = i;
-  ed.switchArea(i);
+  const floorId = props.plan.areas[i]?.id;
+  if (floorId) viewer.switchFloor(floorId);
   mode(false);
-  draw(true);
+  applySeatStates(true);
   message.value = "";
 }
 /**
@@ -221,14 +252,48 @@ async function update(release: boolean) {
   }
 }
 onMounted(async () => {
+  viewer.setPalette(
+    Object.entries(colors).map(([id, color]) => ({ id, name: id, color })),
+  );
   mode(false);
-  draw(true);
-  await scene.mount(host.value!);
-  if (!scene.ready.value) message.value = scene.tooltip.value;
+  offs.push(
+    viewer.onPickTarget((hit) => {
+      if (disposed || hit.kind !== "seat") return;
+      const valid = new Set(visible.value.map((p) => p.id));
+      if (!valid.has(hit.id)) return;
+      select(
+        ids.value.includes(hit.id)
+          ? ids.value.filter((id) => id !== hit.id)
+          : [...ids.value, hit.id],
+      );
+    }),
+  );
+  offs.push(
+    viewer.onContextLost(() => {
+      if (!disposed) message.value = "WebGL 上下文丢失，请刷新页面重试";
+    }),
+  );
+  offs.push(
+    viewer.onRenderError((err) => {
+      if (!disposed) message.value = err instanceof Error ? err.message : String(err);
+    }),
+  );
+  try {
+    await viewer.mount(host.value!);
+    if (disposed) {
+      viewer.destroy();
+      return;
+    }
+    applySeatStates(true);
+  } catch (e) {
+    if (!disposed) message.value = e instanceof Error ? e.message : String(e);
+  }
 });
 onBeforeUnmount(() => {
-  scene.destroy();
-  ed.destroy();
+  disposed = true;
+  for (const off of offs) off();
+  offs.length = 0;
+  viewer.destroy();
 });
 </script>
 <template>
@@ -293,12 +358,12 @@ onBeforeUnmount(() => {
           <button
             title="聚焦所选"
             :disabled="!ids.length"
-            @click="scene.focusSelection"
+            @click="focusSelection"
           >
             <Scan /></button
-          ><button title="缩小" @click="scene.scale(1 / 1.2)"><Minus /></button
-          ><button title="放大" @click="scene.scale(1.2)"><Plus /></button
-          ><button title="适屏" @click="scene.fit"><Maximize /></button>
+          ><button title="缩小" @click="viewer.scale(1 / 1.2)"><Minus /></button
+          ><button title="放大" @click="viewer.scale(1.2)"><Plus /></button
+          ><button title="适屏" @click="viewer.fit"><Maximize /></button>
         </div>
       </div>
     </div>

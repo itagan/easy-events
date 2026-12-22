@@ -110,13 +110,7 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
   }
   if (options?.minClearanceMeters != null && options.minClearanceMeters > 0) {
     const entityById = new Map(doc.entities.map((e) => [e.id, e]));
-    // 2D Plan 投影实体不含 height，toSpatialVolumes 会产出 baseY === topY（height=0），
-    // 当前 SDK checkClearance 会因垂直区间未相交而跳过；此处补齐最小 1m 虚拟高度以启用水平净距检查。
-    const volumes = toSpatialVolumes(doc.entities).map((v) => {
-      const baseY = v.baseY ?? 0;
-      const topY = v.topY ?? baseY;
-      return topY > baseY ? v : { ...v, baseY, topY: baseY + 1 };
-    });
+    const volumes = toSpatialVolumes(doc.entities);
     const clearanceIssues = checkClearance(volumes, options.minClearanceMeters);
     for (const issue of clearanceIssues) {
       const a = entityById.get(issue.aId);

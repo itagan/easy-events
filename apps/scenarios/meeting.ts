@@ -1,4 +1,8 @@
-import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
+import type {
+  VenueDocument,
+  VenueEntity,
+  VenueSpatialFeature,
+} from "@itagan/venue-engine";
 import { validateVenueDocument } from "@itagan/venue-engine";
 
 export type FurnitureKind =
@@ -211,6 +215,23 @@ function pieces(e: MeetingObject): Rect[] | undefined {
 }
 const position = (x: number, z: number) => ({ x, y: 0, z });
 /** Project an immutable, metric scene. Existing anchors always win over templates. */
+function toFeatureRole(kind: string): VenueSpatialFeature["role"] {
+  switch (kind.toUpperCase()) {
+    case "ZONE":
+      return "zone";
+    case "OBSTACLE":
+      return "obstacle";
+    case "CORRIDOR":
+      return "corridor";
+    case "ENTRANCE":
+      return "entrance";
+    case "EXIT":
+      return "exit";
+    default:
+      return "boundary";
+  }
+}
+
 export function meetingDocument(
   scene: MeetingScene,
   status: ReadonlyMap<string, MeetingStatus> = new Map(),
@@ -233,7 +254,7 @@ export function meetingDocument(
   const doc: VenueDocument = {
     id: scene.sceneId,
     name: room.name,
-    schemaVersion: 1,
+    schemaVersion: 2,
     coordinates: {
       unit: "m",
       up: "Y",
@@ -242,44 +263,31 @@ export function meetingDocument(
     },
     presentation: {
       metersPerUnit: 0.025,
-      palette: Object.entries({
-        ...meetingColors,
-        room: "#99aabb",
-        zone: "#7096ce",
-        feature: "#b58750",
-      }).map(([id, color]) => ({ id, color })),
+      palette: Object.entries(meetingColors).map(([id, color]) => ({
+        id,
+        color,
+      })),
     },
+    room: {
+      width: room.width,
+      depth: room.depth,
+      height: room.height,
+      origin: "northwest-floor",
+    },
+    features: scene.features.map((f): VenueSpatialFeature => ({
+      id: f.featureId,
+      floorId,
+      role: toFeatureRole(f.kind),
+      name: f.name,
+      position: position(f.x, f.z),
+      rotation: 0,
+      width: f.width,
+      depth: f.depth,
+    })),
     floors: [{ id: floorId, name: room.name, elevation: 0 }],
     entities: [],
     seats: [],
   };
-  function boundary(id: string, name: string, r: Rect, styleId: string) {
-    doc.entities.push({
-      id,
-      floorId,
-      name,
-      kind: "boundary",
-      styleId,
-      position: position(r.x, r.z),
-      width: r.width,
-      depth: r.depth,
-      height: 0,
-      rotation: 0,
-    });
-  }
-  boundary(
-    "room:" + floorId,
-    "",
-    {
-      x: room.width / 2,
-      z: room.depth / 2,
-      width: room.width,
-      depth: room.depth,
-    },
-    "room",
-  );
-  for (const f of scene.features)
-    boundary(f.featureId, f.name, f, f.kind === "ZONE" ? "zone" : "feature");
   const anchors = new Set<string>(),
     ids = new Set<string>();
   for (const e of scene.entities) {
