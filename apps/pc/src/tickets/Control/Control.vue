@@ -74,7 +74,31 @@ const host = ref<HTMLElement>(),
 const quickReasons = ["VIP预留", "媒体席", "设备遮挡", "工作席"];
 const ids = ref<string[]>([]),
   pan = ref(false);
-const places = inventory(props.plan).filter((p) => !p.standing);
+const allPlaces = inventory(props.plan);
+const places = allPlaces.filter((p) => !p.standing);
+const standingRows = computed(() =>
+  allPlaces
+    .filter((p) => p.standing && p.index === area.value)
+    .map((p) => {
+      const taken = used.value.seats.get(p.id) ?? 0;
+      const soldCount = used.value.sold.has(p.id)
+        ? Object.values(stock.value.orders).reduce(
+            (sum, o) =>
+              sum +
+              o.items
+                .filter((i) => i.id === p.id)
+                .reduce((s, i) => s + i.qty, 0),
+            0,
+          )
+        : 0;
+      return {
+        ...p,
+        sold: soldCount,
+        taken,
+        remaining: Math.max(0, p.capacity - taken),
+      };
+    }),
+);
 const expires = computed(() => {
   const times = new Map<string, string>();
   for (const [id, at] of Object.entries(stock.value.aggregate?.expires ?? {}))
@@ -215,6 +239,16 @@ function applySeatStates(force = false) {
   select(selected.value.map((p) => p.id));
 }
 watch([stock, band, filter], () => applySeatStates(false));
+watch(query, () => {
+  select(selected.value.map((p) => p.id));
+});
+/**
+ * 在当前可见席位范围内执行反选。
+ */
+function invertSelection() {
+  const current = new Set(ids.value);
+  select(visible.value.filter((p) => !current.has(p.id)).map((p) => p.id));
+}
 /**
  * 切换售控视图当前显示的楼层区域。
  *
@@ -353,7 +387,11 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="canvasBox">
-        <div ref="host" class="stageHost" />
+        <div
+          ref="host"
+          class="stageHost"
+          :class="pan ? 'is-pan' : 'is-marquee'"
+        />
         <div class="zoom">
           <button
             title="聚焦所选"
@@ -388,10 +426,18 @@ onBeforeUnmount(() => {
       <p>
         单击增减，拖框选择，Shift 追加。按上方状态筛选，灰显位置不参与批量操作。
       </p>
+      <div v-if="standingRows.length" class="standing-summary" data-testid="control-standing-summary">
+        <div class="standing-head">站立区库存（只读）</div>
+        <div v-for="z in standingRows" :key="z.id" class="standing-row">
+          <span>{{ z.section }}</span>
+          <small>余 {{ z.remaining }} / {{ z.capacity }}</small>
+        </div>
+      </div>
       <div class="row">
         <strong>已选 {{ selected.length }} 座</strong>
         <div class="space" />
-        <button @click="select(visible.map((p) => p.id))">全选筛选结果</button
+        <button @click="select(visible.map((p) => p.id))">全选</button
+        ><button @click="invertSelection">反选</button
         ><button @click="select([])">清空</button>
       </div>
       <div class="listing">
@@ -502,6 +548,39 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   touch-action: none;
+}
+.stageHost.is-marquee {
+  cursor: crosshair;
+}
+.stageHost.is-pan {
+  cursor: grab;
+}
+.stageHost.is-pan:active {
+  cursor: grabbing;
+}
+.standing-summary {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid #d9e5e3;
+  border-radius: 8px;
+  background: #f5f9f8;
+}
+.standing-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: #193c40;
+  margin-bottom: 4px;
+}
+.standing-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  padding: 2px 0;
+}
+.standing-row small {
+  color: #0f766e;
+  font-weight: 600;
 }
 .side {
   border-left: 1px solid var(--line);

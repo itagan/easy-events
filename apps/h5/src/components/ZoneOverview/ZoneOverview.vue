@@ -262,7 +262,20 @@ const dynamicMap = computed(() => {
           :transform="`translate(${shape.x}, ${shape.y}) rotate(${shape.rotation})`"
           :class="{ 'bowl-zone': !shape.isStage && !!shape.zone }"
           :opacity="shape.zone && isDimmed(shape.zone) ? 0.25 : 1"
+          :role="shape.zone ? 'button' : undefined"
+          :tabindex="shape.zone ? 0 : undefined"
+          :aria-label="
+            shape.zone
+              ? `${shape.zone.name}，${zonePriceLabel(shape.zone)}，${
+                  zoneAvailableCount(shape.zone) > 0
+                    ? `余 ${zoneAvailableCount(shape.zone)}`
+                    : '已售罄'
+                }`
+              : undefined
+          "
           @click="shape.zone && emit('selectZone', shape.zone)"
+          @keydown.enter.prevent="shape.zone && emit('selectZone', shape.zone)"
+          @keydown.space.prevent="shape.zone && emit('selectZone', shape.zone)"
         >
           <rect
             :x="-shape.w / 2"

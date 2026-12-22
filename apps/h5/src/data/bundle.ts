@@ -16,6 +16,8 @@ export interface PcShowTicketInput {
 export interface PcShowInput {
   id?: string;
   name?: string;
+  city?: string;
+  venueName?: string;
   limit?: number | null;
   startsAt?: string;
   extra?: { name: string; price: number };
