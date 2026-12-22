@@ -1,8 +1,5 @@
 # EasyEvents
 
-[SDK Playground](docs/playground.md) · 运行 `npm run dev:playground` 体验编辑、PC / H5 选座与大规模渲染测试。
-
-
 [开发规范](docs/development.md) · [Agent 协作要求](AGENTS.md) · 合并前运行 `npm run verify`。
 
 [开发手册](docs/README.md) · [技术架构](docs/architecture.md) · [功能与交互](docs/interactions.md) · [数据模型](docs/model.md) · [数据流](docs/flows.md) · [PC 数据访问层](docs/data-access.md) · [接口草案](docs/api/README.md) · [OpenAPI](docs/api/openapi.yaml)
@@ -14,16 +11,12 @@ PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单�
 | 目录 | 职责 | 启动 |
 | --- | --- | --- |
 | apps/pc | Vue 3.5、script setup、TypeScript、Vite、编辑面板与本地图库 | npm run dev:pc，5180 |
-| design | 独立的 UI 设计稿与导出脚本 | npm run dev:design，5179 |
-| packages/venue-model | 纯 TypeScript 数据模型、几何、编号与坐标变换 | 供内核及各端调用 |
-| packages/venue-core | 纯 TypeScript 编辑状态、手势、分区、吸附、撤销和校验 | npm run test:core |
-| packages/venue-renderer | PixiJS 8、pixi-viewport 7 和浏览器 SDK | npm run build:sdk |
-| examples/vue27 | 独立 Vue 2.7 接入示例 | npm run dev:vue27，5181 |
 | apps/h5 | Vue 3、Vant 4、Vite 独立观众选座应用 | npm run dev:h5 |
+| apps/server | Node.js / MySQL 后端服务 | npm run dev:server |
+| apps/scenarios | 演出/会务场景模板、夹具与转换 | 供各端按需引入 |
+| design/h5 | H5 静态交互设计原型 | 仅作设计参考 |
 
-在仓库根目录执行 npm ci 和 npm run dev:pc，打开 http://localhost:5180/ 。使用支持 WebGL 的桌面浏览器。首次访问载入星河剧院示例，可用左上角返回箭头打开座位图库。设计稿见 [design/README.md](design/README.md)。
-
-[Vue 2.7 接入说明](examples/vue27/README.md) 与 [示例组件](examples/vue27/Example.vue) 展示如何用相同内核搭建其他宿主。设计稿仍独立使用 Vue 2.7。生成文件位于各自 dist 目录，不纳入版本控制。
+在仓库根目录执行 npm ci 和 npm run dev:pc，打开 http://localhost:5180/ 。使用支持 WebGL 的桌面浏览器。首次访问载入星河剧院示例，可用左上角返回箭头打开座位图库。底层渲染与编辑内核由 `@itagan/venue-engine`（本地 `vendor/` tarball）提供。生成文件位于各自 dist 目录，不纳入版本控制。
 
 ## 编辑流程
 
@@ -125,7 +118,7 @@ F 聚焦选中的物体或单座，M 点击两点或按住拖动测距，Shift �
 
 ## 验证
 
-- npm test 依次运行无浏览器内核测试、数据层测试、接口契约测试、PC 端回归、Vue 2.7 示例集成测试。后两者需要本机 Chrome。
+- npm test 依次运行无浏览器内核测试、场景测试、数据层测试、HTTP 测试、接口契约测试、PC 与 H5 回归。浏览器用例需要本机 Chrome。
 - npm run typecheck 检查共享包、SDK、PC TypeScript 与 Vue 模板。
 - npm run build 构建 PC 端。
 - npm run test:pc 构建后使用本机 Chrome 和 Playwright 在隔离的浏览器上下文中测试。包含 470 座示例、弧形控制柄、扇形自动增座、实时参数与取消、刷区继承和撤销、吸附与间距、框选改区、预览、镜像、旋转、绘排、跨区域统计、重号校验与保存回读。另有 [票务回归](apps/pc/tests/tickets.mjs) 覆盖批量编排、排序、价格覆盖、换场、连座与限购。截图保存在 apps/pc/test-results 目录。

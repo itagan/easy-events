@@ -2,9 +2,7 @@
   "name": "entertainment-performance",
   "private": true,
   "workspaces": [
-    "apps/*",
-    "design",
-    "examples/vue27"
+    "apps/*"
   ],
   "scripts": {
     "dev": "npm run dev -w @ep/pc",
@@ -20,10 +18,6 @@
     "build:h5": "npm run api:types && npm run build -w @ep/h5",
     "test:h5": "npm run build:h5 && npm test -w @ep/h5",
     "bench:h5": "npm run build:h5 && npm run bench -w @ep/h5",
-    "dev:design": "npm run dev -w @ep/design",
-    "build:design": "npm run build -w @ep/design",
-    "export:design": "npm run export -w @ep/design",
-    "render:design": "npm run render -w @ep/design",
     "test:pc": "npm test -w @ep/pc",
     "test:core": "tsx tests/core.mjs",
     "test": "npm run test:core && npm run test:scenarios && npm run test:data && npm run test:http && npm run test:contract && npm run test:pc && npm run test:h5",

@@ -10,7 +10,7 @@ PC、H5 和服务端按需引用应用层的 [演出规则](../apps/scenarios/pe
 
 ## 运行边界
 
-npm workspaces 管理依赖。PC 使用 Vue 3.5 单文件组件、script setup、TypeScript、Vite 和 Element Plus。页面切换由组件状态驱动。独立设计稿在 [design](../design/README.md)，[H5](../apps/h5/README.md) 负责观众选座。PC 保留运营试选。仓库名 easy-events，现有包导入名仍为 `@ep/*`。
+npm workspaces 管理依赖。PC 使用 Vue 3.5 单文件组件、script setup、TypeScript、Vite 和 Element Plus。页面切换由组件状态驱动。H5 初版交互原型位于 `design/h5/`，[H5](../apps/h5/README.md) 负责观众选座。PC 保留运营试选。仓库名 easy-events，现有包导入名仍为 `@ep/*`。
 
 [PC 根组件](../apps/pc/src/Root.vue) 通过 ElConfigProvider 设置简体中文。图库、价位区和快捷键使用 ElDialog，曲线座距与智能填充使用 ElInputNumber 和 ElSwitch。[选色器](../apps/pc/src/components/EditorColor/EditorColor.vue) 统一预设颜色，确认后写入一次编辑历史。组件及样式按需导入，主题变量集中在 [style.css](../apps/pc/src/style.css)。保留画布控制点和具有实时预览、撤销语义的专用输入。共享包、Vue 2.7 SDK 和 H5 不依赖 Element Plus。
 
