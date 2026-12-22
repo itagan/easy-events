@@ -72,8 +72,21 @@ const scene = {
 };
 const id = entities[0].anchors[0].seatId;
 const doc = meetingDocument(scene, new Map([[id, "available"]]));
+assert.equal(doc.schemaVersion, 2);
 assert.equal(doc.seats.length, 47);
-assert.equal(doc.entities[1].styleId, "zone");
+assert.deepEqual(doc.room, {
+  width: 40,
+  depth: 12,
+  height: 5,
+  origin: "northwest-floor",
+});
+assert.equal(doc.features.length, 1);
+assert.equal(doc.features[0].id, "z");
+assert.equal(doc.features[0].role, "zone");
+assert.equal(
+  doc.entities.some((e) => e.kind === "boundary"),
+  false,
+);
 assert.equal(JSON.stringify(doc).includes("PRIVATE"), false);
 assert.deepEqual(doc.seats[0].position, { x: 5, y: 0, z: 3.8 });
 assert.equal(doc.seats[0].rotation, -90);
@@ -90,7 +103,7 @@ assert.throws(() =>
   meetingDocument(scene, new Map([["missing", "available"]])),
 );
 assert.throws(() => meetingDocument(scene, new Map([[id, "unknown"]])));
-doc.entities[4].appearance.parts[0].width = 0;
+byId.get("U_SHAPE").appearance.parts[0].width = 0;
 assert.throws(() => createViewer(doc));
 entities[0].anchors[1].seatId = id;
 assert.throws(() => meetingDocument(scene), /座位身份/);
