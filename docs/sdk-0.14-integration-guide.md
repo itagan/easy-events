@@ -49,7 +49,7 @@
 ## 四、分支与反馈交付要求
 
 - 基于当前 `main` 新建分支（建议 `feat/sdk-0.14-upgrade`），**不要直接合并到 `main`**。
-- 完成后新增 `docs/sdk-0.14-feedback.md`，按以下四节如实记录：
+- 升级反馈已于完成本轮接入并合并后归档（可在 git 历史中查阅原 `docs/sdk-0.14-feedback.md`），记录维度如下：
   1. **升级与接入范围**（依赖替换、是否采用 `focusSeats` / `layouts` / `setPreviewShapes` / `projectMarkers` 等）；
   2. **验证结果**（`npm run verify`、`build:pc`、`build:h5` 实跑结果）；
   3. **API / 类型 / 行为问题**（按 P0/P1/P2 分级，区分 SDK 通用问题与业务适配问题）；

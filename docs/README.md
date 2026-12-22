@@ -6,7 +6,6 @@
 
 |现在要做什么|从这里开始|对应代码|
 |---|---|---|
-|M0–M6 实现核对|[阶段证据和剩余工作](venue-milestones.md)|[五类样本基线](venue-baseline.md)|
 |H5 观众选座端开发交接|[技术架构、SDK 示例与验收任务](h5-handoff.md)|[H5 应用目录](../apps/h5/README.md)|
 |H5 无 SSE 部署|[前端定时轮询方案](h5-inventory-polling.md)|[库存同步](../apps/h5/src/pages/Seats/useInventorySync.ts)|
 |PC 设计产出到 H5 选座全链路 & 第三方接入|[表设计、业务扩展与未来字段演进](pc-to-h5-integration-guide.md)|[schema.sql](../apps/server/schema.sql) · `@ep/venue-sdk`|
@@ -19,12 +18,9 @@
 |讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
 |票务与交互场景回归|[功能与交互](interactions.md)|[场景回归](../apps/pc/tests/parity.mjs)|
 |五类演出场馆回归|[旧图与跨端推荐基线](venue-baseline.md)|[样本](../tests/venue-baseline.mjs)|
-|运行独立演示和大场馆测试|[Playground 与交互基准](playground.md)|`示例`|
-|独立 SDK 打包与验证|[场景契约与 Viewer](sdk.md)|`npm 入口`|
-|升级接入最新 SDK（0.9.0）|[迁移清单与分模块集成指南](sdk-0.9-integration-guide.md)|[package.json](../package.json) · [H5 地图](../apps/h5/src/map/pixi.ts)|
+|独立 SDK 契约与 Viewer|[场景契约与 Viewer](sdk.md)|`@itagan/venue-engine`|
 |前端编码与组件组织规范|[目录命名、拆分规则与注释约定](coding-conventions.md)|[AGENTS.md](../AGENTS.md)|
 |前端架构与模块说明|[分层结构、Composables 清单与 SDK 接入现状](frontend-architecture.md)|[PC 入口](../apps/pc/src/App.vue) · [H5 选座](../apps/h5/src/pages/Seats/Seats.vue)|
-|接入其他管理系统|[Vue 2.7 示例](../examples/vue27/README.md)|`SDK`|
 
 ## 快速开始
 
@@ -44,15 +40,14 @@ npm run dev:pc
 
 |命令|覆盖范围|
 |---|---|
-|`npm run typecheck`|共享包和 PC 的 TS、Vue 模板|
-|`npm run test:sdk`|SDK 离线安装、入口隔离、声明与挂载|
-|`npm run test:scenarios`|先构建 SDK，再验证会务转换、历史图和两端推荐一致性|
+|`npm run typecheck`|共享场景、PC、H5 和服务端的 TS、Vue 模板|
+|`npm run test:scenarios`|验证会务转换、历史图和两端推荐一致性|
 |`npm run test:core`|几何、手势、历史、分区、孤座、库存和售出保护|
 |`npm run test:data`|本地适配器、并发版本、回滚、库存命令、访问边界|
 |`npm run test:contract`|生成接口类型、编译转换示例、校验结构与真实示例图往返，不向外发请求|
 |`npm run test:http`|使用临时本地 HTTP 服务验证接口与异常处理|
 |`npm run test:pc`|生产构建与 Chrome 浏览器用例，依赖本机 Chrome，截图在 apps/pc/test-results|
-|`npm run test:vue27`|构建 SDK、运行 Vue 2.7 示例并验证挂载和销毁|
-|`npm test`|以上核心、数据层、契约、PC、Vue 2.7 测试，类型检查另跑|
+|`npm run test:h5`|H5 生产构建与浏览器用例|
+|`npm test`|以上核心、场景、数据层、HTTP、契约、PC 和 H5 测试，类型检查另跑|
 
 修改模型时同步检查序列化、旧数据回读、场次副本、OpenAPI 与转换测试。修改交互时记录触发方式、成功反馈、取消和失败恢复。历史需求和设计稿用于了解背景，判断当前行为以实现和回归为准。

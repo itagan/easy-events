@@ -54,7 +54,7 @@ git log --oneline --left-right HEAD...origin/main
 | `Viewer` 与 `Playground` | 前者是实际 API，后者演示移动端触摸与性能采样。包根的 createViewer 是无界面模型，画布用 /viewer 的 createPixiViewer。 |
 | [PC 试选](../apps/pc/src/tickets/Buyer/Buyer.vue)、[票价](../apps/pc/src/tickets/sales.ts)、[库存](../apps/pc/src/tickets/stock.ts) | 参考行为及构造对照测试。H5 不跨目录 import PC、Element Plus、浏览器本机数据库或后台鉴权。 |
 | [OpenAPI](api/openapi.yaml)、[接口说明](api/README.md)、[样例](api/flow.json) | v0.1 评审稿，未部署。样例是测试报文，不是完整 H5 数据源。 |
-| [SDK 手册](sdk.md)、[交互基准](playground.md) | 了解图格式、生命周期、测试口径。验证台不是 H5 业务应用。 |
+| [SDK 手册](sdk.md) | 了解图格式、生命周期、测试口径。 |
 
 **依赖方向**　Vant 页面 → 场次会话与选座用例 → 纯票务规则、BuyerApi 与 SeatMapPort。HTTP/Mock 实现 BuyerApi，SDK 适配器实现 SeatMapPort。业务状态由会话持有，组件只发意图。Viewer 仅负责显示、命中和相机，不请求库存、不持有订单、不决定谁可以买票。
 
@@ -102,9 +102,7 @@ apps/h5/tests/                       # 规则、契约、移动浏览器
 
 ```sh
 npm ci
-npm run build:venue-sdk
 npm run api:types
-npm run dev:playground
 ```
 
 待建根脚本如下。开发 SDK 源码后要重建 dist，避免调试旧包。HTTP 类型由根脚本生成，生成文件不提交。
@@ -289,6 +287,6 @@ export function attachMap(
 2. 选 A 场座位后切 B，延迟返回 A 的库存，B 的图、总价、库存均不变化。改座号保持 ID 时仍正确关联。站区不触发“座位不存在”。快速切场或退出后无多余 canvas、计时器或重复回调。
 3. 模拟订单已成功但响应丢失，重试及刷新后只产生一单。两会话竞争末座只有一人成功。离线和版本冲突时禁止显示虚假成功。Mock 通过不能替代真实并发验收。
 4. 性能阶段检查不同缩放层级的标签避让与密集点选误触。万人图分别测全图和放大显示座号，记录实际可见标注、设备、DPR、浏览器、首屏耗时、平移与双指缩放帧间隔 P50/P95、点选到高亮、库存刷新耗时。连续切场 20 次检查 WebGL 资源释放。建议每种场景至少三轮。保留原始数据，区分帧回调与 GPU 实际呈现。不得用 PC 桌椅编辑器基准替代 H5 测试。
-5. 每轮提交前执行根 `npm run verify`。M0 运行 `npm run build:design` 并单独验证原型，M1 起执行新增 H5 构建和专项测试，确认 PC 与 Vue 2.7 示例正常。按仓库规范在独立分支提交、验证后合并推送，报告提交 ID、分支、远端状态、复现步骤及未验证项。
+5. 每轮提交前执行根 `npm run verify`。按仓库规范在独立分支提交、验证后合并推送，报告提交 ID、分支、远端状态、复现步骤及未验证项。
 
 **正式上线前需产品与后端确认**　入口是否提供 planId、登录与回跳策略、观众公开快照的脱敏范围、锁时长、幂等保留期、支付流程和最低设备范围。上述问题不阻塞本地 Mock 交付。

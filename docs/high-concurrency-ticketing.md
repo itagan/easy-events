@@ -1,6 +1,6 @@
 # 高并发抢票、实时刷新与即时冲突提示技术方案
 
-[开发手册](README.md) · [后端接口定义](api/README.md) · [共享 SDK 路线图](sdk-roadmap-h5-meeting.md)
+[开发手册](README.md) · [后端接口定义](api/README.md)
 
 本文档说明 EasyEvents 当前已落地的**后端锁座 + SSE 实时库存推送 + 前端即时冲突提示**架构，以及面向万人演唱会瞬时开票场景的分布式演进方案。
 

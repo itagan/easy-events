@@ -1,6 +1,6 @@
 # 会场 SDK（`@itagan/venue-engine@0.14.0-alpha.0`）与独立 Viewer
 
-> **当前基线**：本仓库已接入 `@itagan/venue-engine@0.14.0-alpha.0`（上游 `venue-engine` `main` @ `dc93ac9`，13 个 ESM 子路径导出）。本轮升级与实测反馈见 [sdk-0.14-feedback.md](sdk-0.14-feedback.md)；上一轮全面排查、能力矩阵与迭代计划见 [sdk-0.12-audit-and-iteration.md](sdk-0.12-audit-and-iteration.md)。
+> **当前基线**：本仓库已接入 `@itagan/venue-engine@0.14.0-alpha.0`（上游 `venue-engine` `main` @ `dc93ac9`，13 个 ESM 子路径导出）。
 
 [开发手册](README.md) · `接入示例` · [数据模型](model.md)
 
@@ -22,7 +22,7 @@
 | `@itagan/venue-engine/space` | 空间体 / 视线 | 空间几何、净距与遮挡分析工具。 |
 | `@itagan/venue-engine/routing` | 障碍与节点 | `findRoute`（支持 `options.layouts`）、`extractRoutingLayout`、`FloorConnector` 单层/跨层室内避障寻路（配合 `setRouteOverlays` 绘制）。 |
 
-[Playground、触摸协议与性能测试](playground.md) · Viewer 的 onPick 订阅返回取消订阅函数。仅在单击命中座位或站区时触发。panBy 接受 CSS 像素偏移，zoom 为相对适屏倍率的百分数。
+Viewer 的 onPick 订阅返回取消订阅函数。仅在单击命中座位或站区时触发。panBy 接受 CSS 像素偏移，zoom 为相对适屏倍率的百分数。
 
 ## 数据流
 
