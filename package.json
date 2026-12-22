@@ -46,6 +46,6 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
-    "@itagan/venue-engine": "file:vendor/itagan-venue-engine-0.12.0-alpha.0-f67d33e.tgz"
+    "@itagan/venue-engine": "file:vendor/itagan-venue-engine-0.14.0-alpha.0-dc93ac9.tgz"
   }
 }

@@ -190,27 +190,7 @@ function focusSelection() {
     viewer.focusSeat(ids.value[0]);
     return;
   }
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (const id of ids.value) {
-    const seat = viewer.getSeat(id);
-    if (!seat) continue;
-    const { x, z } = seat.position;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (z < minZ) minZ = z;
-    if (z > maxZ) maxZ = z;
-  }
-  if (!Number.isFinite(minX)) return;
-  const pad = 0.8;
-  viewer.focusBounds({
-    minX: minX - pad,
-    maxX: maxX + pad,
-    minZ: minZ - pad,
-    maxZ: maxZ + pad,
-  });
+  viewer.focusSeats(ids.value);
 }
 /**
  * 计算当前楼层席位视觉状态并增量下发至只读查看器。
