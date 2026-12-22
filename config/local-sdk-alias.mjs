@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 /**
- * All 13 ESM entrypoints exported by `@itagan/venue-engine@0.12.0-alpha.0`.
+ * All 13 ESM entrypoints exported by `@itagan/venue-engine@0.14.0-alpha.0`.
  * Subpath entries must stay before the root package entry so Vite alias
  * prefix matching resolves subpaths to their dedicated bundles.
  */

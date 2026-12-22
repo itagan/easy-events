@@ -1,17 +1,17 @@
-# 会场 SDK（`@itagan/venue-engine@0.12.0-alpha.0`）与独立 Viewer
+# 会场 SDK（`@itagan/venue-engine@0.14.0-alpha.0`）与独立 Viewer
 
-> **当前基线**：本仓库已接入 `@itagan/venue-engine@0.12.0-alpha.0`（13 个 ESM 子路径导出）。最新全面排查、能力矩阵与迭代计划见 [sdk-0.12-audit-and-iteration.md](sdk-0.12-audit-and-iteration.md)。
+> **当前基线**：本仓库已接入 `@itagan/venue-engine@0.14.0-alpha.0`（上游 `venue-engine` `main` @ `dc93ac9`，13 个 ESM 子路径导出）。本轮升级与实测反馈见 [sdk-0.14-feedback.md](sdk-0.14-feedback.md)；上一轮全面排查、能力矩阵与迭代计划见 [sdk-0.12-audit-and-iteration.md](sdk-0.12-audit-and-iteration.md)。
 
 [开发手册](README.md) · `接入示例` · [数据模型](model.md)
 
-工作区内通过 npm 依赖引入 `@itagan/venue-engine@0.12.0-alpha.0`（本地联调时设置 `VITE_LOCAL_VENUE_ENGINE=1`，由 [local-sdk-alias.mjs](../config/local-sdk-alias.mjs) 统一映射全部 13 个子路径到 `../venue-engine/packages/venue-engine/dist/`）。应用按需引入子路径；Vue、Element Plus、Vant、路由、网络、人员、库存和订单都由宿主提供。
+工作区内通过 npm 依赖引入 `@itagan/venue-engine@0.14.0-alpha.0`（本地 tarball `vendor/itagan-venue-engine-0.14.0-alpha.0-dc93ac9.tgz`；本地联调时设置 `VITE_LOCAL_VENUE_ENGINE=1`，由 [local-sdk-alias.mjs](../config/local-sdk-alias.mjs) 统一映射全部 13 个子路径到 `../venue-engine/packages/venue-engine/dist/`）。应用按需引入子路径；Vue、Element Plus、Vant、路由、网络、人员、库存和订单都由宿主提供。
 
 | 入口 | 输入 | 输出与边界 |
 |---|---|---|
 | `@itagan/venue-engine` | Plan 或 VenueDocument | `toVenueDocument`、`readPlan`、`validateVenueDocument`、`createViewer`、`diffSeatStates`、`createSeatStateStore`、`findStandingOverlaps`、`summarizeVenueEntities`。纯 TS，无 DOM。 |
 | `@itagan/venue-engine/core` | Plan | `createEditor`、`validate`、`clone`、`numberConflict`、`aisleCuts`、`seats`。 |
 | `@itagan/venue-engine/editor` | Editor、HTMLElement | `createScene`（有状态离线编辑画布，供 PC 设计器与售控台封装使用）。 |
-| `@itagan/venue-engine/viewer` | VenueDocument、HTMLElement | `createPixiViewer` 只读底层展示、聚焦、缩放、平移、命中、自定义 `drawEntity` 和样式映射。 |
+| `@itagan/venue-engine/viewer` | VenueDocument、HTMLElement | `createPixiViewer` 只读底层展示、聚焦（含 `focusSeats` / `focusSelection`）、缩放、平移、命中、自定义 `drawEntity` 和样式映射。 |
 | `@itagan/venue-engine/profiles` | VenueDocument、HTMLElement | `createSceneViewer`（预设 `performance` / `compact` / `quality`，统一 PC 试选与 H5 选座渲染基线）。 |
 | `@itagan/venue-engine/geometry` | 点、轮廓、位姿、视口 | `world`、`local`、`rulerTicks`、`polygonPoints`、`entityBounds`、`documentBounds`、`createMinimapProjection`、`viewportCull`、`gridStep`。 |
 | `@itagan/venue-engine/objects` | VenueDocument、HTMLElement | `mountObjectEditor` 无状态受控平面位姿编辑适配器。 |
@@ -20,7 +20,7 @@
 | `@itagan/venue-engine/scene` | VenueDocument | `VenueError`、`isVenueError`、`diffSeatStates`、`diffMarkers`、`migrateVenueDocument`、`checkClearance`、`toSpatialVolumes`、`isCustomEntityKind`。 |
 | `@itagan/venue-engine/seating` | 席位列表 / 规则 | `createLookup`（NFKC 分级搜座）、`contiguousRun`、`adjacentRun`、`solveAllocation` / `solveWithDiagnostics`。 |
 | `@itagan/venue-engine/space` | 空间体 / 视线 | 空间几何、净距与遮挡分析工具。 |
-| `@itagan/venue-engine/routing` | 障碍与节点 | `findRoute`、`FloorConnector` 单层/跨层室内避障寻路（配合 `setRouteOverlays` 绘制）。 |
+| `@itagan/venue-engine/routing` | 障碍与节点 | `findRoute`（支持 `options.layouts`）、`extractRoutingLayout`、`FloorConnector` 单层/跨层室内避障寻路（配合 `setRouteOverlays` 绘制）。 |
 
 [Playground、触摸协议与性能测试](playground.md) · Viewer 的 onPick 订阅返回取消订阅函数。仅在单击命中座位或站区时触发。panBy 接受 CSS 像素偏移，zoom 为相对适屏倍率的百分数。
 
