@@ -249,6 +249,10 @@ const dynamicMap = computed(() => {
         </button>
       </div>
 
+      <p v-if="!hideFloorPills && floors.length > 1 && activeFloorId === 'all'" class="floor-hint">
+        当前示意图展示「{{ floors[0]?.name }}」，切换上方楼层或点击下方卡片查看全部 {{ floors.length }} 层看台。
+      </p>
+
       <svg
         class="bowl-svg"
         :viewBox="dynamicMap.viewBox"
@@ -381,6 +385,14 @@ const dynamicMap = computed(() => {
 
 .floor-pills::-webkit-scrollbar {
   display: none;
+}
+
+.floor-hint {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #64748b;
+  text-align: center;
 }
 
 .floor-pill {

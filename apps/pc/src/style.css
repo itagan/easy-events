@@ -212,6 +212,7 @@ aside {
   width: clamp(284px, 22.5vw, 334px);
   border-left: 1px solid var(--line);
   overflow: auto;
+  scroll-padding-bottom: 72px;
   font-size: 13px;
 }
 section {
@@ -645,6 +646,9 @@ aside .actions:last-child {
   position: sticky;
   bottom: 0;
   z-index: 5;
+  margin-top: 8px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   background: #ffffff;
   border-top: 1px solid var(--line);
   box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06);

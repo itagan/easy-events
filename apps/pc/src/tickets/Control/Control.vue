@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
           class="stageHost"
           :class="pan ? 'is-pan' : 'is-marquee'"
         />
-        <div class="zoom">
+        <div class="zoom" @pointerdown.stop @click.stop>
           <button
             title="聚焦所选"
             :disabled="!ids.length"
