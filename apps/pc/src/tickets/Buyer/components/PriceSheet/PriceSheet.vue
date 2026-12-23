@@ -39,7 +39,7 @@ const emit = defineEmits<PriceSheetEmits>();
   </Sheet>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .price-table {
   width: 100%;
   border-collapse: collapse;

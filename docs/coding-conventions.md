@@ -14,7 +14,7 @@
   - **弹窗/对话框组件**统一以 `Dialog` 结尾（如 `EditorDialog`、`H5ExportDialog`、`RingBuilderDialog`）。
 - **大组件自建 `components/`**：
   - 大型组件或页面允许在自身目录下维护 `components/ChildName/ChildName.vue` 子目录。
-  - 子组件**自管 `<style scoped>` 样式**，避免把子组件样式泄漏到父组件中。
+  - 子组件**自管 `<style scoped lang="less">` 样式**（PC 与 H5 均已安装 Less），避免把子组件样式泄漏到父组件中；对 Element Plus `append-to-body` 弹层或跨组件结构优先使用 `:global(...)` / `:deep(...)` 精准限定作用域。
   - 若子组件在两个及以上同级或上层组件间共用，向上抽取到最近的公共 `components/` 目录。
 
 ## 2. 组件目录内职责文件拆分（单数命名）
@@ -91,6 +91,6 @@ apps/pc/src/
 
 - [ ] 组件目录与 SFC 均为大驼峰 `AaBb/AaBb.vue`，布局组件以 `Layout` 结尾，弹窗组件以 `Dialog` 结尾。
 - [ ] 组件内拆分文件采用单数命名（`type.ts` / `constant.ts` / `enum.ts` / `config.ts` / `schema.ts`），无空文件。
-- [ ] 大组件内部子组件放在自身 `components/` 并自管 `<style scoped>`，共用部分已上提。
+- [ ] 大组件内部子组件放在自身 `components/` 并自管 `<style scoped lang="less">`，共用部分已上提。
 - [ ] 新增/修改的函数、方法及重要变量均使用 `/** ... */` 多行注释。
 - [ ] 已运行 `npm run verify`（或受影响模块对应的 `typecheck`、`test:docs`、`test:pc` / `test:h5`）。

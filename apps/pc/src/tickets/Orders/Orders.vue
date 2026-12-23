@@ -139,7 +139,7 @@ async function move() {
     </section>
   </Sheet>
 </template>
-<style scoped>
+<style scoped lang="less">
 section {
   padding: 15px 0;
   border-top: 1px solid var(--line);

@@ -270,7 +270,7 @@ onBeforeUnmount(() =>
     </div></Teleport
   >
 </template>
-<style>
+<style scoped lang="less">
 .printView {
   position: fixed;
   inset: 0;
@@ -279,7 +279,33 @@ onBeforeUnmount(() =>
   background: #e8efee;
   color: #223e3d;
   font-size: 14px;
+
+  article {
+    background: white;
+    margin: 20px auto;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  h2 {
+    margin: 0;
+  }
+
+  svg {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    height: 0;
+  }
+
+  .appendix {
+    max-width: 980px;
+    display: block;
+  }
 }
+
 .printTools {
   display: flex;
   align-items: center;
@@ -290,61 +316,47 @@ onBeforeUnmount(() =>
   position: sticky;
   top: 0;
   flex-wrap: wrap;
+
+  select {
+    width: auto;
+  }
 }
-.printTools select {
-  width: auto;
-}
-.printView article {
-  background: white;
-  margin: 20px auto;
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.printView h2 {
-  margin: 0;
-}
-.printView svg {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  height: 0;
-}
-.printView .appendix {
-  max-width: 980px;
-  display: block;
-}
+
 @media print {
-  body:has(.printView),
-  html:has(.printView) {
+  :global(body:has(.printView)),
+  :global(html:has(.printView)) {
     height: auto;
     overflow: visible;
     min-width: 0;
   }
-  body:has(.printView) > :not(.printView),
+
+  :global(body:has(.printView) > :not(.printView)),
   .printTools {
     display: none !important;
   }
+
   .printView {
     position: static;
     background: white;
     overflow: visible;
     print-color-adjust: exact;
-  }
-  .printView article {
-    margin: 0;
-    padding: 0;
-    max-width: none !important;
-    aspect-ratio: auto !important;
-    height: 95vh;
-    break-after: page;
-  }
-  .printView article:last-child {
-    break-after: auto;
-  }
-  .printView article.appendix {
-    height: auto;
+
+    article {
+      margin: 0;
+      padding: 0;
+      max-width: none !important;
+      aspect-ratio: auto !important;
+      height: 95vh;
+      break-after: page;
+
+      &:last-child {
+        break-after: auto;
+      }
+
+      &.appendix {
+        height: auto;
+      }
+    }
   }
 }
 </style>

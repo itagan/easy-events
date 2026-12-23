@@ -52,7 +52,7 @@ const vertical = computed(() => ticks(props.camera.y, props.camera.height));
     <text x="10" y="13">m</text>
   </svg>
 </template>
-<style scoped>
+<style scoped lang="less">
 .axes {
   position: absolute;
   inset: 0;

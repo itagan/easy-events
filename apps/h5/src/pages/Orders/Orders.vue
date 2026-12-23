@@ -162,7 +162,7 @@ const formatTime = formatShortTime;
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .orders-nav {
   flex-shrink: 0;
   display: flex;

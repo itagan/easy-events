@@ -493,7 +493,7 @@ function goSeats() {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .detail-nav {
   flex-shrink: 0;
   display: flex;

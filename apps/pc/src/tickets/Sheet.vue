@@ -25,8 +25,8 @@ defineEmits(["close"]);
     <slot />
   </ElDialog>
 </template>
-<style>
-.ticketSheet.el-dialog {
+<style scoped lang="less">
+:global(.ticketSheet.el-dialog) {
   --el-dialog-bg-color: #ffffff;
   --el-bg-color: #ffffff;
   min-width: 390px;
@@ -41,17 +41,20 @@ defineEmits(["close"]);
   box-shadow: 0 16px 55px #193b4233;
   padding: 18px 20px;
 }
-.ticketSheet .el-dialog__header,
-.ticketSheet .el-dialog__body {
+
+:global(.ticketSheet .el-dialog__header),
+:global(.ticketSheet .el-dialog__body) {
   background: #ffffff;
 }
-.ticketSheet .sheetHead {
+
+:global(.ticketSheet .sheetHead) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.ticketSheet .el-dialog__title {
+
+:global(.ticketSheet .el-dialog__title) {
   font-size: 16px;
   font-weight: 600;
   color: #203b39;

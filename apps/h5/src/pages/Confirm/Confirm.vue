@@ -427,7 +427,7 @@ async function handleSubmit() {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .confirm-nav {
   flex-shrink: 0;
   display: flex;

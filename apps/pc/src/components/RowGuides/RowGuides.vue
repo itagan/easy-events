@@ -171,7 +171,7 @@ function up() {
     </g>
   </svg>
 </template>
-<style scoped>
+<style scoped lang="less">
 .guides {
   position: absolute;
   inset: 0;

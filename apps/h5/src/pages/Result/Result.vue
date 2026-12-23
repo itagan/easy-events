@@ -217,7 +217,7 @@ onMounted(async () => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .res-nav {
   flex-shrink: 0;
   padding: 10px 14px;

@@ -246,7 +246,7 @@ function priceText(p: PlaceRecord): string {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .fallback-list {
   height: 100%;
   display: flex;

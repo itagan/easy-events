@@ -2712,7 +2712,7 @@ function restoreSeats(key?: string) {
     @download="downloadH5Json"
   />
 </template>
-<style scoped>
+<style scoped lang="less">
 .path-board {
   position: absolute;
   inset: 0;

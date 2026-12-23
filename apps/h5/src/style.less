@@ -1,3 +1,5 @@
+@import (reference) "./styles/variables.less";
+
 :root {
   --ep-brand: #ff3b5c;
   --ep-brand-dark: #e11d48;
@@ -32,8 +34,8 @@ body,
   font-family:
     -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text",
     "Helvetica Neue", Arial, sans-serif;
-  background: var(--ep-bg);
-  color: var(--ep-ink);
+  background: @bg;
+  color: @ink;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -46,7 +48,7 @@ body,
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--ep-bg);
+  background: @bg;
   overflow: hidden;
 }
 

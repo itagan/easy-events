@@ -128,7 +128,7 @@ defineExpose({
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .keyboard-cursor {
   position: absolute;
   z-index: 5;

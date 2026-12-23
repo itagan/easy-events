@@ -485,7 +485,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
-<style scoped>
+<style scoped lang="less">
 .control {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 328px;

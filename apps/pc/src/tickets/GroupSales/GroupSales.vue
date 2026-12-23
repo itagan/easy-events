@@ -92,7 +92,7 @@ function add(mode: SaleGroup["mode"]) {
   </ElCollapse>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .sale-groups {
   margin: 12px 0;
   border-radius: 8px;

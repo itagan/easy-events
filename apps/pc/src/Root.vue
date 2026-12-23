@@ -33,7 +33,7 @@ void load();
     </main>
   </ElConfigProvider>
 </template>
-<style scoped>
+<style scoped lang="less">
 main {
   display: grid;
   justify-items: center;

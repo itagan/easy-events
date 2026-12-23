@@ -153,7 +153,7 @@ function confirmStanding() {
   </van-popup>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .ticket-sheet {
   display: flex;
   flex-direction: column;

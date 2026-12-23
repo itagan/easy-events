@@ -64,7 +64,7 @@ const cards = venueTemplates.map((name) => {
     </button>
   </div>
 </template>
-<style scoped>
+<style scoped lang="less">
 h4 {
   margin: 20px 0 10px;
 }

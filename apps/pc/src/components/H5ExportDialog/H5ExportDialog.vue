@@ -182,7 +182,7 @@ function handleTargetChange(value: "seats" | "detail"): void {
   </ElDialog>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .export-body {
   display: flex;
   flex-direction: column;

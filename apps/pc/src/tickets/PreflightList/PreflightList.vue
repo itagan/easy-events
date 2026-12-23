@@ -23,7 +23,7 @@ defineEmits<{ locate: [item: Finding] }>();
   </section>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .preflight {
   background: #fff7e8;
   color: #82470f;

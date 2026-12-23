@@ -45,7 +45,7 @@ const emit = defineEmits<CameraPadEmits>();
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .camera-pad {
   position: absolute;
   right: 10px;

@@ -236,22 +236,22 @@ function submit() {
     </form>
   </ElDialog>
 </template>
-<style>
-.ringBuilderDialog.el-dialog {
+<style scoped lang="less">
+:global(.ringBuilderDialog.el-dialog) {
   padding: 0;
   border-radius: 16px;
   overflow: hidden;
   color: #1e3837;
   box-shadow: 0 24px 72px #122d3433;
 }
-.ringBuilderDialog .el-dialog__header {
+
+:global(.ringBuilderDialog .el-dialog__header) {
   display: none;
 }
-.ringBuilderDialog .el-dialog__body {
+
+:global(.ringBuilderDialog .el-dialog__body) {
   padding: 0;
 }
-</style>
-<style scoped>
 .heading,
 .foot,
 .modes {

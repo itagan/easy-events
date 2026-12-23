@@ -61,7 +61,7 @@ const emit = defineEmits<SeatsHeaderEmits>();
   </header>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .seats-nav {
   flex-shrink: 0;
   display: flex;

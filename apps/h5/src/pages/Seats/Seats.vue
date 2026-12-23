@@ -706,7 +706,7 @@ async function handleSimClaim() {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .recommend-row {
   display: flex;
   align-items: center;

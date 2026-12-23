@@ -259,7 +259,7 @@ function onPointerUp(event: PointerEvent) {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .venue-minimap {
   position: absolute;
   right: 16px;

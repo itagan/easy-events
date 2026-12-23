@@ -344,7 +344,7 @@ const dynamicMap = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .zone-overview {
   height: 100%;
   overflow-y: auto;

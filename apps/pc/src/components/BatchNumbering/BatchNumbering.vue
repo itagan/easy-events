@@ -302,7 +302,7 @@ function apply() {
     </button>
   </div>
 </template>
-<style scoped>
+<style scoped lang="less">
 .numbering {
   border-top: 1px solid var(--line);
   margin-top: 16px;

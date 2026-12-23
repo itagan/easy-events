@@ -206,7 +206,7 @@ function canSwitchTicket(item: CartItem): boolean {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .cart-bar {
   flex-shrink: 0;
   background: #ffffff;

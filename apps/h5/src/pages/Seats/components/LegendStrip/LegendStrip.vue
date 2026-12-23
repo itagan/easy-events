@@ -8,7 +8,7 @@
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .legend-strip {
   flex-shrink: 0;
   display: flex;

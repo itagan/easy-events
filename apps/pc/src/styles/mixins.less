@@ -1,0 +1,26 @@
+/**
+ * PC 端常用 Less 混合宏。
+ */
+.flex-center() {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-between() {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flex-row(@gap: 8px) {
+  display: flex;
+  align-items: center;
+  gap: @gap;
+}
+
+.text-ellipsis() {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

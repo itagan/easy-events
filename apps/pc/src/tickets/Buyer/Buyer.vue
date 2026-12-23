@@ -908,7 +908,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
-<style scoped>
+<style scoped lang="less">
 .buyer.expanded {
   position: fixed;
   inset: 0;

@@ -2,7 +2,7 @@ import { createApp } from "vue";
 import Root from "./Root.vue";
 import { dataKey } from "./data";
 import { createDataApi } from "./data/config";
-import "./style.css";
+import "./style.less";
 createApp(Root)
   .provide(
     dataKey,

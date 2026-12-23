@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .canvas-context-menu {
   position: absolute;
   z-index: 20;
