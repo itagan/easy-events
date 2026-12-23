@@ -1589,7 +1589,7 @@ function restoreSeats(key?: string) {
           @navigate="moveCenter"
           @fit="fit"
         />
-        <div class="zoom">
+        <div class="zoom" @pointerdown.stop @click.stop>
           <button
             v-if="ids.length && !preview"
             title="聚焦选区 (F)"

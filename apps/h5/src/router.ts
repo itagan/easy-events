@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from "vue-router";
+import { closeToast } from "vant";
 import ShowDetail from "./pages/ShowDetail/ShowDetail.vue";
 import Seats from "./pages/Seats/Seats.vue";
 import Confirm from "./pages/Confirm/Confirm.vue";
@@ -24,4 +25,8 @@ export const router = createRouter({
       component: Result,
     },
   ],
+});
+
+router.afterEach(() => {
+  closeToast();
 });
