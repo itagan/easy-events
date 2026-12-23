@@ -233,6 +233,7 @@ export function buildCustomCatalogFromPlan(
   showId = "pc-custom",
   revision = 1,
   pcShow?: PcShowInput,
+  pcHolds?: Record<string, { reason?: string }>,
 ): DemoCatalog {
   const toCents = (yuan: number) => Math.round(yuan * 100);
   const linksCents: Record<string, Record<string, number | null>> = {};
@@ -296,12 +297,20 @@ export function buildCustomCatalogFromPlan(
     linksCents,
   };
 
+  const initialInventory = generateInventoryForPlan(plan, 9);
+  if (pcHolds && Object.keys(pcHolds).length > 0) {
+    for (const item of initialInventory) {
+      if (Object.prototype.hasOwnProperty.call(pcHolds, item.placeId)) {
+        item.status = "RESERVED";
+      }
+    }
+  }
   return {
     revision,
     plan,
     show,
     initialStockVersion: 1,
-    initialInventory: generateInventoryForPlan(plan, 9),
+    initialInventory,
   };
 }
 

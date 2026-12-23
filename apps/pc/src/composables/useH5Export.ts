@@ -11,6 +11,7 @@ import {
 import { inspectShow, type Finding } from "../tickets/preflight";
 import { newShow, type Show } from "../tickets/sales";
 import type { DataApi } from "../data/types";
+import type { Binding } from "../tickets/stock";
 import {
   readStoredH5Origin,
   saveStoredH5Origin,
@@ -41,6 +42,8 @@ export function useH5Export(options: UseH5ExportOptions) {
   const h5Modal = ref(false);
   /** 可选关联场次规则列表 */
   const h5Shows = ref<Show[]>([]);
+  /** 与 h5Shows 一一对应的场次绑定，用于读取售控预留座位 */
+  let h5Bindings: Binding[] = [];
   /** 当前选中的场次索引 */
   const h5ShowIndex = ref(0);
   /** 环境变量配置的默认 H5 预览源地址 */
@@ -90,6 +93,7 @@ export function useH5Export(options: UseH5ExportOptions) {
     h5Copied.value = "";
     const draft = options.exportPlan();
     const selectedShow = h5Shows.value[h5ShowIndex.value];
+    const selectedBinding = h5Bindings[h5ShowIndex.value];
     const stats = analyzePlanForH5(draft, selectedShow);
     h5Stats.value = stats;
     findings.value = inspectShow(draft, selectedShow, {
@@ -98,10 +102,31 @@ export function useH5Export(options: UseH5ExportOptions) {
     h5Warnings.value = stats.warnings.filter(
       (w) => !findings.value.some((i) => w.startsWith(i.message)),
     );
+    let holds: Record<string, { reason?: string }> | undefined;
+    if (selectedBinding) {
+      try {
+        const stock = await options.api
+          .forShow(selectedBinding, "CONTROL")
+          .getStock();
+        if (request !== exportRequest) return;
+        const entries = Object.entries(stock.holds ?? {});
+        if (entries.length > 0) {
+          holds = Object.fromEntries(
+            entries.map(([seatId, hold]) => [
+              seatId,
+              hold.reason ? { reason: hold.reason } : {},
+            ]),
+          );
+        }
+      } catch {
+        // 售控库存读取失败不阻断几何导出
+      }
+    }
     const bundle: PcH5Bundle = {
       schema: "ep-pc-h5-v1",
       plan: draft,
       show: selectedShow,
+      ...(holds ? { holds } : {}),
     };
     if (findings.value.some((f) => f.blocking)) return;
     const origin = h5Origin.value.trim() || envH5Origin;
@@ -159,6 +184,7 @@ export function useH5Export(options: UseH5ExportOptions) {
     }
     try {
       const ws = await options.api.getWorkspace(draft);
+      h5Bindings = ws.bindings;
       h5Shows.value = ws.bindings.length
         ? ws.bindings.map((b) => b.show)
         : [newShow(draft, 0)];

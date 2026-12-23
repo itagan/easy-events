@@ -6,6 +6,8 @@ export interface PcH5Bundle {
   schema: "ep-pc-h5-v1";
   plan: Plan;
   show?: Show;
+  /** 售控区预留座位（seatId -> 预留原因），供 H5 同步不可售状态 */
+  holds?: Record<string, { reason?: string }>;
 }
 
 export interface BundleStats {

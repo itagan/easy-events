@@ -31,6 +31,8 @@ export interface PcH5Bundle {
   schema: "ep-pc-h5-v1";
   plan: Plan;
   show?: PcShowInput;
+  /** 售控区预留座位（seatId -> 预留原因） */
+  holds?: Record<string, { reason?: string }>;
 }
 
 export function findStandingOverlaps(plan: Plan): string[] {

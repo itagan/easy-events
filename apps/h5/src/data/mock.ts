@@ -527,6 +527,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
 
       let plan: Plan;
       let pcShow: PcShowInput | undefined;
+      let pcHolds: PcH5Bundle["holds"];
       if (
         typeof parsed === "object" &&
         parsed !== null &&
@@ -535,6 +536,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       ) {
         plan = (parsed as PcH5Bundle).plan;
         pcShow = (parsed as PcH5Bundle).show;
+        pcHolds = (parsed as PcH5Bundle).holds;
       } else {
         plan = parsed as Plan;
       }
@@ -546,7 +548,13 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       if(issue) throw new Error(issue);
       const overlapWarnings = findStandingOverlaps(plan);
       const prevRev = catalogs.get("pc-custom")?.revision ?? 0;
-      const nextCat = buildCustomCatalogFromPlan(plan, "pc-custom", prevRev + 1, pcShow);
+      const nextCat = buildCustomCatalogFromPlan(
+        plan,
+        "pc-custom",
+        prevRev + 1,
+        pcShow,
+        pcHolds,
+      );
       catalogs.set("pc-custom", nextCat);
       stockVersions.set("pc-custom", nextCat.initialStockVersion);
       inventories.set(

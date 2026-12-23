@@ -339,6 +339,22 @@ async function run() {
     );
   }
 
+  // 8. PC bundle holds sync: held seats imported as RESERVED in H5 inventory
+  {
+    const baseCat = await api.getCatalog("pc-custom");
+    const targetSeatId = baseCat.document.seats[0].id;
+    api.importCustomPlan(
+      JSON.stringify({
+        schema: "ep-pc-h5-v1",
+        plan: pcDesignedRaw,
+        holds: { [targetSeatId]: { reason: "嘉宾预留" } },
+      }),
+    );
+    const heldInv = await api.getInventory("pc-custom");
+    const targetPlace = heldInv.places.find((p) => p.placeId === targetSeatId);
+    assert.equal(targetPlace?.status, "RESERVED");
+  }
+
   console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
 }
 
