@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@ep/scenarios": "*",
-    "@itagan/venue-engine": "file:../../vendor/itagan-venue-engine-0.14.0-alpha.0-dc93ac9.tgz",
+    "@itagan/venue-engine": "file:../../vendor/itagan-venue-engine-0.15.0-alpha.0-aacd07d.tgz",
     "@hono/node-server": "^1.13.7",
     "hono": "^4.6.14",
     "mysql2": "^3.11.5"
