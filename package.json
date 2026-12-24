@@ -40,6 +40,6 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
-    "@itagan/venue-engine": "0.15.0-alpha.0"
+    "@itagan/venue-engine": "0.17.0-alpha.1"
   }
 }
