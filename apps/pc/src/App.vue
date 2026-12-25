@@ -56,13 +56,14 @@ import CanvasContextMenu, {
 import EditorDialog from "./components/EditorDialog/EditorDialog.vue";
 import EditorToolbarLayout from "./components/EditorToolbarLayout/EditorToolbarLayout.vue";
 import { buildToolbarItems } from "./components/EditorToolbarLayout/config";
+import { BLOCK_KIND_NAMES } from "./components/EditorToolbarLayout/constant";
 import EditorTopbarLayout from "./components/EditorTopbarLayout/EditorTopbarLayout.vue";
 import H5ExportDialog from "./components/H5ExportDialog/H5ExportDialog.vue";
 import { useEditorShortcuts } from "./composables/useEditorShortcuts";
 import { useH5Export } from "./composables/useH5Export";
 
 
-import { editor, tools, names } from "./editor";
+import { editor, resolveToolDescriptors } from "./editor";
 import RingBuilderDialog from "./components/RingBuilderDialog/RingBuilderDialog.vue";
 import { sameRing, fitFanArc, overlapsFan } from "@itagan/venue-engine/core";
 import RowGuides from "./components/RowGuides/RowGuides.vue";
@@ -790,8 +791,13 @@ async function back() {
   gallery.value = true;
   menu.value = false;
 }
-/** 左侧工具栏按钮配置清单 */
-const toolbarItems = buildToolbarItems(tools);
+/** 左侧工具栏按钮配置清单（基于 SDK 0.20 TOOL_DESCRIPTORS 生成） */
+const resolvedTools = resolveToolDescriptors();
+const toolbarItems = buildToolbarItems(resolvedTools);
+/** 绘制类工具 ID 集合（替代旧版 `tools.indexOf(tool) >= 4` 下标判断） */
+const drawToolIds = new Set(
+  resolvedTools.filter((d) => d.group === "draw").map((d) => d.id),
+);
 const isMac =
   typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
 const modKey = isMac ? "⌘" : "Ctrl+";
@@ -1559,7 +1565,7 @@ function restoreSeats(key?: string) {
           >
         </div>
         <div
-          v-if="!preview && tool !== 'measure' && tools.indexOf(tool) >= 4"
+          v-if="!preview && tool !== 'measure' && drawToolIds.has(tool)"
           class="repeat"
         >
           <ElCheckbox v-model="repeat" label="连续绘制" />
@@ -2025,7 +2031,7 @@ function restoreSeats(key?: string) {
         </section>
         <section v-else-if="current">
           <h3>
-            <Grip />{{ names[current.kind] }}<span class="space" /><small
+            <Grip />{{ BLOCK_KIND_NAMES[current.kind] ?? current.kind }}<span class="space" /><small
               v-if="current.kind === 'rows' || current.kind === 'table'"
               >{{ shapesCount }} 个座位</small
             ><button @click="choose()"><X /></button>

@@ -8,7 +8,8 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { Maximize, Minus, Plus, Lock, Unlock, Scan } from "@lucide/vue";
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
 import { diffSeatStates } from "@itagan/venue-engine/scene";
-import { createLookup } from "@itagan/venue-engine/seating";
+import { createLookup } from "@itagan/venue-seating";
+import { createViewerLabels } from "../../../../../config/viewer-budget";
 import {
   toVenueDocument,
   type Plan,
@@ -39,7 +40,7 @@ const {
 );
 const doc = toVenueDocument(props.plan);
 const viewer = createSceneViewer(doc, {
-  preset: "performance",
+  profile: "high-density",
   renderProfile: "auto",
   marquee: { enabled: true, modifier: "none" },
   onMarqueeSelect(seatIds, event) {
@@ -53,12 +54,7 @@ const viewer = createSceneViewer(doc, {
       select(hits);
     }
   },
-  labels: {
-    companion: "伴",
-    emptyBlock: "空",
-    standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
-    canvasAriaLabel: "控台座位图画布",
-  },
+  labels: createViewerLabels("控台座位图画布"),
 });
 const offs: Array<() => void> = [];
 let disposed = false;

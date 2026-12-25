@@ -1,6 +1,7 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { diffMarkers, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
+import { createViewerLabels } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle } from "./port";
 
 /**
@@ -123,17 +124,12 @@ export function attachMap(
     if (disposed) return;
     const normalized = migrateVenueDocument(doc);
     const current: Viewer = createSceneViewer(normalized, {
-      preset: "performance",
+      profile: "compact",
       renderProfile: "auto",
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
       isSelectableArea: (entity) => entity.kind === "standing",
-      labels: {
-        companion: "伴",
-        emptyBlock: "空",
-        standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
-        canvasAriaLabel: "演出选座画布",
-      },
+      labels: createViewerLabels("演出选座画布"),
     });
     viewer = current;
     offs.push(

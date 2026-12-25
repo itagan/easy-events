@@ -1,9 +1,11 @@
 import { resolve } from "node:path";
 
 /**
- * All 13 ESM entrypoints exported by `@itagan/venue-engine@0.14.0-alpha.0`.
+ * All 11 subpath ESM entrypoints exported by `@itagan/venue-engine@0.20.0-alpha.0`.
  * Subpath entries must stay before the root package entry so Vite alias
  * prefix matching resolves subpaths to their dedicated bundles.
+ * Note: `@itagan/venue-engine/seating` was removed in 0.20.0-alpha.0 and moved
+ * to the standalone `@itagan/venue-seating` package.
  */
 export const VENUE_ENGINE_SUBPATHS = [
   "core",
@@ -15,7 +17,6 @@ export const VENUE_ENGINE_SUBPATHS = [
   "layout",
   "interaction",
   "scene",
-  "seating",
   "space",
   "routing",
 ];
@@ -35,6 +36,22 @@ export function createVenueEngineAliases(distDir) {
     })),
     {
       find: "@itagan/venue-engine",
+      replacement: resolve(distDir, "index.js"),
+    },
+  ];
+}
+
+/**
+ * Build a Vite `resolve.alias` entry pointing `@itagan/venue-seating` to a
+ * local build `dist/` directory.
+ *
+ * @param {string} distDir
+ * @returns {Array<{ find: string, replacement: string }>}
+ */
+export function createVenueSeatingAliases(distDir) {
+  return [
+    {
+      find: "@itagan/venue-seating",
       replacement: resolve(distDir, "index.js"),
     },
   ];
