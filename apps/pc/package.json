@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@ep/scenarios": "*",
-    "@itagan/venue-engine": "0.21.0-alpha.0",
-    "@itagan/venue-seating": "0.21.0-alpha.0",
+    "@itagan/venue-engine": "0.24.0",
+    "@itagan/venue-seating": "0.24.0",
     "@lucide/vue": "1.93.0",
     "element-plus": "2.14.9",
     "openapi-fetch": "^0.14.0",
