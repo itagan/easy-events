@@ -115,6 +115,8 @@ const emit = defineEmits<SeatsHeaderEmits>();
   padding: 0 5px;
   border-radius: 999px;
   line-height: 15px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .live-badge.is-live {
@@ -144,6 +146,8 @@ const emit = defineEmits<SeatsHeaderEmits>();
   background: #f0f2f5;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 

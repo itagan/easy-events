@@ -74,6 +74,7 @@ export function resolveUnitCents(
 
 /**
  * 计算指定价位区在当前场次下的最低起步票价（单位：分）。
+ * 优先取正价票种的最低价，避免 0 元公益/惠民票导致整档价位区误显为 ¥0；仅当全为 0 元票时返回 0。
  */
 export function minBandCents(
   show: Pick<ShowConfig, "tickets" | "linksCents">,
@@ -81,7 +82,9 @@ export function minBandCents(
 ): number | null {
   const opts = priceOptions(show, bandId);
   if (!opts.length) return null;
-  return Math.min(...opts.map((o) => o.unitCents));
+  const paid = opts.filter((o) => o.unitCents > 0);
+  const pool = paid.length ? paid : opts;
+  return Math.min(...pool.map((o) => o.unitCents));
 }
 
 /**
