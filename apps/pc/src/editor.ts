@@ -9,6 +9,7 @@ import {
   type Cell,
 } from "@itagan/venue-engine/core";
 import { useData, DataError, type Workspace } from "./data";
+import { BLOCK_KIND_NAMES } from "./components/EditorToolbarLayout/constant";
 import { confirmAction } from "./utils/confirm";
 export {
   TOOL_DESCRIPTORS,
@@ -45,7 +46,11 @@ export function editor(
     clearTimeout(timer);
     timer = window.setTimeout(() => (message.value = ""), 3000);
   }
-  const core = createEditor(snapshot ?? library.value[0], { state, notify });
+  const core = createEditor(snapshot ?? library.value[0], {
+    state,
+    notify,
+    defaultBlockNames: BLOCK_KIND_NAMES,
+  });
   const { plan, area } = core;
   core.on("toolChange", () => (menu.value = false));
   onBeforeUnmount(() => {

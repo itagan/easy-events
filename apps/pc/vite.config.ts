@@ -34,6 +34,18 @@ export default {
         },
       }
     : {}),
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("pixi.js")) return "vendor-pixi";
+          if (id.includes("element-plus")) return "vendor-element-plus";
+          if (id.includes("/vue/") || id.includes("@vue/")) return "vendor-vue";
+        },
+      },
+    },
+  },
   server: {
     port: 5180,
     strictPort: true,
