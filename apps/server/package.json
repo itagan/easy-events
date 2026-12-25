@@ -14,7 +14,7 @@
   "dependencies": {
     "@ep/scenarios": "*",
     "@hono/node-server": "^1.13.7",
-    "@itagan/venue-engine": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g63eb414562/itagan-venue-engine-0.21.0-audit.g63eb414562.tgz",
+    "@itagan/venue-engine": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g2b3465aee1/itagan-venue-engine-0.21.0-audit.g2b3465aee1.tgz",
     "hono": "^4.6.14",
     "mysql2": "^3.11.5"
   },
