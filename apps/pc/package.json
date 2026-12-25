@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@ep/scenarios": "*",
-    "@itagan/venue-engine": "file:../../../.sdk-local/0.23.0-audit.gb36495126b/itagan-venue-engine-0.23.0-audit.gb36495126b.tgz",
-    "@itagan/venue-seating": "file:../../../.sdk-local/0.23.0-audit.gb36495126b/itagan-venue-seating-0.23.0-audit.gb36495126b.tgz",
+    "@itagan/venue-engine": "file:../../../.sdk-local/0.23.0-audit.g2453dabc61/itagan-venue-engine-0.23.0-audit.g2453dabc61.tgz",
+    "@itagan/venue-seating": "file:../../../.sdk-local/0.23.0-audit.g2453dabc61/itagan-venue-seating-0.23.0-audit.g2453dabc61.tgz",
     "@lucide/vue": "1.93.0",
     "element-plus": "2.14.9",
     "openapi-fetch": "^0.14.0",
