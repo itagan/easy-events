@@ -99,10 +99,11 @@ export function editor(
     const error = validate(plan.value);
     if (error) throw Error(error);
     const editing = plan.value;
+    const savePoint = core.captureSavePoint();
     const next = clone(editing);
     if (snapshot) {
       apply?.(next);
-      core.markSaved();
+      core.markSaved(savePoint);
       return;
     }
     if (asCopy) next.id = uid();
@@ -115,8 +116,7 @@ export function editor(
       if (plan.value === editing) {
         if (asCopy) open(next);
         conflict.value = false;
-        if (JSON.stringify(plan.value) === JSON.stringify(next))
-          core.markSaved();
+        if (!asCopy) core.markSaved(savePoint);
         if (!workspace)
           notify(api.mode === "http" ? "已保存到服务器" : "已保存到本机浏览器");
       }
