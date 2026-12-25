@@ -10,7 +10,10 @@ import {
 } from "@itagan/venue-engine/core";
 import { useData, DataError, type Workspace } from "./data";
 import { confirmAction } from "./utils/confirm";
-export { tools, names } from "@itagan/venue-engine/core";
+export {
+  TOOL_DESCRIPTORS,
+  resolveToolDescriptors,
+} from "@itagan/venue-engine/core";
 // The domain model contains only plain data. Vue refs never enter saved plans.
 const state: StateFactory = { ref: <T>(v: T) => ref(v) as Ref<T>, computed };
 export type VueBindings<T> = {

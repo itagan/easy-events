@@ -16,7 +16,7 @@ PC 会场搭建与座位分区编辑器。使用 npm workspaces，各应用单�
 | apps/scenarios | 演出/会务场景模板、夹具与转换 | 供各端按需引入 |
 | design/h5 | H5 静态交互设计原型 | 仅作设计参考 |
 
-在仓库根目录执行 npm ci 和 npm run dev:pc，打开 http://localhost:5180/ 。使用支持 WebGL 的桌面浏览器。首次访问载入星河剧院示例，可用左上角返回箭头打开座位图库。底层渲染与编辑内核由 `@itagan/venue-engine`（本地 `vendor/` tarball）提供。生成文件位于各自 dist 目录，不纳入版本控制。
+在仓库根目录执行 npm ci 和 npm run dev:pc，打开 http://localhost:5180/ 。使用支持 WebGL 的桌面浏览器。首次访问载入星河剧院示例，可用左上角返回箭头打开座位图库。底层渲染与编辑内核由 `@itagan/venue-engine` 与 `@itagan/venue-seating` 提供。生成文件位于各自 dist 目录，不纳入版本控制。
 
 ## 编辑流程
 

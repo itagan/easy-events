@@ -18,7 +18,7 @@
 |讨论后端边界、编写客户端|[接口说明](api/README.md) · [OpenAPI 3.1](api/openapi.yaml)|[可编译转换示例](api/mapping.ts) · [请求响应样例](api/flow.json)|
 |票务与交互场景回归|[功能与交互](interactions.md)|[场景回归](../apps/pc/tests/parity.mjs)|
 |五类演出场馆回归|[旧图与跨端推荐基线](venue-baseline.md)|[样本](../tests/venue-baseline.mjs)|
-|独立 SDK 契约与 Viewer|[场景契约与 Viewer](sdk.md)|`@itagan/venue-engine`|
+|独立 SDK 契约与 Viewer|[场景契约与 Viewer](sdk.md) · [0.20 迁移指南](sdk-0.20-migration.md)|`@itagan/venue-engine` · `@itagan/venue-seating`|
 |前端编码与组件组织规范|[目录命名、拆分规则与注释约定](coding-conventions.md)|[AGENTS.md](../AGENTS.md)|
 |前端架构与模块说明|[分层结构、Composables 清单与 SDK 接入现状](frontend-architecture.md)|[PC 入口](../apps/pc/src/App.vue) · [H5 选座](../apps/h5/src/pages/Seats/Seats.vue)|
 

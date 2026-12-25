@@ -1,6 +1,9 @@
 import { watch, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { createScene } from "@itagan/venue-engine/editor";
-import { editorCacheBudget } from "../../../config/viewer-budget";
+import {
+  createViewerLabels,
+  editorCacheBudget,
+} from "../../../config/viewer-budget";
 import type { Editor, VueBindings } from "./editor";
 
 /**
@@ -14,12 +17,7 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   const instance = createScene(ed, {
     /** 概览和座位行分开限额，切换到细节后释放全场贴图。 */
     cacheBudget: editorCacheBudget,
-    labels: {
-      companion: "伴",
-      emptyBlock: "空",
-      standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
-      canvasAriaLabel: "演出场馆编辑画布",
-    },
+    labels: createViewerLabels("演出场馆编辑画布"),
   });
   const scene = instance as VueBindings<typeof instance>;
   const { redraw, clearHover, space } = scene;

@@ -225,7 +225,8 @@ try {
   await page.mouse.click(534, 369);
   await button("向右镜像复制");
   await total(100);
-  await input("物体名称", "座位排 1");
+  // SDK 0.20 neutralized make("rows") default name from "座位排 1" to "Rows 1".
+  await input("物体名称", "Rows 1");
   const storedPlans = await page.evaluate(() => localStorage.getItem("ep.plans.v1"));
   await click("保存");
   await page.getByRole("status").filter({ hasText: "座号重复" }).waitFor();

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { VenueError } from "@itagan/venue-engine";
 import { createEditor, createInteraction, validate } from "@itagan/venue-engine/core";
 import { sample } from "@ep/scenarios/fixtures";
 import { world } from "@itagan/venue-engine/geometry";
@@ -12,7 +13,7 @@ const off = ed.on("change", () => changes++);
 const options = { rows: 5, firstRowSeats: 10, angle: 90 };
 assert.throws(
   () => ed.createFanSection({ ...options, angle: 190 }),
-  RangeError,
+  VenueError,
 );
 const id = ed.createFanSection(options);
 assert.equal(source.areas[0].blocks.length, 0);
@@ -183,7 +184,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   assert.equal(validate(arena.exportPlan()), undefined);
   const b = blocks[0];
   assert.ok(blocks.every((o) => sameRing(o, b)));
-  assert.throws(() => arena.appendFan(1), RangeError);
+  assert.throws(() => arena.appendFan(1), VenueError);
   assert.equal(arena.past.value.length, 1);
   const controls = fanControls(b, 1);
   for (const grip of ["left", "right", "inner", "outer", "turn"]) {
@@ -215,7 +216,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   assert.equal(arena.stats.value.total, 0);
   arena.createFanSection({ rows: 4, firstRowSeats: 8, angle: 45 });
   for (let i = 0; i < 7; i++) arena.appendFan(-1);
-  assert.throws(() => arena.appendFan(-1), RangeError);
+  assert.throws(() => arena.appendFan(-1), VenueError);
   assert.equal(arena.area.value.blocks.length, 8);
   assert.equal(validate(arena.exportPlan()), undefined);
   console.log(
@@ -292,7 +293,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   assert.equal(stadium.plan.value.areas.length, 3);
   assert.throws(
     () => stadium.createStadium({ ...config, height: 1 }, center),
-    RangeError,
+    VenueError,
   );
   assert.equal(stadium.plan.value.areas.length, 3);
   console.log(
@@ -619,8 +620,10 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     assert.ok(Math.abs(q.x - o.x - 36) < 1e-6 && Math.abs(q.y - 34) < 1e-6);
   }
   gesture.cancel();
-  assert.deepEqual(a.overrides, {});
-  assert.deepEqual(b.overrides, {});
+  // SDK 0.20 tx.cancel() restores engine.plan via reconcilePlanBlocks() creating new block objects,
+  // leaving the pre-cancel local references `a`/`b` stale; verify the editor's authoritative state.
+  assert.deepEqual(engine.area.value.blocks[0].overrides, {});
+  assert.deepEqual(engine.area.value.blocks[1].overrides, {});
   gesture.down(origin);
   gesture.end(dest);
   engine.undo();

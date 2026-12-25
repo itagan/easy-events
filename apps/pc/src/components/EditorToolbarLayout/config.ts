@@ -1,21 +1,30 @@
+import type { ToolDescriptor } from "@itagan/venue-engine/core";
 import {
-  TOOLBAR_ICONS,
-  TOOLBAR_LABELS,
-  TOOLBAR_TIPS,
+  TOOL_ICONS_BY_ID,
+  TOOL_LABELS_BY_ID,
+  TOOL_TIPS_BY_ID,
 } from "./constant";
 import type { ToolbarItem } from "./type";
 
 /**
- * 根据工具标识数组组装左侧工具栏配置清单。
+ * 根据 SDK `resolveToolDescriptors()` 返回的工具元数据组装左侧工具栏配置清单。
  *
- * @param tools 与图标/文案一一对应的工具标识列表
- * @returns 工具栏按钮配置数组
+ * @param descriptors SDK 工具描述符列表
+ * @returns 工具栏按钮配置数组（仅包含宿主已配置图标的基础工具）
  */
-export function buildToolbarItems(tools: readonly string[]): ToolbarItem[] {
-  return TOOLBAR_ICONS.map((icon, i) => ({
-    tool: tools[i],
-    tip: TOOLBAR_TIPS[i],
-    label: TOOLBAR_LABELS[i],
-    icon,
-  }));
+export function buildToolbarItems(
+  descriptors: readonly ToolDescriptor[],
+): ToolbarItem[] {
+  const items: ToolbarItem[] = [];
+  for (const descriptor of descriptors) {
+    const icon = TOOL_ICONS_BY_ID[descriptor.id];
+    if (!icon) continue;
+    items.push({
+      tool: descriptor.id,
+      tip: TOOL_TIPS_BY_ID[descriptor.id] ?? descriptor.defaultLabel,
+      label: TOOL_LABELS_BY_ID[descriptor.id] ?? descriptor.defaultLabel,
+      icon,
+    });
+  }
+  return items;
 }

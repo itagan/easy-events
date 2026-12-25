@@ -1,5 +1,8 @@
-# SDK 0.14 接入说明（easy-events）
+# SDK 0.14 接入说明（历史归档）
 
+> **注意**：本仓库已升级至 `@itagan/venue-engine@0.20.0-alpha.0` 与 `@itagan/venue-seating@0.20.0-alpha.0`，最新迁移与边界说明请参阅 [SDK 0.17 → 0.20 迁移指南](sdk-0.20-migration.md)。
+>
+> 以下内容为 `0.14.0-alpha.0` 接入阶段的历史记录：  
 > 对应上游 SDK：`venue-engine` `main` @ `dc93ac9`（`@itagan/venue-engine@0.14.0-alpha.0`）  
 > 定位：面向 `easy-events`（`@ep/pc` / `@ep/h5` / `@ep/scenarios` / `@ep/server`）的轻量升级与按需收益验证，保持零破坏性回归，并在特性分支上回收实测反馈。
 

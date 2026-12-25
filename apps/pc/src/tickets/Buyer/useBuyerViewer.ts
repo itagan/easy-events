@@ -1,6 +1,7 @@
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
 import { diffSeatStates } from "@itagan/venue-engine/scene";
 import { toVenueDocument, type Plan, type SeatVisualState } from "@itagan/venue-engine";
+import { createViewerLabels } from "../../../../../config/viewer-budget";
 import type { ComputedRef, Ref } from "vue";
 import type { Item, Place } from "../sales";
 import type { Stock } from "../stock";
@@ -34,16 +35,11 @@ export interface UseBuyerViewerOptions {
  * @returns 查看器实例及 refresh / syncSelection 同步方法
  */
 export function useBuyerViewer(options: UseBuyerViewerOptions) {
-  /** PixiJS 场馆查看器实例（使用 performance 预设内置显存预算与自动压降） */
+  /** PixiJS 场馆查看器实例（使用 high-density 规模档位内置显存预算与自动压降） */
   const scene = createSceneViewer(toVenueDocument(options.plan), {
-    preset: "performance",
+    profile: "high-density",
     renderProfile: "auto",
-    labels: {
-      companion: "伴",
-      emptyBlock: "空",
-      standingCapacity: (name, capacity) => `${name} · ${capacity} 人`,
-      canvasAriaLabel: "购票试选场馆画布",
-    },
+    labels: createViewerLabels("购票试选场馆画布"),
   });
   /** 上一次应用的调色板摘要键 */
   let prevPaletteKey = "";

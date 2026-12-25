@@ -108,7 +108,7 @@ try {
       const t1 = performance.now();
       let painted = 0;
       const viewer = createSceneViewer(doc, {
-        preset: "performance",
+        profile: "compact",
         markers: { labelMode: "external" },
         onPaint() { painted++; },
       });
@@ -202,7 +202,7 @@ try {
     // 20x rapid mount/destroy resource cleanup check
     const smallDoc = toVenueDocument(makePlan(500));
     for (let i = 0; i < 20; i++) {
-      const v = createSceneViewer(smallDoc, { preset: "performance" });
+      const v = createSceneViewer(smallDoc, { profile: "compact" });
       await v.mount(host);
       v.destroy();
     }
