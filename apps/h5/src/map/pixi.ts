@@ -112,6 +112,7 @@ export function attachMap(
     offs = [];
     appliedMarkers.clear();
     onMarkers?.([]);
+    onFocus?.(undefined);
     viewer?.destroy();
     viewer = undefined;
   }
