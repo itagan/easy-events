@@ -394,7 +394,7 @@ function goSeats() {
           <span>›</span>
         </button>
       </section>
-      <div style="height: 16px" />
+      <div style="height: 28px" />
     </div>
 
     <van-popup

@@ -620,8 +620,8 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     assert.ok(Math.abs(q.x - o.x - 36) < 1e-6 && Math.abs(q.y - 34) < 1e-6);
   }
   gesture.cancel();
-  // SDK 0.20 tx.cancel() restores engine.plan via reconcilePlanBlocks() creating new block objects,
-  // leaving the pre-cancel local references `a`/`b` stale; verify the editor's authoritative state.
+  assert.deepEqual(a.overrides, {});
+  assert.deepEqual(b.overrides, {});
   assert.deepEqual(engine.area.value.blocks[0].overrides, {});
   assert.deepEqual(engine.area.value.blocks[1].overrides, {});
   gesture.down(origin);

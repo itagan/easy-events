@@ -4,7 +4,11 @@ import {
   wholeSeatIds,
 } from "@ep/scenarios/performance";
 import { uid } from "@itagan/venue-engine/layout";
-import { type Plan } from "@itagan/venue-engine";
+import {
+  diffVenueDocuments,
+  toVenueDocument,
+  type Plan,
+} from "@itagan/venue-engine";
 import {
   inventory,
   officeClosed,
@@ -172,19 +176,44 @@ export function checkUpdate(before: Binding, after: Binding, stock: Stock) {
     if (!t || (t.quota && t.quota < n))
       return "已售票种不能删除或调低至已售数量以下";
   }
+  const beforeDoc = toVenueDocument(before.map);
+  const afterDoc = toVenueDocument(after.map);
+  const standingIds = new Set(
+    beforeDoc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
+  );
+  const soldSeatIds: string[] = [];
+  const soldEntityIds: string[] = [];
+  const minEntityCapacity = new Map<string, number>();
+  for (const id of sold.keys()) {
+    if (standingIds.has(id)) {
+      soldEntityIds.push(id);
+      minEntityCapacity.set(id, usageSold.get(id) || 0);
+    } else {
+      soldSeatIds.push(id);
+    }
+  }
+  if (soldSeatIds.length || soldEntityIds.length) {
+    const diff = diffVenueDocuments(beforeDoc, afterDoc, {
+      protectedSeatIds: soldSeatIds,
+      protectedEntityIds: soldEntityIds,
+      ignoreMoved: true,
+      conflictKinds: [
+        "removed",
+        "relabelled",
+        "attributeChanged",
+        "capacityChanged",
+      ],
+      minEntityCapacity,
+    });
+    if (diff.conflicts.length > 0) return "不能删除或改变已售座位";
+  }
+  // 业务差量校验：diffVenueDocuments 未涵盖 section/area 展示名变更，以及预留席位仅禁删/换价位区的细粒度规则。
   const next = new Map(inventory(after.map).map((p) => [p.id, p]));
   for (const p of inventory(before.map)) {
     const q = next.get(p.id);
     if (
       sold.has(p.id) &&
-      (!q ||
-        q.band !== p.band ||
-        q.capacity < (usageSold.get(p.id) || 0) ||
-        q.accessible !== p.accessible ||
-        q.companion !== p.companion ||
-        q.label !== p.label ||
-        q.section !== p.section ||
-        q.area !== p.area)
+      (!q || q.section !== p.section || q.area !== p.area)
     )
       return "不能删除或改变已售座位";
     if (stock.holds[p.id] && next.get(p.id)?.band !== p.band)

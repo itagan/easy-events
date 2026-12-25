@@ -792,11 +792,10 @@ async function back() {
   menu.value = false;
 }
 /** 左侧工具栏按钮配置清单（基于 SDK 0.20 TOOL_DESCRIPTORS 生成） */
-const resolvedTools = resolveToolDescriptors();
-const toolbarItems = buildToolbarItems(resolvedTools);
-/** 绘制类工具 ID 集合（替代旧版 `tools.indexOf(tool) >= 4` 下标判断） */
+const toolbarItems = buildToolbarItems(resolveToolDescriptors());
+/** 绘制类工具 ID 集合（使用 SDK 0.20.0-alpha.1 原生 groups 筛选） */
 const drawToolIds = new Set(
-  resolvedTools.filter((d) => d.group === "draw").map((d) => d.id),
+  resolveToolDescriptors({ groups: ["draw"] }).map((d) => d.id),
 );
 const isMac =
   typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
