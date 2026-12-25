@@ -7,7 +7,7 @@ const remote = useData().mode === "http";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { Maximize, Minus, Plus, Lock, Unlock, Scan } from "@lucide/vue";
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
-import { diffSeatStates } from "@itagan/venue-engine/scene";
+import { createSeatStateSync } from "@itagan/venue-engine/scene";
 import { createLookup } from "@itagan/venue-seating";
 import { createViewerLabels } from "../../../../../config/viewer-budget";
 import {
@@ -58,7 +58,7 @@ const viewer = createSceneViewer(doc, {
 });
 const offs: Array<() => void> = [];
 let disposed = false;
-let prevSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
+const seatStateSync = createSeatStateSync(viewer);
 const host = ref<HTMLElement>(),
   area = ref(0),
   band = ref(""),
@@ -203,15 +203,8 @@ function applySeatStates(force = false) {
         : code;
     nextStates.set(p.id, { colorKey: visual });
   }
-  if (force || !prevSeatStates) {
-    viewer.setSeatStates(nextStates);
-  } else {
-    const changes = diffSeatStates(prevSeatStates, nextStates);
-    if (changes.length > 0) {
-      viewer.patchSeatStates(changes);
-    }
-  }
-  prevSeatStates = nextStates;
+  if (force) seatStateSync.reset();
+  seatStateSync.update(nextStates);
   select(selected.value.map((p) => p.id));
 }
 watch([stock, band, filter], () => applySeatStates(false));

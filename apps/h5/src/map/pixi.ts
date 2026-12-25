@@ -1,5 +1,5 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { createMarkerSync, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import { createMarkerSync, createSeatStateSync, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle } from "./port";
@@ -24,7 +24,7 @@ export function attachMap(
   let disposed = false;
   let state = initial;
   let appliedStyles: ReadonlyMap<string, string> | undefined;
-  let appliedSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
+  let seatStateSync: ReturnType<typeof createSeatStateSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
   let markerSync: ReturnType<typeof createMarkerSync> | undefined;
   const standing = new Set(
@@ -64,18 +64,9 @@ export function attachMap(
     if (paletteChanged) {
       v.setPalette(state.palette);
     }
-    if (stylesChanged) {
-      const nextStates = toVisualStates(state.styles);
-      if (!appliedSeatStates) {
-        v.setSeatStates(nextStates);
-      } else if (appliedStyles !== state.styles) {
-        const changes = diffSeatStates(appliedSeatStates, nextStates);
-        if (changes.length > 0) {
-          v.patchSeatStates(changes);
-        }
-      }
+    if (stylesChanged && (appliedStyles !== state.styles || !seatStateSync?.size)) {
+      seatStateSync?.update(toVisualStates(state.styles));
       appliedStyles = state.styles;
-      appliedSeatStates = nextStates;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
     /**
@@ -109,6 +100,8 @@ export function attachMap(
     offs = [];
     markerSync?.reset();
     markerSync = undefined;
+    seatStateSync?.reset();
+    seatStateSync = undefined;
     onMarkers?.([]);
     onFocus?.(undefined);
     viewer?.destroy();
@@ -132,6 +125,7 @@ export function attachMap(
     });
     viewer = current;
     markerSync = createMarkerSync(current);
+    seatStateSync = createSeatStateSync(current);
     offs.push(
       current.onContextLost(() => {
         if (disposed) return;

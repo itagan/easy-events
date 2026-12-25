@@ -1,5 +1,5 @@
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
-import { diffSeatStates } from "@itagan/venue-engine/scene";
+import { createSeatStateSync } from "@itagan/venue-engine/scene";
 import { toVenueDocument, type Plan, type SeatVisualState } from "@itagan/venue-engine";
 import { createViewerLabels } from "../../../../../config/viewer-budget";
 import type { ComputedRef, Ref } from "vue";
@@ -43,8 +43,8 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   });
   /** 上一次应用的调色板摘要键 */
   let prevPaletteKey = "";
-  /** 上一次应用的席位视觉状态映射 */
-  let prevSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
+  /** 席位视觉状态增量同步器 */
+  const seatStateSync = createSeatStateSync(scene);
 
   /**
    * 将当前购物车中的非站区可用席位同步高亮到查看器。
@@ -94,15 +94,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
         });
       }
     }
-    if (!prevSeatStates) {
-      scene.setSeatStates(nextStates);
-    } else {
-      const changes = diffSeatStates(prevSeatStates, nextStates);
-      if (changes.length > 0) {
-        scene.patchSeatStates(changes);
-      }
-    }
-    prevSeatStates = nextStates;
+    seatStateSync.update(nextStates);
     syncSelection();
   }
 
