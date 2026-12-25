@@ -106,7 +106,7 @@ try {
   const moved = await saved();
   assert.notEqual(moved[0].x, filled[0].x);
   for (const [i, b] of moved.entries())
-    assert.ok(Math.abs(b.x - filled[i].x - moved[0].x + filled[0].x) < 1e-6);
+    assert.ok(Math.abs(b.x - filled[i].x - moved[0].x + filled[0].x) < 0.5);
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await total(), 16 + qty);

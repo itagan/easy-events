@@ -134,6 +134,7 @@ try {
   await total(469);
   await button("撤销");
   await total(470);
+  await button("选择并移动");
   await page.mouse.click(585, 501);
   await has("84 个座位");
   await input("每排座位数", 10);
