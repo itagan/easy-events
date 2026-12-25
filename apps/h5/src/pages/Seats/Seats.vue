@@ -102,7 +102,14 @@ const bandsWithMinPrice = computed(() => {
   return palette
     .map((b) => {
       const min = minBandCents(s, b.id);
-      return { id: b.id, name: s.bandNames?.[b.id] || b.id, color: b.color, minCents: min };
+      const opts = priceOptions(s, b.id);
+      return {
+        id: b.id,
+        name: s.bandNames?.[b.id] || b.id,
+        color: b.color,
+        minCents: min,
+        hasMultiplePrices: opts.length > 1,
+      };
     })
     .filter((b) => b.minCents !== null);
 });
@@ -422,7 +429,7 @@ function handleRecommend(count: number) {
   }
   if (lastTicketId.value && store.cart.some(i => i.ticketId !== lastTicketId.value))
     showToast("偏好票种不可用或余量不足，已搭配其他票种，请核对金额");
-  else showToast({ message: `已为您优选 ${count} 连座`, position: "bottom" });
+  else showToast({ message: `已为您优选 ${count} 连座`, position: "top" });
 }
 
 /**
@@ -519,7 +526,7 @@ async function handleSimClaim() {
             @click="store.priceFilter = b.id"
           >
             <span class="dot" :style="{ background: b.color }" />
-            <span class="tnum">{{ b.name }} {{ formatCents(b.minCents!) }}</span>
+            <span class="tnum">{{ b.name }} {{ formatCents(b.minCents!) }}{{ b.hasMultiplePrices ? "起" : "" }}</span>
           </button>
         </div>
 
@@ -642,6 +649,7 @@ async function handleSimClaim() {
           />
 
           <div
+            v-if="mapZoomPct < 150"
             class="stage-floating"
             :class="{ 'is-with-back': store.show.mode === 'zone-first' && store.activeZoneId }"
             data-testid="stage-floating"

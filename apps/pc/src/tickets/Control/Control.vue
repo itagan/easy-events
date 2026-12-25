@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
             <Scan /></button
           ><button title="缩小" @click="viewer.scale(1 / 1.2)"><Minus /></button
           ><button title="放大" @click="viewer.scale(1.2)"><Plus /></button
-          ><button title="适屏" @click="viewer.fit"><Maximize /></button>
+          ><button title="适屏" @click="() => viewer.fit()"><Maximize /></button>
         </div>
       </div>
     </div>

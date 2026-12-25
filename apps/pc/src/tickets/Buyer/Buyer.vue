@@ -646,7 +646,7 @@ onBeforeUnmount(() => {
           <button title="缩小选座图" @click="scene.scale(1 / 1.2)">
             <Minus /></button
           ><button title="放大选座图" @click="scene.scale(1.2)"><Plus /></button
-          ><button title="全图" @click="scene.fit"><Maximize /></button>
+          ><button title="全图" @click="() => scene.fit()"><Maximize /></button>
         </div>
         <div class="mapHelp">
           <b style="background: #9aa5ac" />预留或未开售
