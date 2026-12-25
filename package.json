@@ -40,7 +40,7 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
-    "@itagan/venue-engine": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g63eb414562/itagan-venue-engine-0.21.0-audit.g63eb414562.tgz",
-    "@itagan/venue-seating": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g63eb414562/itagan-venue-seating-0.21.0-audit.g63eb414562.tgz"
+    "@itagan/venue-engine": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g2b3465aee1/itagan-venue-engine-0.21.0-audit.g2b3465aee1.tgz",
+    "@itagan/venue-seating": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g2b3465aee1/itagan-venue-seating-0.21.0-audit.g2b3465aee1.tgz"
   }
 }
