@@ -69,7 +69,8 @@ const host = ref<HTMLElement>(),
   busy = ref(false);
 const quickReasons = ["VIP预留", "媒体席", "设备遮挡", "工作席"];
 const ids = ref<string[]>([]),
-  pan = ref(false);
+  pan = ref(false),
+  onlySelected = ref(true);
 const allPlaces = inventory(props.plan);
 const places = allPlaces.filter((p) => !p.standing);
 const standingRows = computed(() =>
@@ -404,14 +405,22 @@ onBeforeUnmount(() => {
       </div>
       <div class="row">
         <strong>已选 {{ selected.length }} 座</strong>
+        <button
+          v-if="ids.length"
+          type="button"
+          @click="onlySelected = !onlySelected"
+        >
+          {{ onlySelected ? "看全部" : "仅看已选" }}
+        </button>
         <div class="space" />
         <button :disabled="!visible.length" @click="select(visible.map((p) => p.id))">全选</button
         ><button :disabled="!visible.length" @click="invertSelection">反选</button
         ><button :disabled="!ids.length" @click="select([])">清空</button>
       </div>
       <div class="listing">
-        <div v-for="p in selected.length ? selected : visible" :key="p.id">
+        <div v-for="p in selected.length && onlySelected ? selected : visible" :key="p.id">
           <button
+            :class="{ chosen: ids.includes(p.id) }"
             @click="
               select(
                 ids.includes(p.id)
@@ -574,6 +583,10 @@ onBeforeUnmount(() => {
   width: 100%;
   background: transparent;
   padding: 0 10px;
+}
+.listing button.chosen {
+  background: #e6f4f1;
+  font-weight: 600;
 }
 .listing small {
   display: block;

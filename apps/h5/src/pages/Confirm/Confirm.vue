@@ -362,13 +362,18 @@ async function handleSubmit() {
 
       <section v-if="store.show?.extra" class="card">
         <div class="card-title">可选附加项</div>
-        <div class="extra-row">
+        <div
+          class="extra-row"
+          style="cursor: pointer"
+          @click="store.lockExtraQty = store.lockExtraQty > 0 ? 0 : 1"
+        >
           <div>
             <div class="lr-name">{{ store.show.extra.name }}</div>
             <div class="lr-ticket tnum">{{ formatCents(store.show.extra.priceCents) }}</div>
           </div>
           <van-checkbox
             :model-value="store.lockExtraQty > 0"
+            @click.stop
             @update:model-value="(v) => (store.lockExtraQty = v ? 1 : 0)"
           />
         </div>

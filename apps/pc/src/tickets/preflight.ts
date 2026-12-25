@@ -4,6 +4,29 @@ import { checkClearance, toSpatialVolumes } from "@itagan/venue-engine/scene";
 import { groupProblems } from "@ep/scenarios/performance";
 import { priceOptions, type Show } from "./sales";
 
+const ENTITY_KIND_LABELS: Record<string, string> = {
+  stage: "舞台",
+  standing: "站立区",
+  aisle: "通道",
+  table: "桌台",
+  wall: "墙体",
+  obstacle: "障碍物",
+  barrier: "护栏",
+  pillar: "立柱",
+  door: "出入口",
+  exit: "安全出口",
+  booth: "展位",
+  av: "音视频设备",
+  boundary: "边界",
+  text: "文本标注",
+  rows: "座位区",
+  seating: "座位区",
+};
+
+function entityFallbackName(kind?: string): string {
+  return (kind && ENTITY_KIND_LABELS[kind]) || "未命名物体";
+}
+
 export interface Finding {
   message: string;
   floor: number;
@@ -116,8 +139,8 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
       const a = entityById.get(issue.aId);
       const b = entityById.get(issue.bId);
       const floor = plan.areas.findIndex((area) => area.id === (issue.floorId ?? a?.floorId));
-      const aName = a?.name || issue.aId;
-      const bName = b?.name || issue.bId;
+      const aName = a?.name?.trim() || entityFallbackName(a?.kind);
+      const bName = b?.name?.trim() || entityFallbackName(b?.kind);
       findings.push({
         message: `净距提示 · ${aName} 与 ${bName} 间距 ${issue.gap.toFixed(2)}m（建议 ≥ ${issue.minGap.toFixed(2)}m）`,
         floor,
