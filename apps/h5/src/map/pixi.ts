@@ -1,5 +1,5 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { diffMarkers, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import { createMarkerSync, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle } from "./port";
@@ -26,7 +26,7 @@ export function attachMap(
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let appliedSeatStates: ReadonlyMap<string, SeatVisualState> | undefined;
   let appliedImages: PaintState["underlayImages"];
-  let appliedMarkers = new Map<string, VenueMarker>();
+  let markerSync: ReturnType<typeof createMarkerSync> | undefined;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -94,11 +94,8 @@ export function attachMap(
         interactive: true,
       });
     });
-    const changes = diffMarkers(appliedMarkers, next);
-    if (changes.length) {
-      v.patchMarkers(changes);
+    if (markerSync?.update(next)) {
       v.select(nextSelected);
-      appliedMarkers = next;
     }
   }
 
@@ -110,7 +107,8 @@ export function attachMap(
     disposed = true;
     for (const off of offs) off();
     offs = [];
-    appliedMarkers.clear();
+    markerSync?.reset();
+    markerSync = undefined;
     onMarkers?.([]);
     onFocus?.(undefined);
     viewer?.destroy();
@@ -133,6 +131,7 @@ export function attachMap(
       labels: createViewerLabels("演出选座画布"),
     });
     viewer = current;
+    markerSync = createMarkerSync(current);
     offs.push(
       current.onContextLost(() => {
         if (disposed) return;
