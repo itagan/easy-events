@@ -80,6 +80,7 @@ import {
   describeRow,
   splitRows,
   validate,
+  type EditorTransaction,
 } from "@itagan/venue-engine/core";
 import TemplatePicker from "./components/TemplatePicker/TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/scenarios/templates";
@@ -661,7 +662,9 @@ function setCuts(parts: number[]) {
   });
 }
 
-let session: { before: string; block: Block; original: Block } | undefined;
+let session:
+  | { tx: EditorTransaction; block: Block; original: Block }
+  | undefined;
 let revertingLive = false;
 /**
  * 在滑块或数值输入过程中实时预览并更新块属性。
@@ -718,9 +721,17 @@ function reject(message: string) {
       return reject("与相邻看台重叠，请缩小角度或调整位置");
   }
   if (capacity(next) > 15000) return reject("单组座位超过 15,000，请分区绘制");
-  if (!session) session = { before: ed.snapshot(), block: b, original };
+  if (!session || !session.tx.active) {
+    session = {
+      tx: ed.beginTransaction("live-edit"),
+      block: b,
+      original,
+    };
+  }
   if (key === "curve" && b.layout !== "fan") next.layout = n ? "arc" : "linear";
-  Object.assign(b, next);
+  session.tx.preview(() => {
+    Object.assign(b, next);
+  });
 }
 /**
  * 结束实时输入会话并将最终修改提交到撤销历史。
@@ -729,7 +740,7 @@ function reject(message: string) {
  */
 function finishLive(e?: Event) {
   if (session) {
-    ed.commit(session.before);
+    if (session.tx.active) session.tx.commit();
     session = undefined;
   }
   if (e && e.target instanceof HTMLInputElement && e.target.type === "number") {
@@ -966,9 +977,9 @@ useEditorShortcuts({
   },
   onRevertLive: (target) => {
     if (!session) return false;
-    const { block, original } = session;
-    Object.assign(block, original, { layout: original.layout });
+    const { tx } = session;
     session = undefined;
+    if (tx.active) tx.cancel();
     revertingLive = true;
     target.blur();
     revertingLive = false;
