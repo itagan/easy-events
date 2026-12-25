@@ -40,7 +40,7 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
-    "@itagan/venue-engine": "0.21.0-alpha.0",
-    "@itagan/venue-seating": "0.21.0-alpha.0"
+    "@itagan/venue-engine": "file:../.sdk-local/0.22.0-audit.g44071c5983/itagan-venue-engine-0.22.0-audit.g44071c5983.tgz",
+    "@itagan/venue-seating": "file:../.sdk-local/0.22.0-audit.g44071c5983/itagan-venue-seating-0.22.0-audit.g44071c5983.tgz"
   }
 }
