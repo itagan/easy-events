@@ -1,6 +1,6 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { createMarkerSync, createSeatStateSync, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
-import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
+import { migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import { createSceneSync, type ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle } from "./port";
 
@@ -24,9 +24,8 @@ export function attachMap(
   let disposed = false;
   let state = initial;
   let appliedStyles: ReadonlyMap<string, string> | undefined;
-  let seatStateSync: ReturnType<typeof createSeatStateSync> | undefined;
+  let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
-  let markerSync: ReturnType<typeof createMarkerSync> | undefined;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -64,8 +63,8 @@ export function attachMap(
     if (paletteChanged) {
       v.setPalette(state.palette);
     }
-    if (stylesChanged && (appliedStyles !== state.styles || !seatStateSync?.size)) {
-      seatStateSync?.update(toVisualStates(state.styles));
+    if (stylesChanged && (appliedStyles !== state.styles || !sceneSync?.seatStates.size)) {
+      sceneSync?.seatStates.update(toVisualStates(state.styles));
       appliedStyles = state.styles;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));
@@ -85,7 +84,7 @@ export function attachMap(
         interactive: true,
       });
     });
-    if (markerSync?.update(next)) {
+    if (sceneSync?.markers.update(next)) {
       v.select(nextSelected);
     }
   }
@@ -98,10 +97,8 @@ export function attachMap(
     disposed = true;
     for (const off of offs) off();
     offs = [];
-    markerSync?.reset();
-    markerSync = undefined;
-    seatStateSync?.reset();
-    seatStateSync = undefined;
+    sceneSync?.reset();
+    sceneSync = undefined;
     onMarkers?.([]);
     onFocus?.(undefined);
     viewer?.destroy();
@@ -124,8 +121,7 @@ export function attachMap(
       labels: createViewerLabels("演出选座画布"),
     });
     viewer = current;
-    markerSync = createMarkerSync(current);
-    seatStateSync = createSeatStateSync(current);
+    sceneSync = createSceneSync(current);
     offs.push(
       current.onContextLost(() => {
         if (disposed) return;
