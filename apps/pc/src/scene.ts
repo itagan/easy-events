@@ -21,26 +21,15 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   });
   const scene = instance as VueBindings<typeof instance>;
   const { redraw, clearHover, space } = scene;
-  const { area, preview, plan, shapes, tool, chosen } = ed;
+  const { preview, plan, shapes, tool, chosen } = ed;
   watch(preview, () => instance.toolkit.sync());
   watch([tool, ed.brush, ed.band, shapes, space, preview], clearHover);
   watch([ed.brush, ed.band], () => {
     ed.brushCount.value = 0;
   });
-  watch(
-    [shapes, chosen, preview, () => plan.value.bands, () => area.value.blocks],
-    redraw,
-    { deep: false },
-  );
-  // 用轻量标量签名替代全排块二维数组深比较，避免大场馆每次响应变更分配大量临时数组。
-  watch(() => {
-    let sig = "";
-    for (const b of area.value.blocks) {
-      const poly = b.polygon ? b.polygon.map((p) => `${p.x},${p.y}`).join(",") : "";
-      sig += `${b.id}:${b.x},${b.y},${b.rotation},${b.name},${b.color},${b.band},${b.capacity},${b.objectType},${b.tableShape},${b.fontSize},${b.section},${poly},${b.mirrored}|`;
-    }
-    return sig;
-  }, redraw);
+  // createScene 已订阅 ed.on("change" | "selectionChange" | "areaChange")（含事务 preview/cancel），
+  // 此处仅保留画布覆盖交互状态与调色板颜色变更的重绘监听，移除全排块标量签名拼接。
+  watch([shapes, chosen, preview], redraw, { deep: false });
   watch(() => plan.value.bands.map((b) => b.color).join(","), redraw);
 
   onMounted(() => scene.mount(host.value!));
