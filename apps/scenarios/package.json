@@ -9,7 +9,7 @@
     "./fixtures": "./fixtures.ts"
   },
   "dependencies": {
-    "@itagan/venue-engine": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g570d35c1bf/itagan-venue-engine-0.21.0-audit.g570d35c1bf.tgz"
+    "@itagan/venue-engine": "file:/Users/agan/Desktop/events/.sdk-local/0.21.0-audit.g28b8020cd6/itagan-venue-engine-0.21.0-audit.g28b8020cd6.tgz"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 *.ts"
