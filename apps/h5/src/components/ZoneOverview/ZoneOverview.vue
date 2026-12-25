@@ -421,6 +421,16 @@ const dynamicMap = computed(() => {
 
 .bowl-zone {
   cursor: pointer;
+  outline: none;
+}
+
+.bowl-zone:focus {
+  outline: none;
+}
+
+.bowl-zone:focus-visible rect {
+  stroke: #111827;
+  stroke-width: 0.55;
 }
 
 .zone-grid {
