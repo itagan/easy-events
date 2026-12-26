@@ -124,8 +124,15 @@ console.log(
   "Batch numbering and ticket tests passed: aisles, gaps, accessible seats, quotas and free overrides",
 );
 
-const { emptyStock, usage, reserve, conflicts, checkUpdate, orphanRule } =
-  await import("../apps/pc/src/tickets/stock.ts");
+const {
+  emptyStock,
+  usage,
+  reserve,
+  conflicts,
+  checkUpdate,
+  orphanRule,
+  orphanSeat,
+} = await import("../apps/pc/src/tickets/stock.ts");
 const show2 = { ...newShow(plan, 0), preventSingles: true };
 const scheduled = { show: show2, map: plan };
 const stock = emptyStock();
@@ -133,6 +140,7 @@ const row = inventory(plan).filter((p) => p.block === right.id && p.row === 0);
 const line = (p) => ({ place: p, ticket: show2.tickets[0].id, qty: 1 });
 const orphan = orphanRule(show2, row, new Map());
 assert.equal(orphan([line(row[1])]), true);
+assert.equal(orphanSeat(show2, row, new Map())([line(row[1])])?.id, row[0].id);
 assert.equal(orphan([line(row[0])]), false);
 assert.equal(orphan(row.slice(1).map(line)), false);
 assert.equal(

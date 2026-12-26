@@ -1,6 +1,6 @@
 import {
+  findOrphanSeat,
   incompleteGroup,
-  orphanChecker,
   wholeSeatIds,
 } from "@ep/scenarios/performance";
 import { uid } from "@itagan/venue-engine/layout";
@@ -143,25 +143,37 @@ export function reserve(
 }
 
 // Only newly stranded seats count. Aisles, missing columns and price changes divide runs.
+export function orphanSeat(
+  show: Show,
+  places: Place[],
+  occupied: Map<string, number>,
+) {
+  if (!show.preventSingles) return () => null;
+  const whole = wholeSeatIds(show.saleGroups);
+  const eligible = places.filter(
+    (p) =>
+      !whole.has(p.id) &&
+      !p.standing &&
+      !p.accessible &&
+      !p.companion &&
+      !occupied.has(p.id) &&
+      priceOptions(show, p.band).length,
+  );
+  const byId = new Map(eligible.map((p) => [p.id, p]));
+  const check = findOrphanSeat(eligible);
+  return (cart: Item[]): Place | null => {
+    const stranded = check(cart.map((i) => i.place.id));
+    return stranded ? (byId.get(stranded.id) ?? null) : null;
+  };
+}
+
 export function orphanRule(
   show: Show,
   places: Place[],
   occupied: Map<string, number>,
 ) {
-  if (!show.preventSingles) return () => false;
-  const whole = wholeSeatIds(show.saleGroups);
-  const check = orphanChecker(
-    places.filter(
-      (p) =>
-        !whole.has(p.id) &&
-        !p.standing &&
-        !p.accessible &&
-        !p.companion &&
-        !occupied.has(p.id) &&
-        priceOptions(show, p.band).length,
-    ),
-  );
-  return (cart: Item[]) => check(cart.map((i) => i.place.id));
+  const check = orphanSeat(show, places, occupied);
+  return (cart: Item[]) => check(cart) !== null;
 }
 export function checkUpdate(before: Binding, after: Binding, stock: Stock) {
   if (
@@ -237,8 +249,11 @@ export function sell(
   const current = usage(data, owner);
   const problem = conflicts(show, items, current);
   if (problem) throw Error(problem);
-  if (orphanRule(show, places, current.seats)(items))
-    throw Error("请返回选座，避免留下孤座");
+  const stranded = orphanSeat(show, places, current.seats)(items);
+  if (stranded)
+    throw Error(
+      `请勿留下单个空座位：${stranded.area} · ${stranded.section} ${stranded.label}`,
+    );
   if (!Number.isInteger(qty) || qty < 0 || qty > 99)
     throw Error("附加项数量须为 0–99");
   const extra = show.extra && qty ? { name: show.extra.name, qty } : undefined;

@@ -10,7 +10,12 @@ import {
   showToast,
 } from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
-import { countAccessible, quoteGroup } from "../../domain/cart";
+import {
+  countAccessible,
+  findCartOrphanSeat,
+  formatOrphanSeatWarning,
+  quoteGroup,
+} from "../../domain/cart";
 import type { PlaceRecord, ZoneSummary } from "../../domain/places";
 import {
   formatCents,
@@ -44,6 +49,17 @@ const webglError = ref<string | null>(null);
 const pendingFocusSeatId = ref<string | null>(null);
 const sessionSheetOpen = ref(false);
 const checkingOut = ref(false);
+
+const orphanWarning = computed(() => {
+  if (!store.places || !store.show || !store.cart.length) return null;
+  const stranded = findCartOrphanSeat(
+    store.cart,
+    store.places,
+    store.inventoryMap,
+    store.show,
+  );
+  return stranded ? formatOrphanSeatWarning(stranded, store.places) : null;
+});
 
 // Ticket / standing bottom sheet state
 const sheetOpen = ref(false);
@@ -685,6 +701,7 @@ async function handleSimClaim() {
         :total-qty="store.totalQty"
         :subtotal-cents="store.subtotalCents"
         :has-conflicts="store.hasConflicts"
+        :orphan-warning="orphanWarning"
         :submitting="checkingOut"
         @locate="handleLocateSeat"
         @remove="(id, tId) => store.removeItem(id, tId)"

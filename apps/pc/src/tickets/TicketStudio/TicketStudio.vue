@@ -522,7 +522,12 @@ onBeforeUnmount(() => {
               :label="t.name"
               @change="link(b.id, t.id)"
             />
-            <small>原价 {{ money(t.price) }}</small
+            <small>{{
+              Object.hasOwn(show.links[b.id], t.id) &&
+              show.links[b.id][t.id] !== null
+                ? "通常为 " + money(t.price)
+                : "原价 " + money(t.price)
+            }}</small
             ><span class="space" />
             <template v-if="Object.hasOwn(show.links[b.id], t.id)">
               <span>分区价 ¥</span
@@ -541,10 +546,10 @@ onBeforeUnmount(() => {
                 "
               /><button
                 v-if="show.links[b.id][t.id] !== null"
-                title="使用票种价格"
+                title="恢复使用票种原价"
                 @click="show.links[b.id][t.id] = null"
               >
-                还原
+                使用票种价格
               </button> </template
             ><small v-else>不参与销售</small>
           </div>

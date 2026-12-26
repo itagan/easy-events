@@ -79,13 +79,28 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
     ...doc.seats,
     ...doc.entities.filter((e) => e.kind === "standing"),
   ]) {
-    if (!p.styleId || priced.has(p.styleId) || missing.has(p.styleId)) continue;
+    const isSeat = "entityId" in p;
+    if (!p.styleId) {
+      if (!isSeat) {
+        findings.push({
+          message: `站立区「${p.name?.trim() || "未命名站区"}」未分配价位区，买方端将不可选`,
+          floor: plan.areas.findIndex((a) => a.id === p.floorId),
+          ids: [p.id],
+          seat: false,
+        });
+      }
+      continue;
+    }
+    if (priced.has(p.styleId) || missing.has(p.styleId)) continue;
     const band = plan.bands.find((b) => b.id === p.styleId);
+    const bandLabel = band?.name ?? p.styleId;
     missing.set(p.styleId, {
-      message: (band?.name ?? p.styleId) + " 未关联票种",
+      message: isSeat
+        ? `${bandLabel} 未关联票种`
+        : `${bandLabel}（含站立区）未关联票种，买方端将不可选`,
       floor: plan.areas.findIndex((a) => a.id === p.floorId),
       ids: [p.id],
-      seat: "entityId" in p,
+      seat: isSeat,
     });
   }
   if (show.saleGroups !== undefined) {

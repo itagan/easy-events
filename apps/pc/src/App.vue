@@ -704,18 +704,18 @@ function reject(message: string) {
     const neighbors = area.value.blocks.filter(
       (o) => o.id !== b.id && o.layout === "fan",
     );
-    if (
-      key === "fanAngle" &&
-      n !== original.fanAngle &&
-      neighbors.some((o) => sameRing(o, original))
-    ) {
+    const inRing = neighbors.some((o) => sameRing(o, original));
+    if (key === "fanAngle" && n !== original.fanAngle && inRing) {
       try {
         fitFanArc(original, next);
       } catch (error) {
         return reject((error as Error).message);
       }
     }
-    placeFan(next, fanCenter(original), next.rotation);
+    // 仅同圈环形看台或非展开角度调整时固定圆心；独立扇形调节展开角度时保持排块自身中心不动
+    if (inRing || key !== "fanAngle") {
+      placeFan(next, fanCenter(original), next.rotation);
+    }
     if (key === "rotation") next.rotation = n;
     if (neighbors.some((o) => overlapsFan(o, next)))
       return reject("与相邻看台重叠，请缩小角度或调整位置");

@@ -44,7 +44,7 @@ const orders = ref(false),
   prices = ref(false),
   expanded = ref(false),
   extra = ref(0);
-import { conflicts, usage, orphanRule } from "../stock";
+import { conflicts, usage, orphanRule, orphanSeat } from "../stock";
 import { useStock } from "../useStock";
 const props = defineProps<{
   plan: Plan;
@@ -194,6 +194,9 @@ const sum = computed(
 const leavesSingle = computed(() =>
   orphanRule(props.show, places, used.value.seats),
 );
+const strandedSeat = computed(() =>
+  orphanSeat(props.show, places, used.value.seats)(cart.value),
+);
 const conflict = computed(() => conflicts(props.show, cart.value, used.value));
 /**
  * 判断指定座位或站区是否不可被当前买家选择。
@@ -223,8 +226,8 @@ function remaining() {
 const invalid = computed(
   () =>
     conflict.value ||
-    (leavesSingle.value(cart.value)
-      ? "会留下单个空座，请靠边选择或使用推荐连座"
+    (strandedSeat.value
+      ? `请勿留下单个空座位：${strandedSeat.value.area} · ${strandedSeat.value.section} ${strandedSeat.value.label}`
       : ""),
 );
 const available = (id: string) => Number.isFinite(lowest.value.get(id));
