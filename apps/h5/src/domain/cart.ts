@@ -1,7 +1,8 @@
 import {
   bestRun,
-  ticketCapacity,
+  findOrphanSeat,
   orphanChecker,
+  ticketCapacity,
   wholeSeatIds,
   incompleteGroup,
 } from "@ep/scenarios/performance";
@@ -163,16 +164,58 @@ export function validateAddOrUpdate(
 
   // Prevent singles check (advisory warning in M1/M2 cart, enforced on lock)
   let warning: string | undefined;
-  if (
-    show.preventSingles &&
-    place.kind === "seat" &&
-    !prevItem &&
-    wouldCreateOrphanSeat(cart, place, places, invMap, show)
-  ) {
-    warning = "提示：该选法将在同排留下单个孤立空座";
+  if (show.preventSingles && place.kind === "seat" && !prevItem) {
+    const stranded = findCartOrphanSeat(
+      [...cart, { placeId: place.placeId, kind: place.kind, ticketId: "", qty: 1 }],
+      places,
+      invMap,
+      show,
+    );
+    if (stranded) {
+      warning = formatOrphanSeatWarning(stranded, places);
+    }
   }
 
   return { ok: true, warning };
+}
+
+/**
+ * 格式化单个孤立空座的精确位置提示文案。
+ *
+ * @param seat 被孤立的座位信息
+ * @param places 场馆位置索引
+ * @returns 提示文案
+ */
+export function formatOrphanSeatWarning(
+  seat: PlaceRecord,
+  places: PlaceIndex,
+): string {
+  const floorPrefix =
+    places.floors.length > 1 ? `${seat.floorName} · ` : "";
+  const rowText = seat.rowLabel ? `${seat.rowLabel}排 ` : "";
+  return `请勿留下单个空座位：${floorPrefix}${seat.sectionName} ${rowText}${seat.seatLabel}座`;
+}
+
+/**
+ * 检查当前购物车选座是否会在同排留下单个孤立空座，并返回首个被孤立的座位。
+ *
+ * @param cart 当前购物车条目
+ * @param places 场馆位置索引
+ * @param invMap 实时库存状态映射
+ * @param show 场次配置
+ * @returns 首个被孤立的座位，无孤座则返回 null
+ */
+export function findCartOrphanSeat(
+  cart: readonly CartItem[],
+  places: PlaceIndex,
+  invMap: ReadonlyMap<string, PlaceInventory>,
+  show?: ShowConfig | null,
+): PlaceRecord | null {
+  if (!show?.preventSingles) return null;
+  const stranded = findOrphanSeat(availableSeats(places, invMap, show))(
+    cart.map((i) => i.placeId),
+  );
+  return stranded ? (places.byId.get(stranded.id) ?? null) : null;
 }
 
 export function wouldCreateOrphanSeat(
@@ -182,10 +225,14 @@ export function wouldCreateOrphanSeat(
   invMap: ReadonlyMap<string, PlaceInventory>,
   show?: ShowConfig,
 ): boolean {
-  return orphanChecker(availableSeats(places, invMap, show))([
-    ...cart.map((i) => i.placeId),
-    candidate.placeId,
-  ]);
+  return (
+    findCartOrphanSeat(
+      [...cart, { placeId: candidate.placeId, kind: candidate.kind, ticketId: "", qty: 1 }],
+      places,
+      invMap,
+      show,
+    ) !== null
+  );
 }
 
 export function reconcileCartWithInventory(
@@ -260,14 +307,10 @@ export function validateCheckoutPairing(
   if (companion > wheelchair) {
     return "陪同座数量不能超过轮椅席位，请补充轮椅位或移除陪同座";
   }
-  if (
-    show?.preventSingles &&
-    invMap &&
-    orphanChecker(availableSeats(places, invMap, show))(
-      cart.map((i) => i.placeId),
-    )
-  )
-    return "该选法会留下单个空座，请调整选座";
+  if (show?.preventSingles && invMap) {
+    const stranded = findCartOrphanSeat(cart, places, invMap, show);
+    if (stranded) return formatOrphanSeatWarning(stranded, places);
+  }
   return null;
 }
 

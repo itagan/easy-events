@@ -119,8 +119,10 @@ const priceRangeText = computed(() => {
     }
   }
   if (!allPrices.length) return "—";
-  const min = Math.min(...allPrices);
-  const max = Math.max(...allPrices);
+  const positive = allPrices.filter((p) => p > 0);
+  const pool = positive.length ? positive : allPrices;
+  const min = Math.min(...pool);
+  const max = Math.max(...pool);
   return min === max
     ? formatCents(min)
     : `${formatCents(min)} - ${formatCents(max)}`;
@@ -394,7 +396,7 @@ function goSeats() {
           <span>›</span>
         </button>
       </section>
-      <div style="height: 28px" />
+      <div style="height: 88px" />
     </div>
 
     <van-popup

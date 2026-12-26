@@ -12,6 +12,7 @@ const props = defineProps<{
   totalQty: number;
   subtotalCents: number;
   hasConflicts: boolean;
+  orphanWarning?: string | null;
   submitting: boolean;
 }>();
 
@@ -78,6 +79,14 @@ function canSwitchTicket(item: CartItem): boolean {
 
 <template>
   <div class="cart-bar safe-bottom">
+    <div
+      v-if="orphanWarning"
+      class="orphan-warning-bar"
+      role="alert"
+      data-testid="orphan-warning-bar"
+    >
+      {{ orphanWarning }}
+    </div>
     <div v-if="cart.length > 0" class="quick-chips" data-testid="quick-seat-chips">
       <div
         v-for="item in cart"
@@ -122,7 +131,7 @@ function canSwitchTicket(item: CartItem): boolean {
         type="primary"
         round
         class="checkout-btn"
-        :disabled="totalQty === 0 || hasConflicts"
+        :disabled="totalQty === 0 || hasConflicts || !!orphanWarning"
         :loading="submitting"
         data-testid="btn-checkout"
         @click="emit('checkout')"
@@ -208,11 +217,21 @@ function canSwitchTicket(item: CartItem): boolean {
 
 <style scoped lang="less">
 .cart-bar {
+  position: relative;
   flex-shrink: 0;
   background: #ffffff;
   border-top: 1px solid #e5e7eb;
   box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.06);
   z-index: 15;
+}
+
+.orphan-warning-bar {
+  padding: 6px 12px;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .quick-chips {

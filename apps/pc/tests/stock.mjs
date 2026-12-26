@@ -69,7 +69,7 @@ try {
   await click(first, "释放 1 座");
   await text(first, "已释放 1 座");
   await list.nth(1).click();
-  await second.getByText(/会留下单个空座/).waitFor();
+  await second.getByText(/请勿留下单个空座位：/).waitFor();
   assert.ok(
     await second.getByRole("button", { name: "核对模拟订单" }).isDisabled(),
   );
