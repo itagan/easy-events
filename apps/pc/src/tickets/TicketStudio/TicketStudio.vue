@@ -119,8 +119,20 @@ const shared = computed(
 );
 const show = computed(() => binding.value.show);
 const map = computed(() => binding.value.map);
-const saved = ref(JSON.stringify(records.value));
-const dirty = computed(() => saved.value !== JSON.stringify(records.value));
+function serializeBindings(list: readonly Binding[]): string {
+  return JSON.stringify(
+    list.map((b) => ({
+      ...b,
+      show: {
+        ...b.show,
+        preventSingles: !!b.show.preventSingles,
+      },
+    })),
+  );
+}
+const saved = ref(serializeBindings(records.value));
+const dirty = computed(() => saved.value !== serializeBindings(records.value));
+const showAllFindings = ref(false);
 const stale = computed(
   () => JSON.stringify(props.plan) !== JSON.stringify(map.value),
 );
@@ -160,6 +172,7 @@ const preflight = computed(() => {
   });
   const blockingFindings = findings.filter((f) => f.blocking);
   const warningFindings = findings.filter((f) => !f.blocking);
+  const allFindings = [...blockingFindings, ...warningFindings];
   return {
     total,
     sellable: Math.max(0, total - unlinked.value),
@@ -167,7 +180,10 @@ const preflight = computed(() => {
     maxRevenue,
     blockingCount: blockingFindings.length,
     warningCount: warningFindings.length,
-    previewFindings: [...blockingFindings, ...warningFindings].slice(0, 3),
+    totalFindings: allFindings.length,
+    previewFindings: showAllFindings.value
+      ? allFindings
+      : allFindings.slice(0, 3),
   };
 });
 const mapError = computed(() => validate(map.value));
@@ -285,7 +301,7 @@ async function save() {
     revision.value = next.revision;
     records.value = clone(next.bindings);
     savedRecords.value = next.bindings;
-    saved.value = JSON.stringify(next.bindings);
+    saved.value = serializeBindings(next.bindings);
     message.value = remote
       ? "座位图与场次配置已保存到服务器"
       : "座位图与场次配置已保存到本机";
@@ -522,7 +538,12 @@ onBeforeUnmount(() => {
               :label="t.name"
               @change="link(b.id, t.id)"
             />
-            <small>原价 {{ money(t.price) }}</small
+            <small>{{
+              Object.hasOwn(show.links[b.id], t.id) &&
+              show.links[b.id][t.id] !== null
+                ? "通常为 " + money(t.price)
+                : "原价 " + money(t.price)
+            }}</small
             ><span class="space" />
             <template v-if="Object.hasOwn(show.links[b.id], t.id)">
               <span>分区价 ¥</span
@@ -541,10 +562,10 @@ onBeforeUnmount(() => {
                 "
               /><button
                 v-if="show.links[b.id][t.id] !== null"
-                title="使用票种价格"
+                title="恢复使用票种原价"
                 @click="show.links[b.id][t.id] = null"
               >
-                还原
+                使用票种价格
               </button> </template
             ><small v-else>不参与销售</small>
           </div>
@@ -588,6 +609,18 @@ onBeforeUnmount(() => {
                 {{ item.message }}
               </li>
             </ul>
+            <button
+              v-if="preflight.totalFindings > 3"
+              type="button"
+              class="pf-more-btn"
+              @click="showAllFindings = !showAllFindings"
+            >
+              {{
+                showAllFindings
+                  ? "收起部分提示"
+                  : `查看全部 ${preflight.totalFindings} 项`
+              }}
+            </button>
           </div>
         </div>
         <h3>场次与限购</h3>

@@ -8,10 +8,27 @@ export interface PaintState {
   selected: readonly string[];
 }
 
+export interface ViewportSnapshot {
+  zoom: number;
+  seatPx: number;
+  visibleRect: { x: number; z: number; w: number; h: number };
+  worldBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+}
+
 export interface SeatMapHandle {
   update(next: PaintState): void;
   fit(): void;
   zoomBy(factor: number): void;
+  zoomToAt(
+    targetZoomPct: number,
+    clientPoint?: { clientX: number; clientY: number },
+  ): void;
+  zoomToSeatSize(
+    targetSeatPx: number,
+    minZoomPct: number,
+    clientPoint?: { clientX: number; clientY: number },
+  ): void;
+  panToWorld(x: number, z: number): void;
   switchFloor(floorId: string): void;
   focus(placeId: string): void;
   destroy(): void;

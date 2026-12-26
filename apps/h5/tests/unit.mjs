@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
 import { formatCents, priceOptions } from "../src/domain/pricing.ts";
 import {
+  findCartOrphanSeat,
   quoteGroup,
   findBestContiguousSeats,
   reconcileCartWithInventory,
@@ -197,6 +198,26 @@ async function run() {
   });
   assert.equal(ord1Replay.orderId, ord1.orderId);
   assert.equal(ord1.totalCents, 58000 + 3000);
+
+  // 4b. Precise orphan-seat message in cart validation
+  {
+    const rowSeats = stdSeats
+      .filter((s) => s.entityId === stdSeats[0].entityId && s.rowIndex === stdSeats[0].rowIndex)
+      .sort((a, b) => a.columnIndex - b.columnIndex);
+    if (rowSeats.length >= 4) {
+      const invAfter = normalizeInventory(await api.getInventory("demo-a"));
+      const invMapAfter = mergeInventory(new Map(), invAfter);
+      const showPrevent = { ...catA.show, preventSingles: true };
+      const orphanCart = [
+        { placeId: rowSeats[1].placeId, kind: "seat", ticketId: "adult", qty: 1 },
+      ];
+      const stranded = findCartOrphanSeat(orphanCart, placesA, invMapAfter, showPrevent);
+      if (stranded) {
+        const err = validateCheckoutPairing(orphanCart, placesA, showPrevent, invMapAfter);
+        assert.ok(err && err.includes("请勿留下单个空座位：") && err.includes(`${stranded.seatLabel}座`));
+      }
+    }
+  }
 
   // Second order on consumed lock fails with 409 LOCK_CONSUMED
   await assert.rejects(

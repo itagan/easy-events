@@ -79,8 +79,8 @@ const seriesIdParam = computed(() =>
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 
 watch(
-  [seriesIdParam, showIdParam, () => route.query.bundle] as const,
-  async ([seriesId, id, bundle]) => {
+  [seriesIdParam, showIdParam, () => route.query.bundle, () => route.query.b] as const,
+  async ([seriesId, id, bundle, shortId]) => {
     if (seriesId) {
       try {
         const entryShowId = await store.resolveSeriesEntry(seriesId);
@@ -90,9 +90,21 @@ watch(
       }
       return;
     }
-    if (typeof bundle === "string" && bundle.length > 0) {
+    let resolvedBundle = typeof bundle === "string" ? bundle : "";
+    if (!resolvedBundle && typeof shortId === "string" && shortId.length > 0) {
       try {
-        const res = await store.importBundleFromParam(bundle);
+        const resp = await fetch(`/__bundle?id=${encodeURIComponent(shortId)}`);
+        if (resp.ok) {
+          const data = (await resp.json()) as { bundle?: string };
+          if (data.bundle) resolvedBundle = data.bundle;
+        }
+      } catch {
+        // Fall through to default loadShow or toast
+      }
+    }
+    if (resolvedBundle.length > 0) {
+      try {
+        const res = await store.importBundleFromParam(resolvedBundle);
         if (res?.overlapWarnings.length) {
           showToast(res.overlapWarnings[0]);
         }
@@ -119,8 +131,10 @@ const priceRangeText = computed(() => {
     }
   }
   if (!allPrices.length) return "—";
-  const min = Math.min(...allPrices);
-  const max = Math.max(...allPrices);
+  const positive = allPrices.filter((p) => p > 0);
+  const pool = positive.length ? positive : allPrices;
+  const min = Math.min(...pool);
+  const max = Math.max(...pool);
   return min === max
     ? formatCents(min)
     : `${formatCents(min)} - ${formatCents(max)}`;
@@ -394,7 +408,7 @@ function goSeats() {
           <span>›</span>
         </button>
       </section>
-      <div style="height: 28px" />
+      <div style="height: 88px" />
     </div>
 
     <van-popup

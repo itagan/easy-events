@@ -2,7 +2,7 @@ import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import { createSceneSync, type ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { createViewerLabels } from "../../../../config/viewer-budget";
-import type { PaintState, SeatMapHandle } from "./port";
+import type { PaintState, SeatMapHandle, ViewportSnapshot } from "./port";
 
 /**
  * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（自适应渲染档位 + Schema v2 迁移）。
@@ -17,6 +17,8 @@ export function attachMap(
   onZoom?: (zoom: number) => void,
   onMarkers?: (items: ProjectedMarker[]) => void,
   onFocus?: (point?: { x: number; y: number; label: string }) => void,
+  onViewport?: (snapshot: ViewportSnapshot) => void,
+  onCanvasTap?: (point: { clientX: number; clientY: number }) => void,
 ): SeatMapHandle {
   type Viewer = ReturnType<typeof import("@itagan/venue-engine/profiles").createSceneViewer>;
   let viewer: Viewer | undefined;
@@ -26,10 +28,24 @@ export function attachMap(
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
+  let isTweening = false;
+  let snapshotRaf: number | undefined;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
   const entityIds = new Set(doc.entities.map((e) => e.id));
+  const seatPitchMeters = (() => {
+    let minD = Infinity;
+    for (let i = 1; i < doc.seats.length && i < 600; i++) {
+      const a = doc.seats[i - 1];
+      const b = doc.seats[i];
+      if (a.entityId === b.entityId && a.rowIndex === b.rowIndex) {
+        const d = Math.hypot(b.position.x - a.position.x, b.position.z - a.position.z);
+        if (d > 0.1 && d < minD) minD = d;
+      }
+    }
+    return Number.isFinite(minD) ? minD : 0.95;
+  })();
 
   /**
    * 将颜色键映射表转换为 SDK 所需的 SeatVisualState 映射。
@@ -107,6 +123,10 @@ export function attachMap(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    if (snapshotRaf !== undefined) {
+      cancelAnimationFrame(snapshotRaf);
+      snapshotRaf = undefined;
+    }
     for (const off of offs) off();
     offs = [];
     sceneSync?.reset();
@@ -184,18 +204,85 @@ export function attachMap(
         if (!disposed) onMarkers(current.projectMarkers());
       }));
     }
-    if (onZoom) {
+    const flushSnapshot = () => {
+      snapshotRaf = undefined;
+      if (disposed || !onViewport) return;
+      const m = current.getViewportMetrics();
+      const wb = m.content.worldBounds;
+      const sb = m.content.screenBounds;
+      const sw = Math.max(1, sb.maxX - sb.minX);
+      const sh = Math.max(1, sb.maxY - sb.minY);
+      const ww = wb.maxX - wb.minX;
+      const wh = wb.maxZ - wb.minZ;
+      const rx = wb.minX + ((0 - sb.minX) / sw) * ww;
+      const rz = wb.minZ + ((0 - sb.minY) / sh) * wh;
+      const rw = (m.screen.width / sw) * ww;
+      const rh = (m.screen.height / sh) * wh;
+      const seatPx = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
+      onViewport({
+        zoom: m.zoom,
+        seatPx,
+        visibleRect: { x: rx, z: rz, w: rw, h: rh },
+        worldBounds: {
+          minX: wb.minX,
+          maxX: wb.maxX,
+          minZ: wb.minZ,
+          maxZ: wb.maxZ,
+        },
+      });
+    };
+
+    const emitSnapshot = (immediate = false) => {
+      if (disposed || !onViewport) return;
+      if (immediate) {
+        if (snapshotRaf !== undefined) {
+          cancelAnimationFrame(snapshotRaf);
+          snapshotRaf = undefined;
+        }
+        flushSnapshot();
+        return;
+      }
+      if (isTweening || snapshotRaf !== undefined) return;
+      snapshotRaf = requestAnimationFrame(flushSnapshot);
+    };
+
+    if (onZoom || onViewport) {
       let lastZoom = Math.round(current.zoom);
-      onZoom(lastZoom);
+      onZoom?.(lastZoom);
+      emitSnapshot(true);
       offs.push(
         current.onViewportChange((vp) => {
           const nextZoom = Math.round(vp.zoom);
-          if (nextZoom !== lastZoom) {
+          if (onZoom && nextZoom !== lastZoom) {
             lastZoom = nextZoom;
             onZoom(nextZoom);
           }
+          emitSnapshot(false);
         }),
       );
+    }
+
+    if (onCanvasTap) {
+      let downPoint: { x: number; y: number; at: number } | null = null;
+      const handlePointerDown = (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        downPoint = { x: e.clientX, y: e.clientY, at: Date.now() };
+      };
+      const handlePointerUp = (e: PointerEvent) => {
+        if (!downPoint) return;
+        const dist = Math.hypot(e.clientX - downPoint.x, e.clientY - downPoint.y);
+        const elapsed = Date.now() - downPoint.at;
+        downPoint = null;
+        if (dist <= 6 && elapsed < 400) {
+          onCanvasTap({ clientX: e.clientX, clientY: e.clientY });
+        }
+      };
+      host.addEventListener("pointerdown", handlePointerDown, { passive: true });
+      host.addEventListener("pointerup", handlePointerUp, { passive: true });
+      offs.push(() => {
+        host.removeEventListener("pointerdown", handlePointerDown);
+        host.removeEventListener("pointerup", handlePointerUp);
+      });
     }
     onReady();
   }
@@ -214,10 +301,120 @@ export function attachMap(
       render(paletteChanged, stylesChanged);
     },
     fit() {
-      viewer?.fit();
+      isTweening = false;
+      viewer?.fit({ durationMs: 240 });
     },
     zoomBy(factor: number) {
       viewer?.scale(factor);
+    },
+    zoomToAt(
+      targetZoomPct: number,
+      clientPoint?: { clientX: number; clientY: number },
+    ) {
+      if (!viewer) return;
+      const m = viewer.getViewportMetrics();
+      if (m.zoom <= 0 || targetZoomPct <= m.zoom) return;
+      const targetScale = m.baseScale * (targetZoomPct / 100);
+      const finishTween = () => {
+        isTweening = false;
+        if (!disposed && viewer) {
+          const next = viewer.getViewportMetrics();
+          const wb = next.content.worldBounds;
+          const sb = next.content.screenBounds;
+          const sw = Math.max(1, sb.maxX - sb.minX);
+          const sh = Math.max(1, sb.maxY - sb.minY);
+          const ww = wb.maxX - wb.minX;
+          const wh = wb.maxZ - wb.minZ;
+          onZoom?.(Math.round(next.zoom));
+          onViewport?.({
+            zoom: next.zoom,
+            seatPx: ww > 0 ? seatPitchMeters * (sw / ww) : 0,
+            visibleRect: {
+              x: wb.minX + ((0 - sb.minX) / sw) * ww,
+              z: wb.minZ + ((0 - sb.minY) / sh) * wh,
+              w: (next.screen.width / sw) * ww,
+              h: (next.screen.height / sh) * wh,
+            },
+            worldBounds: {
+              minX: wb.minX,
+              maxX: wb.maxX,
+              minZ: wb.minZ,
+              maxZ: wb.maxZ,
+            },
+          });
+        }
+      };
+      if (clientPoint) {
+        const hit = viewer.hitTest(clientPoint);
+        if (hit.placeId && viewer.getSeat(hit.placeId)) {
+          isTweening = true;
+          viewer.focusSeat(hit.placeId, {
+            minScale: targetScale,
+            durationMs: 240,
+            onComplete: finishTween,
+            onCancel: () => {
+              isTweening = false;
+            },
+          });
+          return;
+        }
+        const rect = host.getBoundingClientRect();
+        const sb = m.content.screenBounds;
+        const wb = m.content.worldBounds;
+        const sw = Math.max(1, sb.maxX - sb.minX);
+        const sh = Math.max(1, sb.maxY - sb.minY);
+        const ww = wb.maxX - wb.minX;
+        const wh = wb.maxZ - wb.minZ;
+        const localX = clientPoint.clientX - rect.left;
+        const localY = clientPoint.clientY - rect.top;
+        const wx = wb.minX + ((localX - sb.minX) / sw) * ww;
+        const wz = wb.minZ + ((localY - sb.minY) / sh) * wh;
+        const ratio = m.scale / targetScale;
+        const halfW = ((m.availableScreen.width / sw) * ww * ratio) / 2;
+        const halfH = ((m.availableScreen.height / sh) * wh * ratio) / 2;
+        isTweening = true;
+        viewer.focusBounds(
+          {
+            minX: wx - halfW,
+            maxX: wx + halfW,
+            minZ: wz - halfH,
+            maxZ: wz + halfH,
+          },
+          {
+            padding: 0,
+            maxZoom: targetScale,
+            durationMs: 240,
+            onComplete: finishTween,
+            onCancel: () => {
+              isTweening = false;
+            },
+          },
+        );
+        return;
+      }
+      viewer.scale(targetZoomPct / m.zoom);
+    },
+    zoomToSeatSize(
+      targetSeatPx: number,
+      minZoomPct: number,
+      clientPoint?: { clientX: number; clientY: number },
+    ) {
+      if (!viewer) return;
+      const m = viewer.getViewportMetrics();
+      const sb = m.content.screenBounds;
+      const wb = m.content.worldBounds;
+      const sw = Math.max(1, sb.maxX - sb.minX);
+      const ww = Math.max(0.1, wb.maxX - wb.minX);
+      const currentSeatPx = seatPitchMeters * (sw / ww);
+      const desiredZoom =
+        currentSeatPx > 0
+          ? m.zoom * (targetSeatPx / currentSeatPx)
+          : minZoomPct;
+      const targetZoomPct = Math.min(4500, Math.max(minZoomPct, desiredZoom));
+      this.zoomToAt(targetZoomPct, clientPoint);
+    },
+    panToWorld(x: number, z: number) {
+      viewer?.moveCenter(x, z);
     },
     switchFloor(floorId: string) {
       viewer?.switchFloor(floorId);
@@ -225,9 +422,9 @@ export function attachMap(
     focus(placeId: string) {
       if (!viewer) return;
       if (viewer.getSeat(placeId)) {
-        viewer.focusSeat(placeId);
+        viewer.focusSeat(placeId, { durationMs: 260 });
       } else if (entityIds.has(placeId)) {
-        viewer.focusEntity(placeId);
+        viewer.focusEntity(placeId, { durationMs: 260 });
       }
     },
     destroy,

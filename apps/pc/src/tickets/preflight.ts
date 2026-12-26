@@ -79,13 +79,28 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
     ...doc.seats,
     ...doc.entities.filter((e) => e.kind === "standing"),
   ]) {
-    if (!p.styleId || priced.has(p.styleId) || missing.has(p.styleId)) continue;
+    const isSeat = "entityId" in p;
+    if (!p.styleId) {
+      if (!isSeat) {
+        findings.push({
+          message: `站立区「${p.name?.trim() || "未命名站区"}」未分配价位区，买方端将不可选`,
+          floor: plan.areas.findIndex((a) => a.id === p.floorId),
+          ids: [p.id],
+          seat: false,
+        });
+      }
+      continue;
+    }
+    if (priced.has(p.styleId) || missing.has(p.styleId)) continue;
     const band = plan.bands.find((b) => b.id === p.styleId);
+    const bandLabel = band?.name ?? p.styleId;
     missing.set(p.styleId, {
-      message: (band?.name ?? p.styleId) + " 未关联票种",
+      message: isSeat
+        ? `${bandLabel} 未关联票种`
+        : `${bandLabel}（含站立区）未关联票种，买方端将不可选`,
       floor: plan.areas.findIndex((a) => a.id === p.floorId),
       ids: [p.id],
-      seat: "entityId" in p,
+      seat: isSeat,
     });
   }
   if (show.saleGroups !== undefined) {
@@ -133,14 +148,20 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
   }
   if (options?.minClearanceMeters != null && options.minClearanceMeters > 0) {
     const entityById = new Map(doc.entities.map((e) => [e.id, e]));
+    const bandNameById = new Map(plan.bands.map((b) => [b.id, b.name]));
+    const formatEntityLabel = (e?: (typeof doc.entities)[number]) => {
+      const base = e?.name?.trim() || entityFallbackName(e?.kind);
+      const band = e?.styleId ? bandNameById.get(e.styleId) : undefined;
+      return band ? `${base}（${band}）` : base;
+    };
     const volumes = toSpatialVolumes(doc.entities);
     const clearanceIssues = checkClearance(volumes, options.minClearanceMeters);
     for (const issue of clearanceIssues) {
       const a = entityById.get(issue.aId);
       const b = entityById.get(issue.bId);
       const floor = plan.areas.findIndex((area) => area.id === (issue.floorId ?? a?.floorId));
-      const aName = a?.name?.trim() || entityFallbackName(a?.kind);
-      const bName = b?.name?.trim() || entityFallbackName(b?.kind);
+      const aName = formatEntityLabel(a);
+      const bName = formatEntityLabel(b);
       findings.push({
         message: `净距提示 · ${aName} 与 ${bName} 间距 ${issue.gap.toFixed(2)}m（建议 ≥ ${issue.minGap.toFixed(2)}m）`,
         floor,

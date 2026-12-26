@@ -48,6 +48,7 @@ async function run() {
       await markers.nth(1).waitFor({ timeout: 5000 });
       assert.deepEqual(await markers.allTextContents(), ["1","2"]);
       await page.screenshot({path:"test-results/sdk-order.png"});
+      await page.waitForTimeout(320);
       await page.locator(".seat-map-surface canvas").focus();
       await page.keyboard.press("ArrowRight");
       await page.locator(".keyboard-cursor").waitFor();
@@ -227,6 +228,25 @@ async function run() {
       await page.waitForURL(/#\/shows\/demo-b$/);
       await page.getByText("东方体育中心体育场").first().waitFor({ state: "visible" });
       assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join("; ")}`);
+      await context.close();
+    }
+
+    // 8. Damai-style tap-to-zoom, minimap HUD, and 2s idle -> "回到全局" reset
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/#/shows/demo-a/seats`);
+      const host = page.getByTestId("seat-map-host");
+      await host.waitFor({ state: "visible" });
+      await page.getByTestId("stage-floating").waitFor({ state: "visible" });
+      const box = await host.boundingBox();
+      assert.ok(box && box.width > 100 && box.height > 100);
+      await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.getByTestId("minimap-hud").waitFor({ state: "visible" });
+      await page.getByTestId("btn-back-to-global").waitFor({ state: "visible", timeout: 4500 });
+      await page.getByTestId("btn-back-to-global").click();
+      await page.getByTestId("btn-back-to-global").waitFor({ state: "hidden" });
+      await page.getByTestId("stage-floating").waitFor({ state: "visible" });
       await context.close();
     }
 

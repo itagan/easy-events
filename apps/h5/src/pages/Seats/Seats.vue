@@ -10,7 +10,12 @@ import {
   showToast,
 } from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
-import { countAccessible, quoteGroup } from "../../domain/cart";
+import {
+  countAccessible,
+  findCartOrphanSeat,
+  formatOrphanSeatWarning,
+  quoteGroup,
+} from "../../domain/cart";
 import type { PlaceRecord, ZoneSummary } from "../../domain/places";
 import {
   formatCents,
@@ -24,7 +29,8 @@ import FallbackList from "../../components/FallbackList/FallbackList.vue";
 import CartBar from "../../components/CartBar/CartBar.vue";
 import TicketSheet from "../../components/TicketSheet/TicketSheet.vue";
 import { useInventorySync } from "./useInventorySync";
-import CameraPad from "./components/CameraPad/CameraPad.vue";
+import type { ViewportSnapshot } from "../../map/port";
+import MinimapHud from "./components/MinimapHud/MinimapHud.vue";
 import LegendStrip from "./components/LegendStrip/LegendStrip.vue";
 import SeatsHeader from "./components/SeatsHeader/SeatsHeader.vue";
 
@@ -40,10 +46,22 @@ const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 const seatMapRef = ref<InstanceType<typeof SeatMap> | null>(null);
 const mapReady = ref(false);
 const mapZoomPct = ref(100);
+const viewportSnapshot = ref<ViewportSnapshot | null>(null);
 const webglError = ref<string | null>(null);
 const pendingFocusSeatId = ref<string | null>(null);
 const sessionSheetOpen = ref(false);
 const checkingOut = ref(false);
+
+const orphanWarning = computed(() => {
+  if (!store.places || !store.show || !store.cart.length) return null;
+  const stranded = findCartOrphanSeat(
+    store.cart,
+    store.places,
+    store.inventoryMap,
+    store.show,
+  );
+  return stranded ? formatOrphanSeatWarning(stranded, store.places) : null;
+});
 
 // Ticket / standing bottom sheet state
 const sheetOpen = ref(false);
@@ -57,17 +75,29 @@ const recCount = ref(2);
 const maxRecCount = computed(() => Math.min(8, Math.max(1, store.show?.limit ?? 8)));
 
 watch(
-  [showIdParam, () => route.query.bundle] as const,
-  async ([id, bundle]) => {
+  [showIdParam, () => route.query.bundle, () => route.query.b] as const,
+  async ([id, bundle, shortId]) => {
     mapReady.value = false;
     webglError.value =
       route.query.mockFailWebgl === "1"
         ? "WebGL 初始化受限"
         : null;
     store.fallbackListMode = !!webglError.value;
-    if (typeof bundle === "string" && bundle.length > 0) {
+    let resolvedBundle = typeof bundle === "string" ? bundle : "";
+    if (!resolvedBundle && typeof shortId === "string" && shortId.length > 0) {
       try {
-        const res = await store.importBundleFromParam(bundle);
+        const resp = await fetch(`/__bundle?id=${encodeURIComponent(shortId)}`);
+        if (resp.ok) {
+          const data = (await resp.json()) as { bundle?: string };
+          if (data.bundle) resolvedBundle = data.bundle;
+        }
+      } catch {
+        // Ignore relay errors and fall back
+      }
+    }
+    if (resolvedBundle.length > 0) {
+      try {
+        const res = await store.importBundleFromParam(resolvedBundle);
         if (res?.overlapWarnings.length) {
           showToast(res.overlapWarnings[0]);
         }
@@ -377,6 +407,20 @@ function handleLocateSeat(placeId: string) {
 }
 
 /**
+ * 大麦风格两级点击放大：按真实座位屏幕像素间距自适应计算目标倍率，
+ * 概览下确保每座间距 ≥ 22px（中景），再次点击放大至 ≥ 36px（最佳拇指选座）。
+ */
+function handleCanvasTap(point: { clientX: number; clientY: number }) {
+  if (!mapReady.value) return;
+  const seatPx = viewportSnapshot.value?.seatPx ?? 0;
+  if (mapZoomPct.value < 150 || (seatPx > 0 && seatPx < 19)) {
+    seatMapRef.value?.zoomToSeatSize(22, 180, point);
+  } else if (mapZoomPct.value < 230 || (seatPx > 0 && seatPx < 31)) {
+    seatMapRef.value?.zoomToSeatSize(36, 260, point);
+  }
+}
+
+/**
  * 切换演出场次并重新载入对应场馆与库存数据。
  *
  * @param item 选中的场次菜单项
@@ -473,7 +517,7 @@ async function handleSimClaim() {
 
     <template v-else-if="store.document && store.show && store.places">
       <div class="controls-bar">
-        <div class="floor-tabs">
+        <div v-if="!showMacroOverview" class="floor-tabs">
           <button
             v-if="store.show.mode === 'zone-first'"
             type="button"
@@ -646,6 +690,8 @@ async function handleSimClaim() {
             @ready="handleMapReady"
             @failure="handleMapFailure"
             @zoom="(pct) => (mapZoomPct = pct)"
+            @viewport="(snap) => (viewportSnapshot = snap)"
+            @canvas-tap="handleCanvasTap"
           />
 
           <div
@@ -667,11 +713,13 @@ async function handleSimClaim() {
             ← 返回全场看台
           </button>
 
-          <CameraPad
-            :ready="mapReady"
-            :zoom-pct="mapZoomPct"
-            @zoom="(factor) => seatMapRef?.zoomBy(factor)"
+          <MinimapHud
+            :document="store.document"
+            :floor-id="store.activeFloorId"
+            :viewport="viewportSnapshot"
+            :palette="store.mapPalette"
             @fit="seatMapRef?.fit()"
+            @pan-to="(x, z) => seatMapRef?.panToWorld(x, z)"
           />
         </template>
       </div>
@@ -685,6 +733,7 @@ async function handleSimClaim() {
         :total-qty="store.totalQty"
         :subtotal-cents="store.subtotalCents"
         :has-conflicts="store.hasConflicts"
+        :orphan-warning="orphanWarning"
         :submitting="checkingOut"
         @locate="handleLocateSeat"
         @remove="(id, tId) => store.removeItem(id, tId)"

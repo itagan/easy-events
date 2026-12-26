@@ -58,7 +58,13 @@ export function bestRun<T extends PerformanceSeat>(
   return best;
 }
 
-export function orphanChecker(seats: readonly PhysicalSeat[]) {
+/**
+ * 检查所选座位集合是否会在同排同价位连续区间中留下单个孤立空座，并返回首个被孤立的座位。
+ *
+ * @param seats 当前可售物理座位列表（按排与列有序）
+ * @returns 接收已选座位 ID 集合并返回首个孤立座位（或 null）的校验函数
+ */
+export function findOrphanSeat(seats: readonly PhysicalSeat[]) {
   const runs: PhysicalSeat[][] = [];
   let run: PhysicalSeat[] = [];
   for (const seat of seats) {
@@ -77,7 +83,7 @@ export function orphanChecker(seats: readonly PhysicalSeat[]) {
     if (!lengths.has(key)) lengths.set(key, new Set());
     lengths.get(key)!.add(r.length);
   }
-  return (ids: readonly string[]) => {
+  return (ids: readonly string[]): PhysicalSeat | null => {
     const selected = new Set(ids),
       sizes = new Map<string, number>();
     const affected = new Set<PhysicalSeat[]>();
@@ -96,18 +102,21 @@ export function orphanChecker(seats: readonly PhysicalSeat[]) {
         ![...lengths.get(key)!].some((len) => len === n || len >= n + 2)
       )
         continue;
-      if (
-        r.some(
-          (p, i) =>
-            !selected.has(p.id) &&
-            (!i || selected.has(r[i - 1].id)) &&
-            (i === r.length - 1 || selected.has(r[i + 1].id)),
-        )
-      )
-        return true;
+      const stranded = r.find(
+        (p, i) =>
+          !selected.has(p.id) &&
+          (!i || selected.has(r[i - 1].id)) &&
+          (i === r.length - 1 || selected.has(r[i + 1].id)),
+      );
+      if (stranded) return stranded;
     }
-    return false;
+    return null;
   };
+}
+
+export function orphanChecker(seats: readonly PhysicalSeat[]) {
+  const check = findOrphanSeat(seats);
+  return (ids: readonly string[]) => check(ids) !== null;
 }
 
 /** An omitted group is sold as individual seats. A purchase always locks seat IDs. */
