@@ -28,6 +28,8 @@ export function attachMap(
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
+  let isTweening = false;
+  let snapshotRaf: number | undefined;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -109,6 +111,10 @@ export function attachMap(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    if (snapshotRaf !== undefined) {
+      cancelAnimationFrame(snapshotRaf);
+      snapshotRaf = undefined;
+    }
     for (const off of offs) off();
     offs = [];
     sceneSync?.reset();
@@ -186,7 +192,8 @@ export function attachMap(
         if (!disposed) onMarkers(current.projectMarkers());
       }));
     }
-    const emitSnapshot = () => {
+    const flushSnapshot = () => {
+      snapshotRaf = undefined;
       if (disposed || !onViewport) return;
       const m = current.getViewportMetrics();
       const wb = m.content.worldBounds;
@@ -213,10 +220,24 @@ export function attachMap(
       });
     };
 
+    const emitSnapshot = (immediate = false) => {
+      if (disposed || !onViewport) return;
+      if (immediate) {
+        if (snapshotRaf !== undefined) {
+          cancelAnimationFrame(snapshotRaf);
+          snapshotRaf = undefined;
+        }
+        flushSnapshot();
+        return;
+      }
+      if (isTweening || snapshotRaf !== undefined) return;
+      snapshotRaf = requestAnimationFrame(flushSnapshot);
+    };
+
     if (onZoom || onViewport) {
       let lastZoom = Math.round(current.zoom);
       onZoom?.(lastZoom);
-      emitSnapshot();
+      emitSnapshot(true);
       offs.push(
         current.onViewportChange((vp) => {
           const nextZoom = Math.round(vp.zoom);
@@ -224,7 +245,7 @@ export function attachMap(
             lastZoom = nextZoom;
             onZoom(nextZoom);
           }
-          emitSnapshot();
+          emitSnapshot(false);
         }),
       );
     }
@@ -268,7 +289,8 @@ export function attachMap(
       render(paletteChanged, stylesChanged);
     },
     fit() {
-      viewer?.fit({ durationMs: 260 });
+      isTweening = false;
+      viewer?.fit({ durationMs: 240 });
     },
     zoomBy(factor: number) {
       viewer?.scale(factor);
@@ -281,12 +303,46 @@ export function attachMap(
       const m = viewer.getViewportMetrics();
       if (m.zoom <= 0 || targetZoomPct <= m.zoom) return;
       const targetScale = m.baseScale * (targetZoomPct / 100);
+      const finishTween = () => {
+        isTweening = false;
+        if (!disposed && viewer) {
+          const next = viewer.getViewportMetrics();
+          const wb = next.content.worldBounds;
+          const sb = next.content.screenBounds;
+          const sw = Math.max(1, sb.maxX - sb.minX);
+          const sh = Math.max(1, sb.maxY - sb.minY);
+          const ww = wb.maxX - wb.minX;
+          const wh = wb.maxZ - wb.minZ;
+          onZoom?.(Math.round(next.zoom));
+          onViewport?.({
+            zoom: next.zoom,
+            seatPx: ww > 0 ? seatPitchMeters * (sw / ww) : 0,
+            visibleRect: {
+              x: wb.minX + ((0 - sb.minX) / sw) * ww,
+              z: wb.minZ + ((0 - sb.minY) / sh) * wh,
+              w: (next.screen.width / sw) * ww,
+              h: (next.screen.height / sh) * wh,
+            },
+            worldBounds: {
+              minX: wb.minX,
+              maxX: wb.maxX,
+              minZ: wb.minZ,
+              maxZ: wb.maxZ,
+            },
+          });
+        }
+      };
       if (clientPoint) {
         const hit = viewer.hitTest(clientPoint);
         if (hit.placeId && viewer.getSeat(hit.placeId)) {
+          isTweening = true;
           viewer.focusSeat(hit.placeId, {
             minScale: targetScale,
-            durationMs: 280,
+            durationMs: 240,
+            onComplete: finishTween,
+            onCancel: () => {
+              isTweening = false;
+            },
           });
           return;
         }
@@ -304,6 +360,7 @@ export function attachMap(
         const ratio = m.scale / targetScale;
         const halfW = ((m.availableScreen.width / sw) * ww * ratio) / 2;
         const halfH = ((m.availableScreen.height / sh) * wh * ratio) / 2;
+        isTweening = true;
         viewer.focusBounds(
           {
             minX: wx - halfW,
@@ -311,7 +368,15 @@ export function attachMap(
             minZ: wz - halfH,
             maxZ: wz + halfH,
           },
-          { padding: 0, maxZoom: targetScale, durationMs: 280 },
+          {
+            padding: 0,
+            maxZoom: targetScale,
+            durationMs: 240,
+            onComplete: finishTween,
+            onCancel: () => {
+              isTweening = false;
+            },
+          },
         );
         return;
       }
