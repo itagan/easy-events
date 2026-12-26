@@ -1,4 +1,5 @@
-import { numberConflict, seats } from "@itagan/venue-engine/core";
+import { numberConflict } from "@itagan/venue-engine/core";
+import { seats } from "@itagan/venue-engine/layout";
 import { findStandingOverlaps, toVenueDocument, type Plan } from "@itagan/venue-engine";
 import { checkClearance, toSpatialVolumes } from "@itagan/venue-engine/scene";
 import { groupProblems } from "@ep/scenarios/performance";

@@ -1,6 +1,6 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
-import { createSceneSync, type ProjectedMarker } from "@itagan/venue-engine/profiles";
+import { createSceneSync, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle, ViewportSnapshot } from "./port";
 

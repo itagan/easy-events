@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from "vue";
-import { samplePath, world, local, type Point } from "@itagan/venue-engine/geometry";
+import { samplePath, world, local, type Point as PointXY } from "@itagan/venue-engine/geometry";
 import { type Block } from "@itagan/venue-engine";
 import type { createEditor } from "@itagan/venue-engine/core";
 
@@ -8,10 +8,10 @@ import type { createEditor } from "@itagan/venue-engine/core";
  */
 export function usePath(
   ed: ReturnType<typeof createEditor>,
-  camera: Ref<Point & { scale: number }>,
+  camera: Ref<PointXY & { scale: number }>,
 ) {
-  const draft = ref<{ points: Point[]; gap: number; block?: Block }>();
-  const hover = ref<Point>();
+  const draft = ref<{ points: PointXY[]; gap: number; block?: Block }>();
+  const hover = ref<PointXY>();
   let drag = -1;
   /**
    * 启动新建路径或编辑已有曲线块路径的草稿会话。
@@ -86,7 +86,7 @@ export function usePath(
    * @param points 控制点序列
    * @returns 采样后的座位位置预览
    */
-  function evaluate(points: Point[]) {
+  function evaluate(points: PointXY[]) {
     const d = draft.value!;
     try {
       if (!Number.isInteger(d.gap) || d.gap < 16 || d.gap > 200)

@@ -730,7 +730,8 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
 }
 {
   const { block } = await import("@itagan/venue-engine/layout");
-  const { bounds, numberConflict } = await import("@itagan/venue-engine/core");
+  const { selectionBounds } = await import("@itagan/venue-engine/interaction");
+  const { numberConflict } = await import("@itagan/venue-engine/core");
   const engine = createEditor(source);
   const gesture = createInteraction(engine, {
     worldAt: (e) => ({ x: e.clientX, y: e.clientY }),
@@ -770,7 +771,7 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     for (const edge of ["min", "center", "max"]) {
       engine.select(engine.area.value.blocks.map((b) => b.id));
       const anchor = (items) => {
-        const [a, b] = bounds(items)[axis];
+        const [a, b] = selectionBounds(items)[axis];
         return edge === "min" ? a : edge === "max" ? b : (a + b) / 2;
       };
       const target = anchor(engine.shapes.value);

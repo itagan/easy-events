@@ -1,4 +1,4 @@
-import { editorCommand, nudgeDelta } from "@itagan/venue-engine/interaction";
+import { resolveEditorShortcut, nudgeDelta } from "@itagan/venue-engine/interaction";
 import { onMounted, onUnmounted, type ComputedRef, type Ref } from "vue";
 import type { Block } from "@itagan/venue-engine";
 
@@ -69,7 +69,7 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
    */
   function handleKeyDown(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.isComposing) return;
-    const command = editorCommand(e);
+    const command = resolveEditorShortcut(e);
     if (options.isBlocked()) {
       if (command === "save") {
         e.preventDefault();
