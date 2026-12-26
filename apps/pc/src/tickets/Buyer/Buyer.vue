@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import { ElCollapse, ElCollapseItem, ElInputNumber, ElOption, ElSelect } from "element-plus";
-import "element-plus/es/components/collapse/style/css";
-import "element-plus/es/components/collapse-item/style/css";
+import { ElInputNumber, ElOption, ElSelect } from "element-plus";
 import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
 import { confirmAction } from "../../utils/confirm";
 import { useData } from "../../data";
 const remote = useData().mode === "http";
-const openGroups = ref<string[]>([]);
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import {
   Minus,
@@ -17,7 +14,6 @@ import {
   X,
   Map as MapIcon,
   List,
-  Armchair,
 } from "@lucide/vue";
 import type { Plan } from "@itagan/venue-engine";
 import {
@@ -36,6 +32,7 @@ import {
 import Sheet from "../Sheet.vue";
 import Orders from "../Orders/Orders.vue";
 import PriceSheet from "./components/PriceSheet/PriceSheet.vue";
+import BuyerSeatList from "./components/BuyerSeatList/BuyerSeatList.vue";
 import { useBuyerViewer } from "./useBuyerViewer";
 import { balance, officeClosed, payable, type CounterSale } from "../sales";
 const preferred = defineModel<string>("preferred");
@@ -657,80 +654,21 @@ onBeforeUnmount(() => {
           <b style="background: #385071" />已售
         </div>
       </div>
-      <div class="listSeats" v-if="list">
-        <template v-if="groups.length === 1 && groups[0].key === 'all'">
-          <button
-            v-for="p in groups[0].rows"
-            :aria-pressed="chosen.has(p.id)"
-            :key="p.id"
-            :class="{ active: chosen.has(p.id) }"
-            :disabled="!available(p.band) || blocked(p)"
-            @click="pick(p)"
-          >
-            <Armchair />{{ p.section }} · {{ p.label }}
-            {{ p.accessible ? "轮椅位" : p.companion ? "陪同座位" : "" }}
-            {{ p.note }}<span class="space" />{{ bandName(p.band) }}
-            {{ available(p.band) ? money(lowest.get(p.band)!) + " 起" : "" }} ·
-            {{
-              blocked(p)
-                ? used.sold.has(p.id)
-                  ? "已售"
-                  : stock.holds[p.id]
-                    ? "已预留"
-                    : "锁座中"
-                : !available(p.band)
-                  ? "未开售"
-                  : p.standing
-                    ? "添加一张"
-                    : chosen.has(p.id)
-                      ? "已选"
-                      : "选择"
-            }}
-          </button>
-        </template>
-        <ElCollapse
-          v-else
-          :model-value="openGroups.length ? openGroups : groups[0] ? [groups[0].key] : []"
-          @update:model-value="openGroups = ($event as string[])"
-        >
-          <ElCollapseItem
-            v-for="group in groups"
-            :key="group.key"
-            :name="group.key"
-            :title="`${group.rows[0].section} · ${bandName(group.rows[0].band)} · 余 ${left(group.rows)}`"
-          >
-            <button
-              v-for="p in group.rows"
-              :aria-pressed="chosen.has(p.id)"
-              :key="p.id"
-              :class="{ active: chosen.has(p.id) }"
-              :disabled="!available(p.band) || blocked(p)"
-              @click="pick(p)"
-            >
-              <Armchair />{{ p.section }} · {{ p.label }}
-              {{ p.accessible ? "轮椅位" : p.companion ? "陪同座位" : "" }}
-              {{ p.note }}<span class="space" />{{ bandName(p.band) }}
-              {{ available(p.band) ? money(lowest.get(p.band)!) + " 起" : "" }} ·
-              {{
-                blocked(p)
-                  ? used.sold.has(p.id)
-                    ? "已售"
-                    : stock.holds[p.id]
-                      ? "已预留"
-                      : "锁座中"
-                  : !available(p.band)
-                    ? "未开售"
-                    : p.standing
-                      ? "添加一张"
-                      : chosen.has(p.id)
-                        ? "已选"
-                        : "选择"
-              }}
-            </button>
-          </ElCollapseItem>
-        </ElCollapse>
-        <p v-if="!visible.length">当前区域没有该价位的座位。</p>
-      </div>
+      <BuyerSeatList
+        v-if="list"
+        :groups="groups"
+        :total-visible="visible.length"
+        :chosen="chosen"
+        :lowest="lowest"
+        :sold-ids="used.sold"
+        :holds="stock.holds"
+        :is-band-available="available"
+        :is-blocked="blocked"
+        :get-band-name="bandName"
+        :get-group-left="left"
+        :format-money="money"
+        @pick="pick"
+      />
     </div>
     <div class="basket" :inert="pending || !ready || !!stockError">
       <div class="suggest" v-if="!review && !total">
@@ -1012,23 +950,9 @@ td {
   padding: 18px;
   border-bottom: 1px solid var(--line);
 }
-.summary,
-.listSeats {
+.summary {
   flex: 1;
   overflow: auto;
-}
-.listSeats {
-  padding: 12px;
-}
-.listSeats button {
-  width: 100%;
-  min-height: 39px;
-  height: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  padding: 8px;
-  border-bottom: 1px solid var(--line);
-  font-weight: 400;
 }
 .suggest input {
   width: 84px;
