@@ -115,6 +115,7 @@ export function attachMap(
     const current: Viewer = createSceneViewer(normalized, {
       profile: "compact",
       renderProfile: "auto",
+      minHitRadiusPx: 12,
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
       isSelectableArea: (entity) => entity.kind === "standing",
