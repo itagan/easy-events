@@ -3,16 +3,33 @@ import type { PlaceInventory, PlaceStatus } from "../domain/cart";
 import type { ShowConfig } from "../domain/pricing";
 import type { CatalogSnapshot, InventorySnapshot } from "./buyer-api";
 
+/** 以 `${showId}@${revision}` 为键缓存已转换的 `VenueDocument` 实例 */
 const docCache = new Map<string, VenueDocument>();
 
+/**
+ * 判断未知值是否为非空普通对象（排除数组与 `null`）。
+ *
+ * @param v 待检查值
+ * @returns 是否为普通键值对象
+ */
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/**
+ * 清空场馆文档缓存（用于切换数据源或测试隔离）。
+ */
 export function clearDocumentCache(): void {
   docCache.clear();
 }
 
+/**
+ * 校验并标准化场次快照响应，将原始 Plan 转为并缓存 `VenueDocument`，同时补齐价位区名称映射。
+ *
+ * @param raw 原始接口/Mock 返回的场次快照对象
+ * @param showId 场次唯一 ID
+ * @returns 标准化后的场次快照
+ */
 export function normalizeCatalog(
   raw: unknown,
   showId: string,
@@ -62,6 +79,7 @@ export function normalizeCatalog(
   };
 }
 
+/** 合法的席位/站立区库存状态集合 */
 const VALID_STATUSES = new Set<PlaceStatus>([
   "AVAILABLE",
   "LOCKED",
@@ -70,6 +88,13 @@ const VALID_STATUSES = new Set<PlaceStatus>([
   "UNAVAILABLE",
 ]);
 
+/**
+ * 校验并标准化库存快照响应（同时兼容 Mock 标准状态格式与 OpenAPI/MySQL 计数字段格式）。
+ *
+ * @param raw 原始库存响应对象
+ * @param showId 场次唯一 ID
+ * @returns 标准化后的库存快照
+ */
 export function normalizeInventory(
   raw: unknown,
   showId: string,

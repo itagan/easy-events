@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Button as VanButton, Popup as VanPopup } from "vant";
+import { Button as VanButton } from "vant";
+import MockQrDialog from "../../components/MockQrDialog/MockQrDialog.vue";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents } from "../../domain/pricing";
+import { makeMockTicketCode } from "../../utils/qr";
 
 const route = useRoute();
 const router = useRouter();
 const store = useBuyerStore();
 
+/** 当前路由对应的场次 ID */
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
+/** 当前路由对应的订单 ID */
 const orderIdParam = computed(() => String(route.params.orderId || ""));
+/** 当前正在展示核验二维码的票据条目 */
 const activeTicket = ref<{
   placeId: string;
   ticketId: string;
@@ -18,6 +23,12 @@ const activeTicket = ref<{
   lineCents: number;
   code: string;
 } | null>(null);
+
+/** 当前核验二维码弹窗副标题 */
+const activeTicketSubtitle = computed(() => {
+  if (!activeTicket.value) return "";
+  return `${itemTitle(activeTicket.value.placeId)} · ${ticketName(activeTicket.value.ticketId)} ×${activeTicket.value.qty}`;
+});
 
 /**
  * 基于订单、位置与序号生成稳定的电子票核销码。
@@ -28,35 +39,8 @@ const activeTicket = ref<{
  * @returns 电子票核销码
  */
 function makeTicketCode(orderId: string, placeId: string, idx: number): string {
-  let h = 2166136261;
-  const s = `${orderId}:${placeId}:${idx}`;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const hex = (h >>> 0).toString(16).toUpperCase().padStart(8, "0");
-  return `SIM-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+  return makeMockTicketCode(`${orderId}:${placeId}:${idx}`);
 }
-
-const qrCells = computed(() => {
-  const code = activeTicket.value?.code || orderIdParam.value;
-  let seed = 0;
-  for (let i = 0; i < code.length; i++) seed = (seed * 31 + code.charCodeAt(i)) >>> 0;
-  const cells: Array<{ x: number; y: number }> = [];
-  for (let r = 0; r < 9; r++) {
-    for (let c = 0; c < 9; c++) {
-      const corner = (r < 3 && c < 3) || (r < 3 && c > 5) || (r > 5 && c < 3);
-      if (corner) {
-        const edge = r === 0 || r === 2 || r === 6 || r === 8 || c === 0 || c === 2 || c === 6 || c === 8;
-        const center = (r === 1 && c === 1) || (r === 1 && c === 7) || (r === 7 && c === 1);
-        if (edge || center) cells.push({ x: c * 10, y: r * 10 });
-      } else if (((seed >> ((r * 9 + c) % 24)) ^ (r * 7 + c * 13)) & 1) {
-        cells.push({ x: c * 10, y: r * 10 });
-      }
-    }
-  }
-  return cells;
-});
 
 /**
  * 获取出票结果页中某位置对应的展示名称。
@@ -175,48 +159,13 @@ onMounted(async () => {
       </div>
     </footer>
 
-    <van-popup
+    <MockQrDialog
       :show="!!activeTicket"
-      round
-      position="center"
-      :style="{ width: '300px', padding: '18px 16px' }"
+      title="模拟电子票核验码"
+      :subtitle="activeTicketSubtitle"
+      :code="activeTicket?.code ?? ''"
       @update:show="(v) => { if (!v) activeTicket = null; }"
-    >
-      <div v-if="activeTicket" style="text-align: center">
-        <div style="font-size: 15px; font-weight: 700; color: #111827">模拟电子票核验码</div>
-        <div style="font-size: 12px; color: #6b7280; margin-top: 4px">
-          {{ itemTitle(activeTicket.placeId) }} · {{ ticketName(activeTicket.ticketId) }} ×{{ activeTicket.qty }}
-        </div>
-        <svg
-          width="144"
-          height="144"
-          viewBox="0 0 90 90"
-          style="margin: 14px auto; display: block; padding: 8px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px"
-          role="img"
-          aria-label="模拟电子票二维码"
-        >
-          <rect
-            v-for="cell in qrCells"
-            :key="`${cell.x}-${cell.y}`"
-            :x="cell.x"
-            :y="cell.y"
-            width="9"
-            height="9"
-            rx="1.5"
-            fill="#111827"
-          />
-        </svg>
-        <div class="tnum" style="font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: #4f46e5">
-          {{ activeTicket.code }}
-        </div>
-        <div style="font-size: 11px; color: #9ca3af; margin: 6px 0 12px">
-          仅供演示，非真实入场凭证
-        </div>
-        <van-button block round size="small" type="primary" @click="activeTicket = null">
-          关闭
-        </van-button>
-      </div>
-    </van-popup>
+    />
   </div>
 </template>
 

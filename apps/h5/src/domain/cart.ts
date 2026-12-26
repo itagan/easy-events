@@ -9,34 +9,72 @@ import {
 import type { PlaceIndex, PlaceRecord } from "./places";
 import { priceOptions, resolveUnitCents, type ShowConfig } from "./pricing";
 
+/**
+ * 席位或站立区的实时售卖状态枚举值。
+ */
 export type PlaceStatus =
   "AVAILABLE" | "LOCKED" | "RESERVED" | "SOLD" | "UNAVAILABLE";
 
+/**
+ * 单个席位或站立区的实时库存快照。
+ */
 export interface PlaceInventory {
+  /** 席位或站立区唯一 ID */
   placeId: string;
+  /** 当前售卖状态 */
   status: PlaceStatus;
+  /** 站立区剩余可售张数 */
   remaining?: number;
+  /** 指定票种的额外限量剩余（ticketId -> 剩余张数） */
   ticketRemaining?: Record<string, number>;
 }
 
+/**
+ * 购物车中的单条选座或站区购票记录。
+ */
 export interface CartItem {
+  /** 席位或站立区唯一 ID */
   placeId: string;
+  /** 位置类型：指定座位或自由站区 */
   kind: "seat" | "standing";
+  /** 关联票种 ID */
   ticketId: string;
+  /** 购买数量（指定座固定为 1） */
   qty: number;
+  /** 与最新库存对账后发现的冲突原因 */
   conflictReason?: string;
 }
 
+/**
+ * 选座/加购规则校验结果。
+ */
 export interface ValidationResult {
+  /** 是否允许加入或更新购物车 */
   ok: boolean;
+  /** 拒绝原因（当 `ok` 为 `false` 时提供） */
   reason?: string;
+  /** 非阻断提示（如孤座风险提示） */
   warning?: string;
 }
 
+/**
+ * 统计购物车内全部票据的总张数。
+ *
+ * @param cart 当前购物车条目列表
+ * @returns 总张数
+ */
 export function cartTotalQty(cart: readonly CartItem[]): number {
   return cart.reduce((sum, item) => sum + item.qty, 0);
 }
 
+/**
+ * 计算购物车内所有有效条目的金额小计（单位：分）。
+ *
+ * @param cart 当前购物车条目列表
+ * @param places 场馆位置索引
+ * @param show 场次与票价配置
+ * @returns 小计金额（分）
+ */
 export function cartSubtotalCents(
   cart: readonly CartItem[],
   places: PlaceIndex,
@@ -52,6 +90,13 @@ export function cartSubtotalCents(
   return total;
 }
 
+/**
+ * 统计购物车中轮椅无障碍位与陪同座位的数量，用于配对校验。
+ *
+ * @param cart 当前购物车条目列表
+ * @param places 场馆位置索引
+ * @returns 轮椅位与陪同座数量统计
+ */
 export function countAccessible(
   cart: readonly CartItem[],
   places: PlaceIndex,
@@ -67,6 +112,19 @@ export function countAccessible(
   return { wheelchair, companion };
 }
 
+/**
+ * 校验向购物车新增或更新指定位置与票种的数量是否符合全部购票规则。
+ * 依次检查位置状态、票种关联、站区余票、票种限量、整单限购、无障碍配对与孤座提示。
+ *
+ * @param cart 当前购物车条目列表
+ * @param place 目标席位或站立区记录
+ * @param ticketId 目标票种 ID
+ * @param nextQty 变更后的目标数量
+ * @param places 场馆位置索引
+ * @param show 场次与票价配置
+ * @param invMap 实时库存状态映射
+ * @returns 校验结果（含拒绝原因或非阻断警告）
+ */
 export function validateAddOrUpdate(
   cart: readonly CartItem[],
   place: PlaceRecord,
@@ -218,6 +276,16 @@ export function findCartOrphanSeat(
   return stranded ? (places.byId.get(stranded.id) ?? null) : null;
 }
 
+/**
+ * 判断将候选座位加入当前购物车后是否会造成同排出现孤立空座。
+ *
+ * @param cart 当前购物车条目列表
+ * @param candidate 候选席位记录
+ * @param places 场馆位置索引
+ * @param invMap 实时库存状态映射
+ * @param show 场次配置
+ * @returns 若会造成孤座返回 `true`
+ */
 export function wouldCreateOrphanSeat(
   cart: readonly CartItem[],
   candidate: PlaceRecord,
@@ -235,6 +303,15 @@ export function wouldCreateOrphanSeat(
   );
 }
 
+/**
+ * 将购物车与最新场馆库存及票务配置对账，为失效或不足条目标记 `conflictReason`。
+ *
+ * @param cart 当前购物车条目列表
+ * @param places 场馆位置索引
+ * @param show 场次与票价配置
+ * @param invMap 最新库存快照映射
+ * @returns 更新冲突标记后的新购物车数组
+ */
 export function reconcileCartWithInventory(
   cart: readonly CartItem[],
   places: PlaceIndex,
@@ -289,6 +366,15 @@ export function reconcileCartWithInventory(
   });
 }
 
+/**
+ * 在提交锁座前对整笔购物车执行组合销售、冲突状态、无障碍配对与孤座规则校验。
+ *
+ * @param cart 当前购物车条目列表
+ * @param places 场馆位置索引
+ * @param show 场次配置
+ * @param invMap 最新库存映射
+ * @returns 错误提示文案；校验通过时返回 `null`
+ */
 export function validateCheckoutPairing(
   cart: readonly CartItem[],
   places: PlaceIndex,
@@ -368,6 +454,14 @@ export function findBestContiguousSeats(
   );
 }
 
+/**
+ * 筛选参与连座推荐与孤座检查的普通可售座位（排除整组套票、无障碍/陪同席及未关联票种价位区）。
+ *
+ * @param places 场馆位置索引
+ * @param invMap 实时库存状态映射
+ * @param show 可选场次配置
+ * @returns 适配 `@ep/scenarios/performance` 算法的候选座位数组
+ */
 function availableSeats(
   places: PlaceIndex,
   invMap: ReadonlyMap<string, PlaceInventory>,
@@ -408,6 +502,18 @@ function availableSeats(
   return available;
 }
 
+/**
+ * 为组合套票或整组推荐座位自动匹配可用票种并试算整组金额（单位：分）。
+ * 优先按 `preferred` 票种匹配，并将陪同席排在轮椅席之后校验。
+ *
+ * @param members 目标组合内的座位 ID 列表
+ * @param cart 当前购物车条目
+ * @param places 场馆位置索引
+ * @param show 场次与票价配置
+ * @param inv 实时库存映射
+ * @param preferred 优先选用的票种 ID
+ * @returns 成功时返回合并后的购物车条目与本组价格，失败时返回 `{ error }`
+ */
 export function quoteGroup(
   members: readonly string[],
   cart: readonly CartItem[],

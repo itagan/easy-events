@@ -5,53 +5,39 @@ import {
   Button as VanButton,
   Cell as VanCell,
   Empty as VanEmpty,
-  Field as VanField,
   Loading as VanLoading,
-  Popup as VanPopup,
   Tag as VanTag,
   showToast,
 } from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents, minBandCents } from "../../domain/pricing";
+import NotesDialog from "./components/NotesDialog/NotesDialog.vue";
+import ImportPlanDialog from "./components/ImportPlanDialog/ImportPlanDialog.vue";
 
 const route = useRoute();
 const router = useRouter();
 const store = useBuyerStore();
+/** 是否显示购票须知弹窗 */
 const notesOpen = ref(false);
+/** 是否显示导入 PC Plan JSON 弹窗 */
 const importOpen = ref(false);
-const importJsonText = ref("");
+/** 导入弹窗组件引用，用于在成功后清空输入框 */
+const importDialogRef = ref<InstanceType<typeof ImportPlanDialog> | null>(null);
 
 /**
- * 解析粘贴的 PC 导出快照 JSON 并导入为当前预览场次。
+ * 解析粘贴或上传的 PC 导出快照 JSON 并导入为当前预览场次。
+ *
+ * @param jsonText Plan v1 JSON 字符串
  */
-async function handleImportPlan() {
+async function handleImportPlan(jsonText: string) {
   try {
-    const res = await store.importCustomPlan(importJsonText.value);
+    const res = await store.importCustomPlan(jsonText);
     importOpen.value = false;
-    importJsonText.value = "";
+    importDialogRef.value?.reset();
     showToast(`已导入 ${res.title}（${res.seatCount} 席）`);
     await router.replace(`/shows/${res.showId}`);
   } catch (err) {
     showToast(err instanceof Error ? err.message : "导入失败");
-  }
-}
-
-/**
- * 读取用户选择的本地 JSON 快照文件并填充到导入框。
- *
- * @param event 文件选择框 change 事件
- */
-async function handleImportFile(event: Event) {
-  const input = event.target as HTMLInputElement | null;
-  const file = input?.files?.[0];
-  if (!file) return;
-  try {
-    importJsonText.value = await file.text();
-    await handleImportPlan();
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : "文件读取失败");
-  } finally {
-    if (input) input.value = "";
   }
 }
 
@@ -412,85 +398,12 @@ function goSeats() {
       <div style="height: 88px" />
     </div>
 
-    <van-popup
-      v-model:show="notesOpen"
-      position="bottom"
-      round
-      closeable
-      safe-area-inset-bottom
-      :style="{ maxHeight: '72%' }"
-    >
-      <div class="notes-sheet">
-        <div class="notes-head">
-          <span>购票须知与服务协议</span>
-        </div>
-        <div class="notes-body">
-          <div class="note-item">
-            <strong>1. 退换政策</strong>
-            <p>本演出为本地模拟演示。商业票务通常支持开演前 48 小时按阶梯手续费退票，开演前 24 小时内不支持退换。</p>
-          </div>
-          <div class="note-item">
-            <strong>2. 儿童及优待票政策</strong>
-            <p>1.2 米以上儿童凭票入场，1.2 米以下儿童谢绝入场（亲子/儿童专场除外）。学生优待票需核验本人有效学生证。</p>
-          </div>
-          <div class="note-item">
-            <strong>3. 实名制与限购</strong>
-            <p>每笔订单限购 {{ store.show?.limit ?? 6 }} 张，一证一票。轮椅无障碍席位需与陪同席位 1:1 配对购买。</p>
-          </div>
-          <div class="note-item">
-            <strong>4. 入场凭证</strong>
-            <p>开演前凭观演人身份证原件及模拟电子票二维码核验入场。</p>
-          </div>
-        </div>
-      </div>
-    </van-popup>
-
-    <van-popup
+    <NotesDialog v-model:show="notesOpen" :limit="store.show?.limit ?? 6" />
+    <ImportPlanDialog
+      ref="importDialogRef"
       v-model:show="importOpen"
-      position="bottom"
-      round
-      closeable
-      safe-area-inset-bottom
-    >
-      <div class="notes-sheet">
-        <div class="notes-head">
-          <span>导入 PC 场馆 Plan JSON</span>
-        </div>
-        <div class="notes-body">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px">
-            <span style="font-size: 12px; color: #64748b">支持粘贴 JSON 或直接上传 PC 导出的 .json 文件</span>
-            <label
-              style="font-size: 12px; color: #4f46e5; font-weight: 600; padding: 4px 10px; border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 999px; cursor: pointer; flex-shrink: 0"
-            >
-              选择文件
-              <input
-                type="file"
-                accept=".json,application/json"
-                style="display: none"
-                @change="handleImportFile"
-              />
-            </label>
-          </div>
-          <van-field
-            v-model="importJsonText"
-            type="textarea"
-            :rows="6"
-            class="import-textarea"
-            placeholder="在此粘贴 PC 座位设计器导出的 Plan v1 JSON..."
-            data-testid="import-json-input"
-          />
-          <van-button
-            type="primary"
-            round
-            block
-            data-testid="btn-confirm-import"
-            @click="handleImportPlan"
-          >
-            校验并载入 H5 选座
-          </van-button>
-        </div>
-      </div>
-    </van-popup>
+      @import="handleImportPlan"
+    />
 
     <footer class="bottom-cta safe-bottom">
       <div class="cta-wrap">
@@ -838,47 +751,5 @@ function goSeats() {
 
 .notes-van-cell.is-accent {
   color: #4f46e5;
-}
-
-.notes-sheet {
-  padding-bottom: 16px;
-}
-
-.notes-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 44px 10px 16px;
-  border-bottom: 1px solid #f1f5f9;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.notes-body {
-  padding: 12px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.note-item strong {
-  font-size: 13px;
-  color: #111827;
-}
-
-.note-item p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #4b5563;
-  line-height: 1.5;
-}
-
-.import-textarea {
-  width: 100%;
-  border: 1px solid #d1d5db;
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
 }
 </style>

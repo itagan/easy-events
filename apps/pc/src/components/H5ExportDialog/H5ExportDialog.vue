@@ -31,6 +31,12 @@ const isLoopbackOrigin = computed(() =>
   /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(props.origin.trim()),
 );
 
+/**
+ * 将过长的 H5 预览链接压缩为适合二维码扫码的短码 URL（后端不可用时回退完整 URL）。
+ *
+ * @param fullUrl 完整带 `bundle` 参数的 H5 预览地址
+ * @returns 用于生成二维码的目标 URL
+ */
 async function resolveQrTargetUrl(fullUrl: string): Promise<string> {
   const hashIdx = fullUrl.indexOf("#");
   const queryMatch = fullUrl.match(/[?&]bundle=([^&]+)/);

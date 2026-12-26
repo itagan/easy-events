@@ -121,6 +121,12 @@ const shared = computed(
 );
 const show = computed(() => binding.value.show);
 const map = computed(() => binding.value.map);
+/**
+ * 将场次绑定列表序列化为稳定 JSON 字符串，用于脏数据对比。
+ *
+ * @param list 场次与地图绑定数组
+ * @returns 序列化后的字符串
+ */
 function serializeBindings(list: readonly Binding[]): string {
   return JSON.stringify(
     list.map((b) => ({

@@ -13,105 +13,40 @@ import {
 } from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents } from "../../domain/pricing";
+import { useAttendees } from "./useAttendees";
 
 const route = useRoute();
 const router = useRouter();
 const store = useBuyerStore();
 
+/** 当前路由对应的场次 ID */
 const showIdParam = computed(() => String(route.params.showId || "demo-a"));
+/** 当前路由对应的锁座单号 */
 const lockIdParam = computed(() => String(route.params.lockId || ""));
 
+/** 锁座剩余秒数 */
 const remainingSec = ref(900);
+/** 锁座是否已过期 */
 const expired = ref(false);
+/** 订单是否正在提交 */
 const submitting = ref(false);
-const ATTENDEES_STORAGE_KEY = "ep.h5.mock_attendees.v1";
-const DEFAULT_ATTENDEES = [
-  { id: "att-1", name: "张*明", idNo: "3101**********1234" },
-  { id: "att-2", name: "李*华", idNo: "3101**********5678" },
-];
-function loadStoredAttendees() {
-  try {
-    const raw = localStorage.getItem(ATTENDEES_STORAGE_KEY);
-    if (!raw) return [...DEFAULT_ATTENDEES];
-    const parsed = JSON.parse(raw);
-    if (
-      Array.isArray(parsed) &&
-      parsed.length > 0 &&
-      parsed.every(
-        (a) =>
-          a &&
-          typeof a.id === "string" &&
-          typeof a.name === "string" &&
-          typeof a.idNo === "string",
-      )
-    ) {
-      return parsed as { id: string; name: string; idNo: string }[];
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return [...DEFAULT_ATTENDEES];
-}
-function saveStoredAttendees(list: { id: string; name: string; idNo: string }[]) {
-  try {
-    localStorage.setItem(ATTENDEES_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage errors
-  }
-}
-
+/** 是否已勾选购票须知与退改规则 */
 const agreedTerms = ref(true);
-const mockAttendees = ref(loadStoredAttendees());
-const selectedAttendees = ref<string[]>([mockAttendees.value[0].id]);
-const addingAttendee = ref(false);
-const newAttName = ref("");
-const newAttIdLast4 = ref("");
 
-const requiredAttendeeCount = computed(() =>
-  (store.activeLock?.items ?? []).reduce((s, it) => s + it.qty, 0) || 1,
+/** 当前订单需匹配的观演人数量（按总票数计算，至少 1 人） */
+const requiredAttendeeCount = computed(
+  () => (store.activeLock?.items ?? []).reduce((s, it) => s + it.qty, 0) || 1,
 );
 
-/**
- * 新增一名模拟实名观演人并自动勾选。
- */
-function addMockAttendee() {
-  const name = newAttName.value.trim();
-  const tail = newAttIdLast4.value.trim().slice(-4);
-  if (!name) {
-    showToast("请输入观演人姓名（演示可填昵称）");
-    return;
-  }
-  const maskedName = name.length > 1 ? `${name[0]}*${name.slice(-1)}` : `${name}*`;
-  const id = `att-${Date.now()}`;
-  mockAttendees.value.push({
-    id,
-    name: maskedName,
-    idNo: `3101**********${tail || "0000"}`,
-  });
-  saveStoredAttendees(mockAttendees.value);
-  if (selectedAttendees.value.length < requiredAttendeeCount.value) {
-    selectedAttendees.value = [...selectedAttendees.value, id];
-  }
-  newAttName.value = "";
-  newAttIdLast4.value = "";
-  addingAttendee.value = false;
-  showToast("已添加模拟观演人");
-}
-
-/**
- * 切换指定观演人的勾选状态。
- *
- * @param id 观演人 ID
- */
-function toggleAttendee(id: string) {
-  if (selectedAttendees.value.includes(id)) {
-    if (selectedAttendees.value.length > 1) {
-      selectedAttendees.value = selectedAttendees.value.filter((x) => x !== id);
-    }
-  } else {
-    selectedAttendees.value = [...selectedAttendees.value, id];
-  }
-}
+const {
+  mockAttendees,
+  selectedAttendees,
+  addingAttendee,
+  newAttName,
+  newAttIdLast4,
+  addMockAttendee,
+  toggleAttendee,
+} = useAttendees(requiredAttendeeCount);
 
 /**
  * 模拟当前锁座倒计时到期（用于 mock 演练）。

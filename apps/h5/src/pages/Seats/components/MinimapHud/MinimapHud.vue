@@ -3,26 +3,41 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
 import type { ViewportSnapshot } from "../../../../map/port";
 
+/** 组件外部传入属性 */
 const props = defineProps<{
+  /** 场馆渲染文档 */
   document: VenueDocument;
+  /** 当前展示楼层 ID */
   floorId: string;
+  /** 实时视口与世界边界快照 */
   viewport: ViewportSnapshot | null;
+  /** 价位区颜色调色板 */
   palette: readonly { id: string; color: string }[];
 }>();
 
+/** 组件对外派发事件 */
 const emit = defineEmits<{
   fit: [];
   panTo: [x: number, z: number];
 }>();
 
+/** 停止操作后自动隐藏鸟瞰图并切回复位按钮的等待时长（毫秒） */
 const IDLE_HIDE_MS = 2000;
+/** 当前是否显示鸟瞰图卡片（隐藏时退化为「回到全局」按钮） */
 const showMinimap = ref(false);
+/** 鸟瞰图 SVG 元素引用，用于 pointer 坐标换算 */
 const svgRef = ref<SVGSVGElement | null>(null);
+/** 自动隐藏计时器句柄 */
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
+/** 是否正在鸟瞰图上拖拽定位 */
 let dragging = false;
 
+/** 当前缩放倍率是否已超出全局视图阈值（超过 108% 显示 HUD） */
 const isZoomed = computed(() => (props.viewport?.zoom ?? 100) > 108);
 
+/**
+ * 清除鸟瞰图自动隐藏定时器。
+ */
 function clearIdleTimer() {
   if (idleTimer) {
     clearTimeout(idleTimer);
@@ -30,6 +45,9 @@ function clearIdleTimer() {
   }
 }
 
+/**
+ * 重新调度鸟瞰图在空闲 `IDLE_HIDE_MS` 后自动收起。
+ */
 function scheduleHide() {
   clearIdleTimer();
   idleTimer = setTimeout(() => {
@@ -120,6 +138,12 @@ const viewportRect = computed(() => {
   return { x: vr.x, y: vr.z, w: vr.w, h: vr.h };
 });
 
+/**
+ * 计算场馆实体在鸟瞰图中的填充色。
+ *
+ * @param e 场馆实体
+ * @returns 十六进制颜色字符串
+ */
 function entityFill(e: VenueEntity): string {
   if (e.kind === "stage") return "#9ca3af";
   if (e.kind === "rows" || e.kind === "standing" || e.kind === "table") {
@@ -128,6 +152,12 @@ function entityFill(e: VenueEntity): string {
   return "#94a3b8";
 }
 
+/**
+ * 计算场馆实体在鸟瞰图中的透明度。
+ *
+ * @param e 场馆实体
+ * @returns 0~1 透明度数值
+ */
 function entityOpacity(e: VenueEntity): number {
   if (e.kind === "stage") return 0.9;
   if (e.kind === "rows" || e.kind === "standing" || e.kind === "table") {
@@ -136,6 +166,11 @@ function entityOpacity(e: VenueEntity): number {
   return 0.35;
 }
 
+/**
+ * 将鸟瞰图 SVG 上的指针屏幕坐标换算为世界坐标并派发 `panTo` 事件。
+ *
+ * @param e 指针事件对象
+ */
 function panFromPointer(e: PointerEvent) {
   const svg = svgRef.value;
   if (!svg) return;
@@ -147,6 +182,11 @@ function panFromPointer(e: PointerEvent) {
   emit("panTo", b.minX + nx * b.w, b.minZ + ny * b.h);
 }
 
+/**
+ * 处理鸟瞰图指针按下事件：开启拖拽、暂停自动隐藏并立即定位。
+ *
+ * @param e 指针事件对象
+ */
 function onPointerDown(e: PointerEvent) {
   dragging = true;
   clearIdleTimer();
@@ -154,11 +194,19 @@ function onPointerDown(e: PointerEvent) {
   panFromPointer(e);
 }
 
+/**
+ * 处理鸟瞰图指针移动事件：拖拽中持续同步相机位置。
+ *
+ * @param e 指针事件对象
+ */
 function onPointerMove(e: PointerEvent) {
   if (!dragging) return;
   panFromPointer(e);
 }
 
+/**
+ * 处理鸟瞰图指针抬起/取消事件：结束拖拽并重新开启自动隐藏计时。
+ */
 function onPointerUp() {
   if (!dragging) return;
   dragging = false;
