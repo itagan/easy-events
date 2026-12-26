@@ -28,7 +28,6 @@ export function attachMap(
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
-  let lastCenter: { x: number; z: number } | undefined;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -175,19 +174,22 @@ export function attachMap(
         if (!disposed) onMarkers(current.projectMarkers());
       }));
     }
-    const emitSnapshot = (centerOverride?: { x: number; z: number }) => {
+    const emitSnapshot = () => {
       if (disposed || !onViewport) return;
       const m = current.getViewportMetrics();
       const wb = m.content.worldBounds;
-      const center = centerOverride ?? lastCenter ?? {
-        x: (wb.minX + wb.maxX) / 2,
-        z: (wb.minZ + wb.maxZ) / 2,
-      };
+      const sb = m.content.screenBounds;
+      const sw = Math.max(1, sb.maxX - sb.minX);
+      const sh = Math.max(1, sb.maxY - sb.minY);
+      const ww = wb.maxX - wb.minX;
+      const wh = wb.maxZ - wb.minZ;
+      const rx = wb.minX + ((0 - sb.minX) / sw) * ww;
+      const rz = wb.minZ + ((0 - sb.minY) / sh) * wh;
+      const rw = (m.screen.width / sw) * ww;
+      const rh = (m.screen.height / sh) * wh;
       onViewport({
         zoom: m.zoom,
-        scale: m.scale,
-        center,
-        screen: m.screen,
+        visibleRect: { x: rx, z: rz, w: rw, h: rh },
         worldBounds: {
           minX: wb.minX,
           maxX: wb.maxX,
@@ -203,13 +205,12 @@ export function attachMap(
       emitSnapshot();
       offs.push(
         current.onViewportChange((vp) => {
-          lastCenter = vp.center;
           const nextZoom = Math.round(vp.zoom);
           if (onZoom && nextZoom !== lastZoom) {
             lastZoom = nextZoom;
             onZoom(nextZoom);
           }
-          emitSnapshot(vp.center);
+          emitSnapshot();
         }),
       );
     }
@@ -253,7 +254,7 @@ export function attachMap(
       render(paletteChanged, stylesChanged);
     },
     fit() {
-      viewer?.fit();
+      viewer?.fit({ durationMs: 260 });
     },
     zoomBy(factor: number) {
       viewer?.scale(factor);
@@ -265,16 +266,40 @@ export function attachMap(
       if (!viewer) return;
       const m = viewer.getViewportMetrics();
       if (m.zoom <= 0 || targetZoomPct <= m.zoom) return;
+      const targetScale = m.baseScale * (targetZoomPct / 100);
       if (clientPoint) {
+        const hit = viewer.hitTest(clientPoint);
+        if (hit.placeId && viewer.getSeat(hit.placeId)) {
+          viewer.focusSeat(hit.placeId, {
+            minScale: targetScale,
+            durationMs: 280,
+          });
+          return;
+        }
         const rect = host.getBoundingClientRect();
+        const sb = m.content.screenBounds;
         const wb = m.content.worldBounds;
-        const center = lastCenter ?? {
-          x: (wb.minX + wb.maxX) / 2,
-          z: (wb.minZ + wb.maxZ) / 2,
-        };
-        const dx = clientPoint.clientX - rect.left - m.screen.width / 2;
-        const dy = clientPoint.clientY - rect.top - m.screen.height / 2;
-        viewer.moveCenter(center.x + dx / m.scale, center.z + dy / m.scale);
+        const sw = Math.max(1, sb.maxX - sb.minX);
+        const sh = Math.max(1, sb.maxY - sb.minY);
+        const ww = wb.maxX - wb.minX;
+        const wh = wb.maxZ - wb.minZ;
+        const localX = clientPoint.clientX - rect.left;
+        const localY = clientPoint.clientY - rect.top;
+        const wx = wb.minX + ((localX - sb.minX) / sw) * ww;
+        const wz = wb.minZ + ((localY - sb.minY) / sh) * wh;
+        const ratio = m.scale / targetScale;
+        const halfW = ((m.availableScreen.width / sw) * ww * ratio) / 2;
+        const halfH = ((m.availableScreen.height / sh) * wh * ratio) / 2;
+        viewer.focusBounds(
+          {
+            minX: wx - halfW,
+            maxX: wx + halfW,
+            minZ: wz - halfH,
+            maxZ: wz + halfH,
+          },
+          { padding: 0, maxZoom: targetScale, durationMs: 280 },
+        );
+        return;
       }
       viewer.scale(targetZoomPct / m.zoom);
     },
@@ -287,9 +312,9 @@ export function attachMap(
     focus(placeId: string) {
       if (!viewer) return;
       if (viewer.getSeat(placeId)) {
-        viewer.focusSeat(placeId);
+        viewer.focusSeat(placeId, { durationMs: 260 });
       } else if (entityIds.has(placeId)) {
-        viewer.focusEntity(placeId);
+        viewer.focusEntity(placeId, { durationMs: 260 });
       }
     },
     destroy,

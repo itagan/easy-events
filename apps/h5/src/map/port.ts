@@ -10,9 +10,7 @@ export interface PaintState {
 
 export interface ViewportSnapshot {
   zoom: number;
-  scale: number;
-  center: { x: number; z: number };
-  screen: { width: number; height: number };
+  visibleRect: { x: number; z: number; w: number; h: number };
   worldBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 

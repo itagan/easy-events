@@ -40,8 +40,8 @@ function scheduleHide() {
 watch(
   () => [
     props.viewport?.zoom,
-    props.viewport?.center.x,
-    props.viewport?.center.z,
+    props.viewport?.visibleRect.x,
+    props.viewport?.visibleRect.z,
   ],
   ([zoom]) => {
     if ((zoom ?? 100) <= 108) {
@@ -115,18 +115,9 @@ const viewBoxStr = computed(() => {
 const strokeUnit = computed(() => Math.max(0.2, Math.max(mapBox.value.w, mapBox.value.h) / 110));
 
 const viewportRect = computed(() => {
-  const vp = props.viewport;
-  if (!vp || vp.scale <= 0 || vp.screen.width <= 0 || vp.screen.height <= 0) {
-    return null;
-  }
-  const w = vp.screen.width / vp.scale;
-  const h = vp.screen.height / vp.scale;
-  return {
-    x: vp.center.x - w / 2,
-    y: vp.center.z - h / 2,
-    w,
-    h,
-  };
+  const vr = props.viewport?.visibleRect;
+  if (!vr || vr.w <= 0 || vr.h <= 0) return null;
+  return { x: vr.x, y: vr.z, w: vr.w, h: vr.h };
 });
 
 function entityFill(e: VenueEntity): string {
