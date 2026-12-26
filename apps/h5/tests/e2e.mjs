@@ -48,6 +48,7 @@ async function run() {
       await markers.nth(1).waitFor({ timeout: 5000 });
       assert.deepEqual(await markers.allTextContents(), ["1","2"]);
       await page.screenshot({path:"test-results/sdk-order.png"});
+      await page.waitForTimeout(320);
       await page.locator(".seat-map-surface canvas").focus();
       await page.keyboard.press("ArrowRight");
       await page.locator(".keyboard-cursor").waitFor();

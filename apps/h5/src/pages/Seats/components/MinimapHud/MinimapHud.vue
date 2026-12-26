@@ -167,59 +167,65 @@ function onPointerUp() {
 </script>
 
 <template>
-  <div v-if="isZoomed" class="minimap-hud-wrap">
-    <div
-      v-if="showMinimap"
-      class="minimap-card"
-      data-testid="minimap-hud"
-    >
-      <svg
-        ref="svgRef"
-        class="minimap-svg"
-        :viewBox="viewBoxStr"
-        preserveAspectRatio="xMidYMid meet"
-        @pointerdown.stop="onPointerDown"
-        @pointermove.stop="onPointerMove"
-        @pointerup.stop="onPointerUp"
-        @pointercancel.stop="onPointerUp"
-      >
-        <g v-for="e in floorEntities" :key="e.id">
-          <rect
-            v-if="e.width && e.depth"
-            :x="-e.width / 2"
-            :y="-e.depth / 2"
-            :width="e.width"
-            :height="e.depth"
-            :rx="strokeUnit"
-            :fill="entityFill(e)"
-            :fill-opacity="entityOpacity(e)"
-            :transform="`translate(${e.position.x} ${e.position.z}) rotate(${e.rotation ?? 0})`"
-          />
-        </g>
-        <rect
-          v-if="viewportRect"
-          class="minimap-viewport"
-          :x="viewportRect.x"
-          :y="viewportRect.y"
-          :width="viewportRect.w"
-          :height="viewportRect.h"
-          :stroke-width="strokeUnit * 1.8"
-          fill="rgba(236, 72, 153, 0.14)"
-          stroke="#ec4899"
-        />
-      </svg>
-    </div>
+  <Transition name="hud-fade">
+    <div v-if="isZoomed" class="minimap-hud-wrap">
+      <Transition name="hud-swap" mode="out-in">
+        <div
+          v-if="showMinimap"
+          key="minimap"
+          class="minimap-card"
+          data-testid="minimap-hud"
+        >
+          <svg
+            ref="svgRef"
+            class="minimap-svg"
+            :viewBox="viewBoxStr"
+            preserveAspectRatio="xMidYMid meet"
+            @pointerdown.stop="onPointerDown"
+            @pointermove.stop="onPointerMove"
+            @pointerup.stop="onPointerUp"
+            @pointercancel.stop="onPointerUp"
+          >
+            <g v-for="e in floorEntities" :key="e.id">
+              <rect
+                v-if="e.width && e.depth"
+                :x="-e.width / 2"
+                :y="-e.depth / 2"
+                :width="e.width"
+                :height="e.depth"
+                :rx="strokeUnit"
+                :fill="entityFill(e)"
+                :fill-opacity="entityOpacity(e)"
+                :transform="`translate(${e.position.x} ${e.position.z}) rotate(${e.rotation ?? 0})`"
+              />
+            </g>
+            <rect
+              v-if="viewportRect"
+              class="minimap-viewport"
+              :x="viewportRect.x"
+              :y="viewportRect.y"
+              :width="viewportRect.w"
+              :height="viewportRect.h"
+              :stroke-width="strokeUnit * 1.8"
+              fill="rgba(236, 72, 153, 0.14)"
+              stroke="#ec4899"
+            />
+          </svg>
+        </div>
 
-    <button
-      v-else
-      type="button"
-      class="back-global-pill"
-      data-testid="btn-back-to-global"
-      @click="emit('fit')"
-    >
-      ⊞ 回到全局
-    </button>
-  </div>
+        <button
+          v-else
+          key="back"
+          type="button"
+          class="back-global-pill"
+          data-testid="btn-back-to-global"
+          @click="emit('fit')"
+        >
+          ⊞ 回到全局
+        </button>
+      </Transition>
+    </div>
+  </Transition>
 </template>
 
 <style scoped lang="less">
@@ -267,5 +273,28 @@ function onPointerUp() {
   line-height: 1;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
   cursor: pointer;
+}
+
+.hud-fade-enter-active,
+.hud-fade-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-fade-enter-from,
+.hud-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.94);
+}
+
+.hud-swap-enter-active,
+.hud-swap-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top right;
+}
+
+.hud-swap-enter-from,
+.hud-swap-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
 }
 </style>
