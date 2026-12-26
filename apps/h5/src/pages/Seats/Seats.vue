@@ -29,7 +29,8 @@ import FallbackList from "../../components/FallbackList/FallbackList.vue";
 import CartBar from "../../components/CartBar/CartBar.vue";
 import TicketSheet from "../../components/TicketSheet/TicketSheet.vue";
 import { useInventorySync } from "./useInventorySync";
-import CameraPad from "./components/CameraPad/CameraPad.vue";
+import type { ViewportSnapshot } from "../../map/port";
+import MinimapHud from "./components/MinimapHud/MinimapHud.vue";
 import LegendStrip from "./components/LegendStrip/LegendStrip.vue";
 import SeatsHeader from "./components/SeatsHeader/SeatsHeader.vue";
 
@@ -45,6 +46,7 @@ const showIdParam = computed(() => String(route.params.showId || "demo-a"));
 const seatMapRef = ref<InstanceType<typeof SeatMap> | null>(null);
 const mapReady = ref(false);
 const mapZoomPct = ref(100);
+const viewportSnapshot = ref<ViewportSnapshot | null>(null);
 const webglError = ref<string | null>(null);
 const pendingFocusSeatId = ref<string | null>(null);
 const sessionSheetOpen = ref(false);
@@ -405,6 +407,18 @@ function handleLocateSeat(placeId: string) {
 }
 
 /**
+ * 大麦风格两级点击放大：概览下放大至中景（~180%），中景下再放大至最佳选座倍率（~260%）。
+ */
+function handleCanvasTap(point: { clientX: number; clientY: number }) {
+  if (!mapReady.value) return;
+  if (mapZoomPct.value < 150) {
+    seatMapRef.value?.zoomToAt(180, point);
+  } else if (mapZoomPct.value < 230) {
+    seatMapRef.value?.zoomToAt(260, point);
+  }
+}
+
+/**
  * 切换演出场次并重新载入对应场馆与库存数据。
  *
  * @param item 选中的场次菜单项
@@ -674,6 +688,8 @@ async function handleSimClaim() {
             @ready="handleMapReady"
             @failure="handleMapFailure"
             @zoom="(pct) => (mapZoomPct = pct)"
+            @viewport="(snap) => (viewportSnapshot = snap)"
+            @canvas-tap="handleCanvasTap"
           />
 
           <div
@@ -695,11 +711,13 @@ async function handleSimClaim() {
             ← 返回全场看台
           </button>
 
-          <CameraPad
-            :ready="mapReady"
-            :zoom-pct="mapZoomPct"
-            @zoom="(factor) => seatMapRef?.zoomBy(factor)"
+          <MinimapHud
+            :document="store.document"
+            :floor-id="store.activeFloorId"
+            :viewport="viewportSnapshot"
+            :palette="store.mapPalette"
             @fit="seatMapRef?.fit()"
+            @pan-to="(x, z) => seatMapRef?.panToWorld(x, z)"
           />
         </template>
       </div>

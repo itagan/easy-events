@@ -230,6 +230,25 @@ async function run() {
       await context.close();
     }
 
+    // 8. Damai-style tap-to-zoom, minimap HUD, and 2s idle -> "回到全局" reset
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/#/shows/demo-a/seats`);
+      const host = page.getByTestId("seat-map-host");
+      await host.waitFor({ state: "visible" });
+      await page.getByTestId("stage-floating").waitFor({ state: "visible" });
+      const box = await host.boundingBox();
+      assert.ok(box && box.width > 100 && box.height > 100);
+      await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.getByTestId("minimap-hud").waitFor({ state: "visible" });
+      await page.getByTestId("btn-back-to-global").waitFor({ state: "visible", timeout: 4500 });
+      await page.getByTestId("btn-back-to-global").click();
+      await page.getByTestId("btn-back-to-global").waitFor({ state: "hidden" });
+      await page.getByTestId("stage-floating").waitFor({ state: "visible" });
+      await context.close();
+    }
+
     console.log("H5 Playwright mobile E2E tests passed (360px, 390px, 430px)");
   } finally {
     await browser.close();

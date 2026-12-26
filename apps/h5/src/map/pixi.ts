@@ -2,7 +2,7 @@ import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import { createSceneSync, type ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { createViewerLabels } from "../../../../config/viewer-budget";
-import type { PaintState, SeatMapHandle } from "./port";
+import type { PaintState, SeatMapHandle, ViewportSnapshot } from "./port";
 
 /**
  * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（自适应渲染档位 + Schema v2 迁移）。
@@ -17,6 +17,8 @@ export function attachMap(
   onZoom?: (zoom: number) => void,
   onMarkers?: (items: ProjectedMarker[]) => void,
   onFocus?: (point?: { x: number; y: number; label: string }) => void,
+  onViewport?: (snapshot: ViewportSnapshot) => void,
+  onCanvasTap?: (point: { clientX: number; clientY: number }) => void,
 ): SeatMapHandle {
   type Viewer = ReturnType<typeof import("@itagan/venue-engine/profiles").createSceneViewer>;
   let viewer: Viewer | undefined;
@@ -26,6 +28,7 @@ export function attachMap(
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
+  let lastCenter: { x: number; z: number } | undefined;
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
@@ -172,18 +175,66 @@ export function attachMap(
         if (!disposed) onMarkers(current.projectMarkers());
       }));
     }
-    if (onZoom) {
+    const emitSnapshot = (centerOverride?: { x: number; z: number }) => {
+      if (disposed || !onViewport) return;
+      const m = current.getViewportMetrics();
+      const wb = m.content.worldBounds;
+      const center = centerOverride ?? lastCenter ?? {
+        x: (wb.minX + wb.maxX) / 2,
+        z: (wb.minZ + wb.maxZ) / 2,
+      };
+      onViewport({
+        zoom: m.zoom,
+        scale: m.scale,
+        center,
+        screen: m.screen,
+        worldBounds: {
+          minX: wb.minX,
+          maxX: wb.maxX,
+          minZ: wb.minZ,
+          maxZ: wb.maxZ,
+        },
+      });
+    };
+
+    if (onZoom || onViewport) {
       let lastZoom = Math.round(current.zoom);
-      onZoom(lastZoom);
+      onZoom?.(lastZoom);
+      emitSnapshot();
       offs.push(
         current.onViewportChange((vp) => {
+          lastCenter = vp.center;
           const nextZoom = Math.round(vp.zoom);
-          if (nextZoom !== lastZoom) {
+          if (onZoom && nextZoom !== lastZoom) {
             lastZoom = nextZoom;
             onZoom(nextZoom);
           }
+          emitSnapshot(vp.center);
         }),
       );
+    }
+
+    if (onCanvasTap) {
+      let downPoint: { x: number; y: number; at: number } | null = null;
+      const handlePointerDown = (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        downPoint = { x: e.clientX, y: e.clientY, at: Date.now() };
+      };
+      const handlePointerUp = (e: PointerEvent) => {
+        if (!downPoint) return;
+        const dist = Math.hypot(e.clientX - downPoint.x, e.clientY - downPoint.y);
+        const elapsed = Date.now() - downPoint.at;
+        downPoint = null;
+        if (dist <= 6 && elapsed < 400) {
+          onCanvasTap({ clientX: e.clientX, clientY: e.clientY });
+        }
+      };
+      host.addEventListener("pointerdown", handlePointerDown, { passive: true });
+      host.addEventListener("pointerup", handlePointerUp, { passive: true });
+      offs.push(() => {
+        host.removeEventListener("pointerdown", handlePointerDown);
+        host.removeEventListener("pointerup", handlePointerUp);
+      });
     }
     onReady();
   }
@@ -206,6 +257,29 @@ export function attachMap(
     },
     zoomBy(factor: number) {
       viewer?.scale(factor);
+    },
+    zoomToAt(
+      targetZoomPct: number,
+      clientPoint?: { clientX: number; clientY: number },
+    ) {
+      if (!viewer) return;
+      const m = viewer.getViewportMetrics();
+      if (m.zoom <= 0 || targetZoomPct <= m.zoom) return;
+      if (clientPoint) {
+        const rect = host.getBoundingClientRect();
+        const wb = m.content.worldBounds;
+        const center = lastCenter ?? {
+          x: (wb.minX + wb.maxX) / 2,
+          z: (wb.minZ + wb.maxZ) / 2,
+        };
+        const dx = clientPoint.clientX - rect.left - m.screen.width / 2;
+        const dy = clientPoint.clientY - rect.top - m.screen.height / 2;
+        viewer.moveCenter(center.x + dx / m.scale, center.z + dy / m.scale);
+      }
+      viewer.scale(targetZoomPct / m.zoom);
+    },
+    panToWorld(x: number, z: number) {
+      viewer?.moveCenter(x, z);
     },
     switchFloor(floorId: string) {
       viewer?.switchFloor(floorId);

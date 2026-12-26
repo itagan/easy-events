@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import { attachMap } from "../../map/pixi";
-import type { PaintState, SeatMapHandle } from "../../map/port";
+import type { PaintState, SeatMapHandle, ViewportSnapshot } from "../../map/port";
 
 const props = defineProps<{
   document: VenueDocument;
@@ -21,6 +21,8 @@ const emit = defineEmits<{
   ready: [];
   failure: [error: unknown];
   zoom: [pct: number];
+  viewport: [snapshot: ViewportSnapshot];
+  canvasTap: [point: { clientX: number; clientY: number }];
 }>();
 
 /**
@@ -67,6 +69,8 @@ async function mountViewer() {
     (pct) => emit("zoom", pct),
     (items) => { markers.value = items; },
     (point) => { cursor.value = point; },
+    (snapshot) => emit("viewport", snapshot),
+    (point) => emit("canvasTap", point),
   );
 }
 
@@ -104,6 +108,11 @@ watch(
 defineExpose({
   fit: () => handle?.fit(),
   zoomBy: (factor: number) => handle?.zoomBy(factor),
+  zoomToAt: (
+    targetZoomPct: number,
+    clientPoint?: { clientX: number; clientY: number },
+  ) => handle?.zoomToAt(targetZoomPct, clientPoint),
+  panToWorld: (x: number, z: number) => handle?.panToWorld(x, z),
   focus: (placeId: string) => handle?.focus(placeId),
 });
 </script>
