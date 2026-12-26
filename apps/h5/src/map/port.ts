@@ -10,6 +10,7 @@ export interface PaintState {
 
 export interface ViewportSnapshot {
   zoom: number;
+  seatPx: number;
   visibleRect: { x: number; z: number; w: number; h: number };
   worldBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
@@ -20,6 +21,11 @@ export interface SeatMapHandle {
   zoomBy(factor: number): void;
   zoomToAt(
     targetZoomPct: number,
+    clientPoint?: { clientX: number; clientY: number },
+  ): void;
+  zoomToSeatSize(
+    targetSeatPx: number,
+    minZoomPct: number,
     clientPoint?: { clientX: number; clientY: number },
   ): void;
   panToWorld(x: number, z: number): void;

@@ -32,6 +32,18 @@ export function attachMap(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
   const entityIds = new Set(doc.entities.map((e) => e.id));
+  const seatPitchMeters = (() => {
+    let minD = Infinity;
+    for (let i = 1; i < doc.seats.length && i < 600; i++) {
+      const a = doc.seats[i - 1];
+      const b = doc.seats[i];
+      if (a.entityId === b.entityId && a.rowIndex === b.rowIndex) {
+        const d = Math.hypot(b.position.x - a.position.x, b.position.z - a.position.z);
+        if (d > 0.1 && d < minD) minD = d;
+      }
+    }
+    return Number.isFinite(minD) ? minD : 0.95;
+  })();
 
   /**
    * 将颜色键映射表转换为 SDK 所需的 SeatVisualState 映射。
@@ -187,8 +199,10 @@ export function attachMap(
       const rz = wb.minZ + ((0 - sb.minY) / sh) * wh;
       const rw = (m.screen.width / sw) * ww;
       const rh = (m.screen.height / sh) * wh;
+      const seatPx = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
       onViewport({
         zoom: m.zoom,
+        seatPx,
         visibleRect: { x: rx, z: rz, w: rw, h: rh },
         worldBounds: {
           minX: wb.minX,
@@ -302,6 +316,25 @@ export function attachMap(
         return;
       }
       viewer.scale(targetZoomPct / m.zoom);
+    },
+    zoomToSeatSize(
+      targetSeatPx: number,
+      minZoomPct: number,
+      clientPoint?: { clientX: number; clientY: number },
+    ) {
+      if (!viewer) return;
+      const m = viewer.getViewportMetrics();
+      const sb = m.content.screenBounds;
+      const wb = m.content.worldBounds;
+      const sw = Math.max(1, sb.maxX - sb.minX);
+      const ww = Math.max(0.1, wb.maxX - wb.minX);
+      const currentSeatPx = seatPitchMeters * (sw / ww);
+      const desiredZoom =
+        currentSeatPx > 0
+          ? m.zoom * (targetSeatPx / currentSeatPx)
+          : minZoomPct;
+      const targetZoomPct = Math.min(4500, Math.max(minZoomPct, desiredZoom));
+      this.zoomToAt(targetZoomPct, clientPoint);
     },
     panToWorld(x: number, z: number) {
       viewer?.moveCenter(x, z);

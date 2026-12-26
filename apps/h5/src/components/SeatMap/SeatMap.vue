@@ -112,6 +112,11 @@ defineExpose({
     targetZoomPct: number,
     clientPoint?: { clientX: number; clientY: number },
   ) => handle?.zoomToAt(targetZoomPct, clientPoint),
+  zoomToSeatSize: (
+    targetSeatPx: number,
+    minZoomPct: number,
+    clientPoint?: { clientX: number; clientY: number },
+  ) => handle?.zoomToSeatSize(targetSeatPx, minZoomPct, clientPoint),
   panToWorld: (x: number, z: number) => handle?.panToWorld(x, z),
   focus: (placeId: string) => handle?.focus(placeId),
 });

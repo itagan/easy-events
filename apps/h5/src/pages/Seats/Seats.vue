@@ -407,14 +407,16 @@ function handleLocateSeat(placeId: string) {
 }
 
 /**
- * 大麦风格两级点击放大：概览下放大至中景（~180%），中景下再放大至最佳选座倍率（~260%）。
+ * 大麦风格两级点击放大：按真实座位屏幕像素间距自适应计算目标倍率，
+ * 概览下确保每座间距 ≥ 22px（中景），再次点击放大至 ≥ 36px（最佳拇指选座）。
  */
 function handleCanvasTap(point: { clientX: number; clientY: number }) {
   if (!mapReady.value) return;
-  if (mapZoomPct.value < 150) {
-    seatMapRef.value?.zoomToAt(180, point);
-  } else if (mapZoomPct.value < 230) {
-    seatMapRef.value?.zoomToAt(260, point);
+  const seatPx = viewportSnapshot.value?.seatPx ?? 0;
+  if (mapZoomPct.value < 150 || (seatPx > 0 && seatPx < 19)) {
+    seatMapRef.value?.zoomToSeatSize(22, 180, point);
+  } else if (mapZoomPct.value < 230 || (seatPx > 0 && seatPx < 31)) {
+    seatMapRef.value?.zoomToSeatSize(36, 260, point);
   }
 }
 
