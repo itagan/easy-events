@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ElOption, ElSelect } from "element-plus";
+import { ElButton, ElInput, ElOption, ElSelect } from "element-plus";
+import "element-plus/es/components/button/style/css";
+import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
 import { useData } from "../../data";
@@ -385,9 +387,10 @@ onBeforeUnmount(() => {
         <ElOption value="" label="全部价位区" />
         <ElOption v-for="b in plan.bands" :key="b.id" :value="b.id" :label="b.name" />
       </ElSelect>
-      <input
+      <ElInput
         v-model="query"
-        type="search"
+        size="small"
+        clearable
         class="ctrl-search"
         placeholder="搜索分区 / 排座号 / 备注"
         aria-label="搜索座位"
@@ -455,28 +458,30 @@ onBeforeUnmount(() => {
             {{ tag }}
           </button>
         </div>
-        <input
+        <ElInput
           v-model="reason"
-          type="text"
-          maxlength="64"
+          size="small"
+          clearable
+          :maxlength="64"
           placeholder="预留原因（选填），如嘉宾、摄像机位"
           aria-label="预留原因"
         />
         <div class="row">
-          <button
-            class="primary"
+          <ElButton
+            type="primary"
+            class="ctrl-action-btn"
             :disabled="busy || !free.length"
             @click="update(false)"
           >
             <Lock />预留 {{ free.length }} 座
-          </button>
-          <button
-            class="outline"
+          </ElButton>
+          <ElButton
+            class="ctrl-action-btn"
             :disabled="busy || !held.length"
             @click="update(true)"
           >
             <Unlock />释放 {{ held.length }} 座
-          </button>
+          </ElButton>
         </div>
         <p>操作立即生效。观众锁座到期或退出核单后释放。</p>
       </div>
@@ -608,15 +613,11 @@ onBeforeUnmount(() => {
 }
 .ctrl-search {
   width: 100%;
-  height: 32px;
   margin-top: 8px;
-  padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid #cfdddb;
-  background: #ffffff;
-  color: #193c40;
-  font: inherit;
-  font-size: 12px;
+}
+.ctrl-action-btn {
+  flex: 1;
+  margin-top: 10px;
 }
 .reason-chips {
   display: flex;

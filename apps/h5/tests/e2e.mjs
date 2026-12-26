@@ -82,7 +82,7 @@ async function run() {
       await page.goto(`${BASE_URL}/#/shows/demo-a`);
       await page.getByTestId("btn-open-notes").click();
       await page.locator(".notes-sheet").waitFor({ state: "visible" });
-      await page.locator(".notes-close").click();
+      await page.locator(".van-popup__close-icon").first().click();
       await page.getByTestId("btn-enter-seats").click();
       await page.getByTestId("seat-map-host").waitFor({ state: "visible" });
       await page.locator('[data-testid="seat-map-host"] canvas').waitFor({ state: "visible" });

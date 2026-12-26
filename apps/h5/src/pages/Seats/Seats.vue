@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
   ActionSheet as VanActionSheet,
   Button as VanButton,
+  Empty as VanEmpty,
   Loading as VanLoading,
   showConfirmDialog,
   showDialog,
@@ -509,10 +510,11 @@ async function handleSimClaim() {
     </div>
 
     <div v-else-if="store.errorMessage" class="center-state">
-      <p>{{ store.errorMessage }}</p>
-      <van-button type="primary" round size="small" @click="store.loadShow(showIdParam)">
-        重新加载
-      </van-button>
+      <van-empty image="error" :description="store.errorMessage">
+        <van-button type="primary" round size="small" @click="store.loadShow(showIdParam)">
+          重新加载
+        </van-button>
+      </van-empty>
     </div>
 
     <template v-else-if="store.document && store.show && store.places">
@@ -637,7 +639,7 @@ async function handleSimClaim() {
 
       <div v-if="!isOffline && store.inventoryStale" class="conflict-bar" role="status">
         <span>余票同步失败，已保留选座</span>
-        <button type="button" class="conflict-btn" @click="store.refreshInventory()">重新同步</button>
+        <van-button size="mini" round plain class="conflict-btn" @click="store.refreshInventory()">重新同步</van-button>
       </div>
       <div v-if="store.overlapWarnings.length" class="overlap-bar" data-testid="overlap-warning">
         <span>⚠ {{ store.overlapWarnings[0] }}</span>
@@ -645,9 +647,9 @@ async function handleSimClaim() {
 
       <div v-if="store.hasConflicts" class="conflict-bar" role="alert">
         <span>部分已选座位状态已变化，请先移除冲突座位。{{ conflictLabels }}</span>
-        <button type="button" class="conflict-btn" @click="store.clearConflicts()">
+        <van-button size="mini" round plain type="danger" class="conflict-btn" @click="store.clearConflicts()">
           一键移除
-        </button>
+        </van-button>
       </div>
 
       <div class="viewport-wrap">

@@ -3,6 +3,9 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Button as VanButton,
+  Cell as VanCell,
+  Empty as VanEmpty,
+  Field as VanField,
   Loading as VanLoading,
   Popup as VanPopup,
   Tag as VanTag,
@@ -262,15 +265,16 @@ function goSeats() {
     </div>
 
     <div v-else-if="store.errorMessage" class="center-loading">
-      <p>{{ store.errorMessage }}</p>
-      <van-button
-        type="primary"
-        round
-        size="small"
-        @click="seriesIdParam ? store.resolveSeriesEntry(seriesIdParam).then((id) => router.replace(`/shows/${id}`)) : store.loadShow(showIdParam)"
-      >
-        重试
-      </van-button>
+      <van-empty image="error" :description="store.errorMessage">
+        <van-button
+          type="primary"
+          round
+          size="small"
+          @click="seriesIdParam ? store.resolveSeriesEntry(seriesIdParam).then((id) => router.replace(`/shows/${id}`)) : store.loadShow(showIdParam)"
+        >
+          重试
+        </van-button>
+      </van-empty>
     </div>
 
     <div v-else-if="store.show" class="h5-scroll">
@@ -387,26 +391,23 @@ function goSeats() {
             每单最多 {{ store.show.limit ?? 6 }} 张；支持跨楼层选座与模拟锁座倒计时。
           </span>
         </div>
-        <button
-          type="button"
-          class="notes-trigger"
+        <van-cell
+          class="notes-van-cell"
+          title="查看完整《购票须知与退改规则》"
+          is-link
+          :border="false"
           data-testid="btn-open-notes"
           @click="notesOpen = true"
-        >
-          <span>查看完整《购票须知与退改规则》</span>
-          <span>›</span>
-        </button>
-        <button
+        />
+        <van-cell
           v-if="store.api.mode === 'mock'"
-          type="button"
-          class="notes-trigger"
-          style="color: #4f46e5"
+          class="notes-van-cell is-accent"
+          title="导入自定义 PC 场馆 Plan JSON"
+          is-link
+          :border="false"
           data-testid="btn-open-import"
           @click="importOpen = true"
-        >
-          <span>导入自定义 PC 场馆 Plan JSON</span>
-          <span>›</span>
-        </button>
+        />
       </section>
       <div style="height: 88px" />
     </div>
@@ -415,13 +416,13 @@ function goSeats() {
       v-model:show="notesOpen"
       position="bottom"
       round
+      closeable
       safe-area-inset-bottom
       :style="{ maxHeight: '72%' }"
     >
       <div class="notes-sheet">
         <div class="notes-head">
           <span>购票须知与服务协议</span>
-          <button type="button" class="notes-close" @click="notesOpen = false">✕</button>
         </div>
         <div class="notes-body">
           <div class="note-item">
@@ -448,12 +449,12 @@ function goSeats() {
       v-model:show="importOpen"
       position="bottom"
       round
+      closeable
       safe-area-inset-bottom
     >
       <div class="notes-sheet">
         <div class="notes-head">
           <span>导入 PC 场馆 Plan JSON</span>
-          <button type="button" class="notes-close" @click="importOpen = false">✕</button>
         </div>
         <div class="notes-body">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px">
@@ -470,10 +471,11 @@ function goSeats() {
               />
             </label>
           </div>
-          <textarea
+          <van-field
             v-model="importJsonText"
+            type="textarea"
+            :rows="6"
             class="import-textarea"
-            rows="6"
             placeholder="在此粘贴 PC 座位设计器导出的 Plan v1 JSON..."
             data-testid="import-json-input"
           />
@@ -817,20 +819,25 @@ function goSeats() {
   font-weight: 600;
 }
 
-.notes-trigger {
-  width: 100%;
+.notes-van-cell {
   margin-top: 8px;
   padding: 10px 0 2px;
-  border: none;
   border-top: 1px solid #f1f5f9;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   font-size: 12px;
   font-weight: 600;
   color: #ff3b5c;
-  cursor: pointer;
+
+  :deep(.van-cell__title) {
+    color: inherit;
+  }
+
+  :deep(.van-cell__right-icon) {
+    color: inherit;
+  }
+}
+
+.notes-van-cell.is-accent {
+  color: #4f46e5;
 }
 
 .notes-sheet {
@@ -841,19 +848,10 @@ function goSeats() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px 10px;
+  padding: 14px 44px 10px 16px;
   border-bottom: 1px solid #f1f5f9;
   font-size: 15px;
   font-weight: 700;
-}
-
-.notes-close {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: none;
-  background: #f0f2f5;
-  cursor: pointer;
 }
 
 .notes-body {
@@ -879,9 +877,8 @@ function goSeats() {
   width: 100%;
   border: 1px solid #d1d5db;
   border-radius: 10px;
-  padding: 10px;
+  padding: 8px 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  resize: vertical;
 }
 </style>

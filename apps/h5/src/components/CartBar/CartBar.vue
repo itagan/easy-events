@@ -144,6 +144,7 @@ function canSwitchTicket(item: CartItem): boolean {
       v-model:show="drawerOpen"
       position="bottom"
       round
+      closeable
       teleport="body"
       safe-area-inset-bottom
       :style="{ maxHeight: '72vh', display: 'flex', flexDirection: 'column' }"
@@ -151,16 +152,16 @@ function canSwitchTicket(item: CartItem): boolean {
       <div class="drawer-header">
         <span class="drawer-title">已选明细 ({{ totalQty }} 张)</span>
         <div class="drawer-head-actions">
-          <button
+          <van-button
             v-if="cart.length > 0"
-            type="button"
-            class="drawer-clear"
+            size="mini"
+            round
+            plain
             data-testid="btn-clear-cart"
             @click="emit('clearAll'); drawerOpen = false"
           >
             清空已选
-          </button>
-          <button type="button" class="drawer-close" @click="drawerOpen = false">✕</button>
+          </van-button>
         </div>
       </div>
       <div class="drawer-body">
@@ -190,24 +191,27 @@ function canSwitchTicket(item: CartItem): boolean {
             </div>
           </div>
           <div class="drawer-item-actions">
-            <button
+            <van-button
               v-if="item.kind === 'seat'"
-              type="button"
-              class="mini-action"
+              size="mini"
+              round
+              plain
               @click="
                 drawerOpen = false;
                 emit('locate', item.placeId);
               "
             >
               定位
-            </button>
-            <button
-              type="button"
-              class="mini-action"
+            </van-button>
+            <van-button
+              size="mini"
+              round
+              plain
+              type="danger"
               @click="emit('remove', item.placeId, item.ticketId)"
             >
               移除
-            </button>
+            </van-button>
           </div>
         </div>
       </div>
@@ -304,14 +308,6 @@ function canSwitchTicket(item: CartItem): boolean {
   gap: 8px;
 }
 
-.drawer-clear {
-  border: none;
-  background: none;
-  color: #6b7280;
-  font-size: 12px;
-  cursor: pointer;
-}
-
 .cart-bar-inner {
   display: flex;
   align-items: center;
@@ -353,22 +349,13 @@ function canSwitchTicket(item: CartItem): boolean {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px 10px;
+  padding: 14px 44px 10px 16px;
   border-bottom: 1px solid #f1f5f9;
 }
 
 .drawer-title {
   font-weight: 700;
   font-size: 15px;
-}
-
-.drawer-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  background: #f0f2f5;
-  cursor: pointer;
 }
 
 .drawer-body {

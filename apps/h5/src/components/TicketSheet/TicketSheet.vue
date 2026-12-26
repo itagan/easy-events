@@ -69,6 +69,7 @@ function confirmStanding() {
     :show="open"
     position="bottom"
     round
+    closeable
     safe-area-inset-bottom
     :style="{ maxHeight: '68dvh' }"
     @update:show="(v) => emit('update:open', v)"
@@ -82,13 +83,6 @@ function confirmStanding() {
               : `选择票种 · ${place.floorName}·${place.sectionName} ${place.rowLabel}排${place.seatLabel}座`
           }}
         </div>
-        <button
-          type="button"
-          class="sheet-close"
-          @click="emit('update:open', false)"
-        >
-          ✕
-        </button>
       </div>
 
       <div class="sheet-body">
@@ -166,22 +160,13 @@ function confirmStanding() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px 10px;
+  padding: 14px 44px 10px 16px;
   border-bottom: 1px solid #f1f5f9;
 }
 
 .sheet-title {
   font-size: 15px;
   font-weight: 700;
-}
-
-.sheet-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  background: #f0f2f5;
-  cursor: pointer;
 }
 
 .sheet-body {

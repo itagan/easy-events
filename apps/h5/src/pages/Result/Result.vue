@@ -133,13 +133,16 @@ onMounted(async () => {
           <span class="k">{{ itemTitle(item.placeId) }}</span>
           <span class="v tnum" style="display: flex; align-items: center; gap: 6px; justify-content: flex-end">
             <span>{{ ticketName(item.ticketId) }} ×{{ item.qty }} · {{ formatCents(item.lineCents) }}</span>
-            <button
-              type="button"
-              style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4f46e5; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; cursor: pointer; flex-shrink: 0"
+            <van-button
+              size="mini"
+              round
+              plain
+              type="primary"
+              style="flex-shrink: 0"
               @click="activeTicket = { ...item, code: makeTicketCode(orderIdParam, item.placeId, idx) }"
             >
               入场码
-            </button>
+            </van-button>
           </span>
         </div>
         <div class="row">

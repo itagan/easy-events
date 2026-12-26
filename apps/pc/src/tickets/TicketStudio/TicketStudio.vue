@@ -5,6 +5,7 @@ import {
   ElCollapseItem,
   ElDatePicker,
   ElDialog,
+  ElInput,
   ElInputNumber,
   ElOption,
   ElSelect,
@@ -14,6 +15,7 @@ import "element-plus/es/components/collapse/style/css";
 import "element-plus/es/components/collapse-item/style/css";
 import "element-plus/es/components/date-picker/style/css";
 import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
@@ -625,31 +627,42 @@ onBeforeUnmount(() => {
         </div>
         <h3>场次与限购</h3>
         <label
-          >场次名称<input
+          >场次名称<ElInput
             v-model="show.name"
-            maxlength="32"
+            size="small"
+            :maxlength="32"
             aria-label="场次名称"
+            style="margin-top: 6px"
         /></label>
         <label
-          >所属巡演 ID（选填）<input
+          >所属巡演 ID（选填）<ElInput
             v-model="show.seriesId"
-            maxlength="64"
+            size="small"
+            :maxlength="64"
+            clearable
             placeholder="例如 tour-demo-2026"
             aria-label="所属巡演 ID"
+            style="margin-top: 6px"
         /></label>
         <label
-          >举办城市（选填）<input
+          >举办城市（选填）<ElInput
             v-model="show.city"
-            maxlength="32"
+            size="small"
+            :maxlength="32"
+            clearable
             placeholder="例如 上海"
             aria-label="举办城市"
+            style="margin-top: 6px"
         /></label>
         <label
-          >场馆名称（选填）<input
+          >场馆名称（选填）<ElInput
             v-model="show.venueName"
-            maxlength="64"
+            size="small"
+            :maxlength="64"
+            clearable
             placeholder="例如 东方体育中心"
             aria-label="场馆名称"
+            style="margin-top: 6px"
         /></label>
         <label
           >每单限购（含站区）<ElInputNumber
@@ -729,9 +742,12 @@ onBeforeUnmount(() => {
               <ElCheckbox v-model="show.office.discount" label="允许折扣" />
               <ElCheckbox v-model="show.office.override" label="允许修改总价" />
               <label
-                >工作人员说明<input
+                >工作人员说明<ElInput
                   v-model="show.office.instructions"
-                  maxlength="120"
+                  size="small"
+                  :maxlength="120"
+                  clearable
+                  style="margin-top: 6px"
               /></label>
               <label
                 >现场销售开始<ElDatePicker
@@ -766,7 +782,11 @@ onBeforeUnmount(() => {
         />
         <div v-if="show.extra" class="row">
           <label
-            >附加项名称<input v-model="show.extra.name" maxlength="32" /></label
+            >附加项名称<ElInput
+              v-model="show.extra.name"
+              size="small"
+              :maxlength="32"
+              style="margin-top: 6px" /></label
           ><label
             >单价 ¥<ElInputNumber
               size="small"
@@ -783,9 +803,10 @@ onBeforeUnmount(() => {
         </h3>
         <div class="ticketRow" v-for="t in show.tickets" :key="t.id">
           <div class="row">
-            <input
+            <ElInput
+              size="small"
               aria-label="票种名称"
-              maxlength="20"
+              :maxlength="20"
               v-model="t.name"
             /><button
               :title="'删除' + t.name"
@@ -829,10 +850,13 @@ onBeforeUnmount(() => {
               @update:model-value="t.perOrder = nullableNumber($event)"
           /></label>
           <label
-            >票种说明<input
+            >票种说明<ElInput
               v-model="t.description"
-              maxlength="140"
+              size="small"
+              :maxlength="140"
+              clearable
               placeholder="如学生票须出示证件"
+              style="margin-top: 6px"
           /></label>
         </div>
         <p>原价为 0 即免费。额外限量为本地扩展，留空仅按座位库存售卖。</p>

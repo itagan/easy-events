@@ -5,6 +5,7 @@ import { formatShortTime } from "../../utils/format";
 import {
   Button as VanButton,
   Empty as VanEmpty,
+  NavBar as VanNavBar,
   Popup as VanPopup,
   Tag as VanTag,
 } from "vant";
@@ -60,13 +61,12 @@ const formatTime = formatShortTime;
 
 <template>
   <div class="h5-page">
-    <header class="orders-nav">
-      <button type="button" class="nav-back" aria-label="返回" @click="router.back()">
-        ←
-      </button>
-      <div class="nav-title">我的订单 / 票夹</div>
-      <div style="width: 36px" />
-    </header>
+    <van-nav-bar
+      title="我的订单 / 票夹"
+      left-arrow
+      class="orders-nav-bar"
+      @click-left="router.back()"
+    />
 
     <div class="h5-scroll">
       <div v-if="!store.orderHistory.length" class="empty-wrap">
@@ -100,14 +100,16 @@ const formatTime = formatShortTime;
           <div class="ord-foot">
             <span class="ord-time tnum">{{ formatTime(ord.createdAt) }}</span>
             <div style="display: flex; align-items: center; gap: 8px">
-              <button
-                type="button"
-                class="qr-btn"
+              <van-button
+                size="mini"
+                round
+                plain
+                type="primary"
                 data-testid="btn-order-qr"
                 @click.stop="activeOrder = ord"
               >
                 出示电子票
-              </button>
+              </van-button>
               <span class="ord-price tnum">{{ formatCents(ord.totalCents) }}</span>
             </div>
           </div>
@@ -163,29 +165,9 @@ const formatTime = formatShortTime;
 </template>
 
 <style scoped lang="less">
-.orders-nav {
+.orders-nav-bar {
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 50px;
-  padding: 6px 10px;
-  background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
-}
-
-.nav-back {
-  width: 36px;
-  height: 36px;
-  border: none;
-  background: transparent;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-.nav-title {
-  font-size: 15px;
-  font-weight: 700;
 }
 
 .empty-wrap {
@@ -244,16 +226,7 @@ const formatTime = formatShortTime;
   color: #9ca3af;
 }
 
-.qr-btn {
-  border: 1px solid #c7d2fe;
-  background: #eef2ff;
-  color: #4f46e5;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-}
+
 
 .ord-price {
   font-size: 16px;

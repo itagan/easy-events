@@ -4,6 +4,9 @@ import { useRoute, useRouter } from "vue-router";
 import {
   Button as VanButton,
   Checkbox as VanCheckbox,
+  Field as VanField,
+  NavBar as VanNavBar,
+  NoticeBar as VanNoticeBar,
   closeToast,
   showConfirmDialog,
   showToast,
@@ -250,22 +253,31 @@ async function handleSubmit() {
 
 <template>
   <div class="h5-page">
-    <header class="confirm-nav">
-      <button type="button" class="back-btn" @click="handleBackToSeats">←</button>
-      <div class="nav-mid" style="flex:1">
-        <div class="nav-t">确认订单</div>
-        <div class="nav-s">锁座单号 {{ lockIdParam }}</div>
-      </div>
-      <button
-        v-if="store.api.mode === 'mock' && !expired"
-        type="button"
-        class="sim-exp-btn"
-        data-testid="btn-sim-expire"
-        @click="handleSimExpire"
-      >
-        模拟超时
-      </button>
-    </header>
+    <van-nav-bar
+      left-arrow
+      class="confirm-nav-bar"
+      @click-left="handleBackToSeats"
+    >
+      <template #title>
+        <div class="nav-mid">
+          <div class="nav-t">确认订单</div>
+          <div class="nav-s">锁座单号 {{ lockIdParam }}</div>
+        </div>
+      </template>
+      <template #right>
+        <van-button
+          v-if="store.api.mode === 'mock' && !expired"
+          size="mini"
+          round
+          plain
+          type="warning"
+          data-testid="btn-sim-expire"
+          @click="handleSimExpire"
+        >
+          模拟超时
+        </van-button>
+      </template>
+    </van-nav-bar>
 
     <div
       class="countdown-bar"
@@ -277,9 +289,14 @@ async function handleSubmit() {
     </div>
 
     <div class="h5-scroll">
-      <div class="sim-banner">
-        本地模拟核单演示：不连接真实支付通道，不产生真实扣款。
-      </div>
+      <van-notice-bar
+        class="sim-notice"
+        wrapable
+        :scrollable="false"
+        color="#4338ca"
+        background="#eef2ff"
+        text="本地模拟核单演示：不连接真实支付通道，不产生真实扣款。"
+      />
 
       <section v-if="store.show" class="card">
         <div class="card-title">{{ store.show.title }}</div>
@@ -304,36 +321,40 @@ async function handleSubmit() {
       <section class="card">
         <div class="card-title" style="display: flex; align-items: center; justify-content: space-between">
           <span>实名观演人（已选 {{ selectedAttendees.length }} / {{ requiredAttendeeCount }}）</span>
-          <button
-            type="button"
-            style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4f46e5; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; cursor: pointer"
+          <van-button
+            size="mini"
+            round
+            plain
+            type="primary"
             @click="addingAttendee = !addingAttendee"
           >
             {{ addingAttendee ? "取消" : "+ 添加观演人" }}
-          </button>
+          </van-button>
         </div>
         <div
           v-if="addingAttendee"
           style="display: flex; gap: 6px; margin-bottom: 8px; align-items: center"
         >
-          <input
+          <van-field
             v-model="newAttName"
             placeholder="姓名（如 王小明）"
-            style="flex: 1; min-width: 0; height: 32px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px; font-size: 12px"
+            class="att-field"
           />
-          <input
+          <van-field
             v-model="newAttIdLast4"
             placeholder="证件后4位"
             maxlength="4"
-            style="width: 82px; height: 32px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px; font-size: 12px"
+            class="att-field-last4"
           />
-          <button
-            type="button"
-            style="height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer"
+          <van-button
+            size="small"
+            type="primary"
+            round
+            style="flex-shrink: 0"
             @click="addMockAttendee"
           >
             添加
-          </button>
+          </van-button>
         </div>
         <div class="att-list">
           <button
@@ -433,24 +454,14 @@ async function handleSubmit() {
 </template>
 
 <style scoped lang="less">
-.confirm-nav {
+.confirm-nav-bar {
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 50px;
-  padding: 6px 12px;
-  background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
 }
 
-.back-btn {
-  width: 36px;
-  height: 36px;
-  border: none;
-  background: transparent;
-  font-size: 18px;
-  cursor: pointer;
+.nav-mid {
+  line-height: 1.25;
+  text-align: center;
 }
 
 .nav-t {
@@ -513,14 +524,28 @@ async function handleSubmit() {
   color: #4b5563;
 }
 
-.sim-banner {
+.sim-notice {
   margin: 10px 12px 0;
-  padding: 10px 12px;
   border-radius: 10px;
-  background: #f0f9ff;
-  color: #0369a1;
   font-size: 12px;
-  border: 1px solid #bae6fd;
+}
+
+.att-field {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.att-field-last4 {
+  width: 92px;
+  flex-shrink: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
 }
 
 .card {
@@ -597,16 +622,7 @@ async function handleSubmit() {
   font-weight: 700;
 }
 
-.sim-exp-btn {
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid #fde68a;
-  background: #fffbeb;
-  color: #b45309;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
+
 
 .att-list {
   display: flex;
