@@ -243,10 +243,15 @@ async function run() {
       assert.ok(box && box.width > 100 && box.height > 100);
       await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
       await page.getByTestId("minimap-hud").waitFor({ state: "visible" });
+      // 中心点命中多票种席位，先完成票种选择，避免遮罩拦截回到全局。
+      const fullPrice = page.getByRole("button", { name: /全价票.*¥580/ });
+      await fullPrice.click({ timeout: 5000 });
+      await fullPrice.waitFor({ state: "hidden" });
       await page.getByTestId("btn-back-to-global").waitFor({ state: "visible", timeout: 4500 });
       await page.getByTestId("btn-back-to-global").click();
       await page.getByTestId("btn-back-to-global").waitFor({ state: "hidden" });
       await page.getByTestId("stage-floating").waitFor({ state: "visible" });
+      assert.match(await page.getByTestId("cart-drawer-trigger").innerText(), /已选 1 张[\s\S]*¥580/);
       await context.close();
     }
 
