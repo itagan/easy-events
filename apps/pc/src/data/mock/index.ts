@@ -14,7 +14,16 @@ import {
 } from "./storage";
 import { createStockApi, readStock } from "./stock";
 
+/**
+ * 创建基于 `MockStorage`（默认浏览器 `localStorage` + Web Locks）的 PC `DataApi` 实现。
+ *
+ * @param store 可注入的存储适配器（测试中可传入内存实现）
+ * @returns `mock` 模式的数据访问实例
+ */
 export function createMockApi(store: MockStorage = browserStorage): DataApi {
+  /**
+   * 解析并校验座位图列表 JSON，格式非法时抛出 `INVALID_DATA`。
+   */
   function plansFrom(raw: string | null) {
     const plans = parse<Plan[] | null>(raw, null);
     if (
@@ -25,6 +34,9 @@ export function createMockApi(store: MockStorage = browserStorage): DataApi {
       throw new DataError("INVALID_DATA", "图库格式无效");
     return plans;
   }
+  /**
+   * 解析并校验场次绑定列表 JSON，格式非法时抛出 `INVALID_DATA`。
+   */
   function bindingsFrom(raw: string | null) {
     const records = parse<Binding[]>(raw, []);
     if (
@@ -42,6 +54,9 @@ export function createMockApi(store: MockStorage = browserStorage): DataApi {
   }
   let baseline: Plan[] | null = null;
   let seed: Plan[] | undefined;
+  /**
+   * 将当前编辑的座位图合入存储列表，若基线已被其他标签页修改则抛出 `PLAN_CONFLICT`。
+   */
   function merge(plan: Plan, raw: string | null) {
     const error = validate(plan);
     if (error) throw Error(error);

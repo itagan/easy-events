@@ -51,20 +51,37 @@ export type Stock = {
   holds: Record<string, Hold>;
   locks: Record<string, Lock>;
 };
+/**
+ * 创建一个空的库存快照对象。
+ *
+ * @returns 初始化的空 `Stock`
+ */
 export const emptyStock = (): Stock => ({ holds: {}, locks: {}, orders: {} });
+
+/**
+ * 汇总当前库存中的座位占用、票种占用与已售订单映射。
+ * 传入 `except` 时会扣除指定锁座单自身占用，便于重新校验。
+ *
+ * @param stock 库存快照
+ * @param except 可选需要排除的锁座单 ID
+ * @returns `seats`、`tickets` 占用计数与 `sold` 已售映射
+ */
 export function usage(stock: Stock, except?: string) {
   const seats = new Map<string, number>(),
     tickets = new Map<string, number>();
   const sold = new Map<string, string>();
   for (const [orderId, order] of Object.entries(stock.orders))
     for (const item of order.items) sold.set(item.id, orderId);
-  // Server totals already include the visible orders and our own locks.
+  /** 服务端聚合汇总已包含可见订单与当前锁座，排除自身时需做减法扣减。 */
   if (stock.aggregate) {
     const a = stock.aggregate;
     for (const id of a.sold) if (!sold.has(id)) sold.set(id, "");
     for (const [id, n] of Object.entries(a.seats)) if (n > 0) seats.set(id, n);
     for (const [id, n] of Object.entries(a.tickets))
       if (n > 0) tickets.set(id, n);
+    /**
+     * 从计数 Map 中扣减指定数量，归零时移除键。
+     */
     function subtract(map: Map<string, number>, key: string, qty: number) {
       const rest = (map.get(key) ?? 0) - qty;
       if (rest > 0) map.set(key, rest);
@@ -91,6 +108,14 @@ export function usage(stock: Stock, except?: string) {
   for (const id of Object.keys(stock.holds)) seats.set(id, 1);
   return { seats, tickets, sold };
 }
+/**
+ * 检查购物车与当前库存占用及场次规则之间是否存在冲突。
+ *
+ * @param show 场次配置
+ * @param cart 购物车条目
+ * @param used 当前占用统计
+ * @returns 冲突提示文案；无冲突返回空字符串
+ */
 export function conflicts(
   show: Show,
   cart: Item[],
@@ -124,6 +149,14 @@ export function conflicts(
   }
   return "";
 }
+/**
+ * 批量预留或释放指定座位（原子检查全部目标座位状态，任一冲突则整批拒绝）。
+ *
+ * @param stock 待变更的库存对象
+ * @param ids 目标座位 ID 列表
+ * @param reason 预留原因
+ * @param release 为 `true` 时执行释放，否则执行预留
+ */
 export function reserve(
   stock: Stock,
   ids: string[],
@@ -142,7 +175,14 @@ export function reserve(
   }
 }
 
-// Only newly stranded seats count. Aisles, missing columns and price changes divide runs.
+/**
+ * 构造防孤座检查函数，仅统计本次选择新产生的孤立空座（过道、缺列、换价位区均会分段）。
+ *
+ * @param show 场次配置
+ * @param places 场馆位置列表
+ * @param occupied 当前已被占用的座位映射
+ * @returns 接收购物车并返回首个孤立座位的检查函数
+ */
 export function orphanSeat(
   show: Show,
   places: Place[],
@@ -167,6 +207,14 @@ export function orphanSeat(
   };
 }
 
+/**
+ * 构造返回布尔值的防孤座判定函数。
+ *
+ * @param show 场次配置
+ * @param places 场馆位置列表
+ * @param occupied 当前已被占用的座位映射
+ * @returns 返回是否会产生孤座的谓词函数
+ */
 export function orphanRule(
   show: Show,
   places: Place[],
@@ -175,6 +223,14 @@ export function orphanRule(
   const check = orphanSeat(show, places, occupied);
   return (cart: Item[]) => check(cart) !== null;
 }
+/**
+ * 校验场次配置与座位图变更是否破坏已有锁座、已售订单或预留席位约束。
+ *
+ * @param before 变更前绑定
+ * @param after 变更后绑定
+ * @param stock 当前库存快照
+ * @returns 阻断原因；允许保存则返回 `undefined`
+ */
 export function checkUpdate(before: Binding, after: Binding, stock: Stock) {
   if (
     Object.keys(stock.locks).length &&
@@ -232,6 +288,15 @@ export function checkUpdate(before: Binding, after: Binding, stock: Stock) {
       return "预留座位不能删除或换价位区，请先在售控中释放";
   }
 }
+/**
+ * 将指定锁座单转为正式模拟订单，执行到期、占用、防孤座及现场售票权限校验。
+ *
+ * @param data 待变更库存对象
+ * @param owner 锁座单 ID
+ * @param binding 场次与座位图绑定
+ * @param qty 附加项购买数量（0–99）
+ * @param counter 可选现场售票结算参数
+ */
 export function sell(
   data: Stock,
   owner: string,
@@ -299,9 +364,27 @@ export function sell(
   };
   delete data.locks[owner];
 }
+/**
+ * 判断当前时间是否允许观众自助同区换座。
+ *
+ * @param show 场次配置
+ * @param now 当前毫秒时间戳
+ * @returns 是否允许自助换座
+ */
 export function canMove(show: Show, now: number) {
   return show.allowMove && (!show.startsAt || Date.parse(show.startsAt) > now);
 }
+
+/**
+ * 将已售订单中的某个座位更换到同价位区、同类型的空座（遵循整组专售与防孤座规则）。
+ *
+ * @param data 待变更库存对象
+ * @param binding 场次与座位图绑定
+ * @param orderId 订单 ID
+ * @param from 原座位 ID
+ * @param to 目标座位 ID
+ * @param operator 是否为场馆工作人员后台操作
+ */
 export function relocate(
   data: Stock,
   binding: Binding,

@@ -41,6 +41,11 @@ export const INVENTORY_STYLE_PALETTE = [
   { id: "__standing_picked", color: "#ff3b5c" },
 ] as const;
 
+/**
+ * 按环境变量 `VITE_DATA_SOURCE` 创建 H5 观众端数据源（默认本地 `mock`，支持切换 `http`）。
+ *
+ * @returns `BuyerApi` 适配器实例
+ */
 function createApi(): BuyerApi {
   const source = import.meta.env.VITE_DATA_SOURCE;
   if (source === "http") {
@@ -60,6 +65,13 @@ export interface SavedOrderEntry extends OrderReceipt {
 const ORDERS_STORAGE_KEY = "ep_h5_orders_v1";
 const IDEM_STORAGE_PREFIX = "ep_h5_idem_v1:";
 
+/**
+ * 从 `sessionStorage` 安全读取并解析 JSON 数据；异常或缺失时返回默认值。
+ *
+ * @param key 存储键名
+ * @param fallback 默认回退值
+ * @returns 解析后的数据或默认值
+ */
 function readSessionJson<T>(key: string, fallback: T): T {
   try {
     const raw = window.sessionStorage.getItem(key);
@@ -69,6 +81,12 @@ function readSessionJson<T>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * 将对象安全写入 `sessionStorage`；传 `null` / `undefined` 时移除该键。
+ *
+ * @param key 存储键名
+ * @param value 待序列化的值
+ */
 function writeSessionJson(key: string, value: unknown): void {
   try {
     if (value === null || value === undefined) {
@@ -204,6 +222,12 @@ export const useBuyerStore = defineStore("buyer", () => {
     return styles;
   });
 
+  /**
+   * 按巡演 ID 解析默认进入的城市与首个场次 ID，并同步更新城市列表状态。
+   *
+   * @param seriesId 巡演系列 ID
+   * @returns 首个可售场次 ID
+   */
   async function resolveSeriesEntry(seriesId: string): Promise<string> {
     if (!api.listSeriesShows) {
       throw new Error("当前接口未启用巡演查询");
@@ -233,6 +257,12 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
   }
 
+  /**
+   * 加载指定场次的目录快照、位置索引与实时库存，并建立 SSE 订阅与切场并发保护。
+   *
+   * @param nextShowId 目标场次 ID
+   * @param preserveCartIfSameShow 同场次重载时是否保留购物车
+   */
   async function loadShow(nextShowId: string, preserveCartIfSameShow = false) {
     const seq = ++sessionSeq;
     activeAbort?.abort();
@@ -357,6 +387,14 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
   }
 
+  /**
+   * 向购物车新增或更新指定位置与票种，执行限购、无障碍配对与防孤座校验。
+   *
+   * @param placeId 席位或站立区 ID
+   * @param ticketId 票种 ID
+   * @param qty 目标数量（默认 1）
+   * @returns 校验结果及可选提示
+   */
   function addOrUpdateItem(
     placeId: string,
     ticketId: string,
@@ -404,6 +442,13 @@ export const useBuyerStore = defineStore("buyer", () => {
     return { ok: true, warning: res.warning };
   }
 
+  /**
+   * 从购物车移除指定席位/票种；若属于整组专售套票则联动移除整组成员。
+   *
+   * @param placeId 席位或站立区 ID
+   * @param ticketId 可选票种 ID
+   * @returns 移除后若产生配对或孤座问题则返回提示文案
+   */
   function removeItem(placeId: string, ticketId?: string): string | null {
     const group=show.value?.saleGroups?.find(g=>g.mode==="whole" && g.members.includes(placeId));
     cart.value = cart.value.filter((c) =>
@@ -417,6 +462,9 @@ export const useBuyerStore = defineStore("buyer", () => {
     return null;
   }
 
+  /**
+   * 一键清理购物车内所有已被库存对账标记为冲突的条目（联动清理整组专售）。
+   */
   function clearConflicts() {
     const invalid=new Set(cart.value.filter(c=>c.conflictReason).map(c=>c.placeId));
     for(const group of show.value?.saleGroups??[]) {
@@ -426,6 +474,11 @@ export const useBuyerStore = defineStore("buyer", () => {
     cart.value = cart.value.filter(c=>!invalid.has(c.placeId));
   }
 
+  /**
+   * 对当前购物车执行提交前校验并调用锁座接口，返回锁座回执。
+   *
+   * @returns 锁座回执对象
+   */
   async function checkoutLock(): Promise<LockReceipt> {
     if (!places.value || !show.value) {
       throw new Error("场次未加载");
@@ -468,12 +521,21 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
   }
 
+  /**
+   * 从服务端/Mock 重新拉取并同步指定锁座单的最新状态与倒计时。
+   *
+   * @param lockId 锁座单 ID
+   * @returns 最新锁座回执
+   */
   async function syncLock(lockId: string): Promise<LockReceipt> {
     const lock = await api.getLock(showId.value, lockId);
     activeLock.value = lock;
     return lock;
   }
 
+  /**
+   * 主动释放当前锁座单并刷新库存。
+   */
   async function cancelLock(): Promise<void> {
     const lock = activeLock.value;
     activeLock.value = null;
@@ -484,6 +546,11 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
   }
 
+  /**
+   * 提交当前有效锁座单生成订单（自动持久化幂等键防止刷新重发产生重复订单）。
+   *
+   * @returns 订单回执对象
+   */
   async function submitOrder(): Promise<OrderReceipt> {
     const lock = activeLock.value;
     if (!lock) throw new Error("锁座已失效，请重新选座");
@@ -532,6 +599,9 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
   }
 
+  /**
+   * Mock 演示专用：模拟当前已选首个座位被其他观众抢占售出。
+   */
   function simulateClaimSelectedSeat() {
     if (api.mode !== "mock") return false;
     const target = cart.value.find((c) => c.kind === "seat");
@@ -541,6 +611,9 @@ export const useBuyerStore = defineStore("buyer", () => {
     return true;
   }
 
+  /**
+   * Mock 演示专用：模拟当前锁座单倒计时超时释放。
+   */
   function simulateExpireActiveLock() {
     if (api.mode !== "mock" || !activeLock.value) return false;
     const mockApi = api as ReturnType<typeof createMockBuyerApi>;
@@ -548,6 +621,13 @@ export const useBuyerStore = defineStore("buyer", () => {
     return true;
   }
 
+  /**
+   * 按指定人数推荐最佳连续空座并尝试加入购物车（优先匹配 `preferred` 票种）。
+   *
+   * @param count 所需连座数量
+   * @param preferred 优先选用的票种 ID
+   * @returns 推荐结果及首个推荐席位 ID
+   */
   function recommendContiguous(count: number, preferred?: string): {
     ok: boolean;
     reason?: string;
@@ -593,6 +673,12 @@ export const useBuyerStore = defineStore("buyer", () => {
     return { ok: true, firstPlaceId: candidates[0].placeId };
   }
 
+  /**
+   * 导入自定义 PC 导出的 Plan JSON 并立即切换至该预览场次（仅 Mock 模式）。
+   *
+   * @param planJson Plan v1 JSON 字符串
+   * @returns 导入摘要与重叠警告
+   */
   async function importCustomPlan(planJson: string) {
     if (api.mode !== "mock") {
       throw new Error("仅本地 Mock 模式支持直接导入 Plan JSON");
@@ -604,6 +690,11 @@ export const useBuyerStore = defineStore("buyer", () => {
     return res;
   }
 
+  /**
+   * 解析 URL `bundle` 参数（防重复处理同一参数）并载入为自定义预览场次。
+   *
+   * @param encoded URL 编码的快照字符串
+   */
   async function importBundleFromParam(encoded: string) {
     if (!encoded || encoded === lastBundleParam) return;
     lastBundleParam = encoded;

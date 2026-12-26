@@ -43,6 +43,9 @@ export const browserStorage: MockStorage = {
     );
   },
   subscribe(key, notify) {
+    /**
+     * 仅转发当前键（或整库清空）的跨标签页存储变更事件。
+     */
     function listener(event: StorageEvent) {
       if (event.key === null || event.key === key) notify();
     }
@@ -51,6 +54,13 @@ export const browserStorage: MockStorage = {
   },
 };
 
+/**
+ * 安全解析存储中的 JSON 字符串，格式损坏时抛出 `INVALID_DATA`。
+ *
+ * @param value 原始 JSON 字符串或 `null`
+ * @param fallback 当键不存在或解析结果为空时的默认值
+ * @returns 解析结果或默认值
+ */
 export function parse<T>(value: string | null, fallback: T): T {
   if (value === null) return fallback;
   try {
@@ -62,6 +72,13 @@ export function parse<T>(value: string | null, fallback: T): T {
     );
   }
 }
+/**
+ * 将序列化值写入存储适配器，配额或权限异常时统一转为 `SAVE_FAILED`。
+ *
+ * @param store 存储适配器
+ * @param key 存储键名
+ * @param value 待写入字符串（`null` 表示删除）
+ */
 export function put(store: MockStorage, key: string, value: string | null) {
   try {
     store.write(key, value);

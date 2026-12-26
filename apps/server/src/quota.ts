@@ -2,6 +2,13 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 // Writers hold the show row and sweep expired locks before calling this.
 // A consumed lock is counted through its order exactly once.
+/**
+ * 在事务连接上统计指定场次各票种已被有效锁座与已成交订单占用的数量。
+ *
+ * @param conn 数据库连接
+ * @param showId 场次唯一 ID
+ * @returns `ticketId -> 已占用张数` 映射
+ */
 export async function ticketUsage(conn: PoolConnection, showId: string) {
   const [rows] = await conn.query<RowDataPacket[]>(
     `SELECT item.ticket_id, SUM(item.qty) AS used
@@ -20,6 +27,13 @@ export async function ticketUsage(conn: PoolConnection, showId: string) {
   return new Map(rows.map((row) => [String(row.ticket_id), Number(row.used)]));
 }
 
+/**
+ * 计算指定场次各限量票种的当前剩余可售配额（不限量票种不计入返回值）。
+ *
+ * @param conn 数据库连接
+ * @param showId 场次唯一 ID
+ * @returns `ticketId -> 剩余张数` 映射
+ */
 export async function remainingTickets(conn: PoolConnection, showId: string) {
   const [limited] = await conn.query<RowDataPacket[]>(
     `SELECT ticket_id, quota FROM show_tickets WHERE show_id = ? AND quota IS NOT NULL`,

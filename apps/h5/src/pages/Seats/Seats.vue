@@ -32,6 +32,7 @@ import TicketSheet from "../../components/TicketSheet/TicketSheet.vue";
 import { useInventorySync } from "./useInventorySync";
 import type { ViewportSnapshot } from "../../map/port";
 import MinimapHud from "./components/MinimapHud/MinimapHud.vue";
+import SeatsControlsBar from "./components/SeatsControlsBar/SeatsControlsBar.vue";
 import LegendStrip from "./components/LegendStrip/LegendStrip.vue";
 import SeatsHeader from "./components/SeatsHeader/SeatsHeader.vue";
 
@@ -518,120 +519,37 @@ async function handleSimClaim() {
     </div>
 
     <template v-else-if="store.document && store.show && store.places">
-      <div class="controls-bar">
-        <div v-if="!showMacroOverview" class="floor-tabs">
-          <button
-            v-if="store.show.mode === 'zone-first'"
-            type="button"
-            class="floor-tab"
-            :class="{ 'is-active': !store.activeZoneId && !store.fallbackListMode }"
-            data-testid="btn-zone-overview"
-            @click="
-              store.activeZoneId = null;
-              store.fallbackListMode = false;
-            "
-          >
-            全场概览
-          </button>
-          <button
-            v-for="f in store.document.floors"
-            :key="f.id"
-            type="button"
-            class="floor-tab"
-            :class="{
-              'is-active':
-                store.activeFloorId === f.id &&
-                (store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode),
-            }"
-            @click="
-              store.activeFloorId = f.id;
-              if (store.show.mode === 'zone-first' && !store.activeZoneId) {
-                store.activeZoneId = store.zoneSummaries.find((z) => z.floorId === f.id)?.entityId ?? null;
-              }
-            "
-          >
-            {{ f.name }}
-          </button>
-        </div>
-
-        <div class="price-chips">
-          <button
-            type="button"
-            class="p-chip"
-            :class="{ 'is-active': store.priceFilter === 'all' }"
-            @click="store.priceFilter = 'all'"
-          >
-            全部价位
-          </button>
-          <button
-            v-for="b in bandsWithMinPrice"
-            :key="b.id"
-            type="button"
-            class="p-chip"
-            :class="{ 'is-active': store.priceFilter === b.id }"
-            @click="store.priceFilter = b.id"
-          >
-            <span class="dot" :style="{ background: b.color }" />
-            <span class="tnum">{{ b.name }} {{ formatCents(b.minCents!) }}{{ b.hasMultiplePrices ? "起" : "" }}</span>
-          </button>
-        </div>
-
-        <button
-          v-if="crossFloorHint"
-          type="button"
-          class="cross-floor-hint"
-          data-testid="cross-floor-hint"
-          @click="store.activeFloorId = crossFloorHint.floorId"
-        >
-          本层暂无该价位，点击切换至「{{ crossFloorHint.floorName }}」（余 {{ crossFloorHint.count }} 席）→
-        </button>
-
-        <div
-          v-if="store.totalQty === 0 && (store.show.mode !== 'zone-first' || store.activeZoneId || store.fallbackListMode)"
-          class="recommend-row"
-          data-testid="recommend-row"
-        >
-          <span class="rec-label">连座推荐</span>
-          <button
-            v-for="n in [1, 2, 3, 4]"
-            :key="n"
-            type="button"
-            class="rec-btn"
-            :data-testid="`btn-rec-${n}`"
-            @click="handleRecommend(n)"
-          >
-            {{ n }}座
-          </button>
-          <span class="rec-stepper">
-            <button
-              type="button"
-              class="rec-step-btn"
-              :disabled="recCount <= 1"
-              aria-label="减少连座数量"
-              @click="recCount = Math.max(1, recCount - 1)"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              class="rec-go-btn tnum"
-              data-testid="btn-rec-custom"
-              @click="handleRecommend(Math.min(recCount, maxRecCount))"
-            >
-              找{{ Math.min(recCount, maxRecCount) }}座
-            </button>
-            <button
-              type="button"
-              class="rec-step-btn"
-              :disabled="recCount >= maxRecCount"
-              aria-label="增加连座数量"
-              @click="recCount = Math.min(maxRecCount, recCount + 1)"
-            >
-              ＋
-            </button>
-          </span>
-        </div>
-      </div>
+      <SeatsControlsBar
+        :show-macro-overview="showMacroOverview"
+        :zone-first="store.show.mode === 'zone-first'"
+        :has-active-zone="!!store.activeZoneId"
+        :fallback-list-mode="store.fallbackListMode"
+        :floors="store.document.floors"
+        :active-floor-id="store.activeFloorId"
+        v-model:price-filter="store.priceFilter"
+        :bands="bandsWithMinPrice"
+        :cross-floor-hint="crossFloorHint"
+        :show-recommend="
+          store.totalQty === 0 &&
+          (store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode)
+        "
+        v-model:rec-count="recCount"
+        :max-rec-count="maxRecCount"
+        @select-overview="
+          store.activeZoneId = null;
+          store.fallbackListMode = false;
+        "
+        @select-floor="
+          (floorId) => {
+            store.activeFloorId = floorId;
+            if (store.show && store.show.mode === 'zone-first' && !store.activeZoneId) {
+              store.activeZoneId =
+                store.zoneSummaries.find((z) => z.floorId === floorId)?.entityId ?? null;
+            }
+          }
+        "
+        @recommend="handleRecommend"
+      />
 
       <div v-if="isOffline" class="overlap-bar" data-testid="offline-banner">
         <span>网络已断开，已保留当前选座，恢复后自动同步库存</span>
@@ -766,71 +684,6 @@ async function handleSimClaim() {
 </template>
 
 <style scoped lang="less">
-.recommend-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-top: 2px;
-}
-
-.rec-label {
-  font-size: 11px;
-  color: #6b7280;
-  font-weight: 600;
-}
-
-.rec-btn {
-  flex-shrink: 0;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid #fecdd3;
-  background: #fff1f2;
-  color: #e11d48;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.rec-stepper {
-  margin-left: auto;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid #e2e8f0;
-  border-radius: 999px;
-  background: #f8fafc;
-  overflow: hidden;
-}
-
-.rec-step-btn {
-  width: 24px;
-  height: 22px;
-  border: none;
-  background: transparent;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.rec-step-btn:disabled {
-  color: #cbd5e1;
-  cursor: not-allowed;
-}
-
-.rec-go-btn {
-  height: 22px;
-  padding: 0 7px;
-  border: none;
-  border-left: 1px solid #e2e8f0;
-  border-right: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #4f46e5;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
 .center-state {
   flex: 1;
   display: flex;
@@ -839,75 +692,6 @@ async function handleSimClaim() {
   justify-content: center;
   gap: 12px;
   padding: 24px;
-}
-
-.controls-bar {
-  flex-shrink: 0;
-  background: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
-  padding: 6px 12px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.floor-tabs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.floor-tab {
-  flex-shrink: 0;
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: none;
-  background: #f0f2f5;
-  font-size: 12px;
-  font-weight: 500;
-  color: #4b5563;
-  cursor: pointer;
-}
-
-.floor-tab.is-active {
-  background: #111827;
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.price-chips {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.p-chip {
-  flex-shrink: 0;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-}
-
-.p-chip.is-active {
-  border-color: #111827;
-  background: #111827;
-  color: #ffffff;
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
 }
 
 .conflict-bar {
@@ -986,20 +770,5 @@ async function handleSimClaim() {
   left: auto;
   right: 10px;
   transform: none;
-}
-
-.cross-floor-hint {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  margin-top: 2px;
-  padding: 4px 10px;
-  border: 1px solid #c7d2fe;
-  border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
 }
 </style>

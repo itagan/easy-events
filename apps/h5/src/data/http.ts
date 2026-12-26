@@ -16,15 +16,33 @@ export interface HttpAdapterOptions {
   retryDelayMs?: number;
 }
 
+/**
+ * 异步延迟指定毫秒数，用于请求指数退避重试。
+ *
+ * @param ms 等待毫秒数
+ */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * 创建面向真实后端 REST API 的 H5 观众购票 `BuyerApi` 适配器。
+ *
+ * @param options API 基址、鉴权 Token 获取器与重试参数
+ * @returns `http` 模式的观众端 API 实例
+ */
 export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
   const base = options.baseUrl.replace(/\/$/, "");
   const maxRetries = options.maxRetries ?? 2;
   const retryDelayMs = options.retryDelayMs ?? 150;
 
+  /**
+   * 发起 JSON HTTP 请求并统一处理超时/5xx 指数退避重试、429/503 限流提示及错误映射。
+   *
+   * @param path 相对 API 路径
+   * @param init 原生 `fetch` 请求参数
+   * @returns 解析后的响应 JSON 数据
+   */
   async function request<T>(
     path: string,
     init: RequestInit = {},

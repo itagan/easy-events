@@ -819,9 +819,20 @@ const ctxMenu = ref({
   width: 0,
   height: 0,
 });
+/**
+ * 关闭画布右键上下文菜单。
+ */
 function closeCanvasMenu() {
   if (ctxMenu.value.visible) ctxMenu.value.visible = false;
 }
+
+/**
+ * 命中测试指定世界坐标下最上层的画布对象块 ID。
+ *
+ * @param wx 世界坐标 X
+ * @param wy 世界坐标 Y
+ * @returns 命中的块 ID；未命中则返回 `undefined`
+ */
 function hitBlockAt(wx: number, wy: number): string | undefined {
   const list = ed.shapes.value;
   for (let i = list.length - 1; i >= 0; i--) {
@@ -843,6 +854,11 @@ function hitBlockAt(wx: number, wy: number): string | undefined {
   }
   return undefined;
 }
+/**
+ * 在画布右键事件发生位置打开上下文菜单，必要时自动选中命中对象。
+ *
+ * @param e 鼠标右键事件
+ */
 function openCanvasMenu(e: MouseEvent) {
   if (
     preview.value ||
@@ -930,6 +946,11 @@ const ctxMenuItems = computed<ContextMenuItem[]>(() => {
     },
   ];
 });
+/**
+ * 执行画布右键菜单选中的操作命令。
+ *
+ * @param id 菜单动作 ID
+ */
 function runCanvasMenuAction(id: string) {
   if (id === "duplicate") ed.duplicate();
   else if (id === "focus") focusSelection();

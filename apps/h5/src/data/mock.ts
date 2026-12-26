@@ -33,6 +33,13 @@ export interface MockOptions {
   now?: () => number;
 }
 
+/**
+ * 创建内存态 H5 观众端 Mock `BuyerApi`，完整模拟锁座超时、幂等键重放、
+ * 防孤座/无障碍配对校验、票种限量与 SSE 库存推送事件。
+ *
+ * @param options 可选锁座 TTL 与自定义时钟
+ * @returns `BuyerApi` 实现及演示辅助方法（模拟抢座/过期/重置/导入自定义场馆）
+ */
 export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
   simulateClaimSeats(showId: string, placeIds: string[]): void;
   simulateExpireLock(lockId: string): void;
@@ -56,6 +63,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
   let idempotency = new Map<string, { payloadHash: string; result: unknown }>();
   const eventListeners = new Map<string, Set<(event: InventoryPushEvent) => void>>();
 
+  /**
+   * 向已订阅指定场次的 SSE 监听器广播库存变更事件。
+   */
   function emitInventory(
     showId: string,
     action: InventoryPushEvent["action"],
@@ -74,6 +84,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     for (const fn of set) fn(ev);
   }
 
+  /**
+   * 初始化或重置全部演示场次目录、库存版本、锁座、订单与幂等记录。
+   */
   function initState() {
     catalogs = createDemoCatalogs();
     stockVersions = new Map();
@@ -91,6 +104,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
   }
   initState();
 
+  /**
+   * 扫描并释放所有已到期且未转单的锁座记录。
+   */
   function sweepExpiredLocks() {
     const t = now();
     for (const lock of locks.values()) {
@@ -100,6 +116,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     }
   }
 
+  /**
+   * 内部释放单条锁座并恢复对应座位状态或站立区余量。
+   */
   function releaseLockInternal(lock: StoredLock) {
     const inv = inventories.get(lock.showId);
     if (!inv) return;
@@ -121,6 +140,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     locks.delete(lock.lockId);
   }
 
+  /**
+   * 获取场次目录记录；不存在时抛出 404 `BuyerApiError`。
+   */
   function getCatalogOrThrow(showId: string): DemoCatalog {
     const cat = catalogs.get(showId);
     if (!cat) {
@@ -129,6 +151,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     return cat;
   }
 
+  /**
+   * 将场次目录记录转换为列表摘要对象。
+   */
   function toSummary(cat: DemoCatalog): ShowSummary {
     return {
       id: cat.show.id,
@@ -146,6 +171,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     };
   }
 
+  /**
+   * 查询指定座位图关联的全部演示场次摘要。
+   */
   async function listShows(planId: string, signal?: AbortSignal): Promise<ShowSummary[]> {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const list: ShowSummary[] = [];
@@ -156,6 +184,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     return list;
   }
 
+  /**
+   * 按巡演系列 ID 查询所属城市及排序后的场次列表。
+   */
   async function listSeriesShows(
     seriesId: string,
     signal?: AbortSignal,
@@ -185,6 +216,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     };
   }
 
+  /**
+   * 获取指定场次的标准化目录快照（含渲染文档与票务配置）。
+   */
   async function getCatalog(showId: string, signal?: AbortSignal): Promise<CatalogSnapshot> {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const cat = getCatalogOrThrow(showId);
@@ -194,6 +228,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     );
   }
 
+  /**
+   * 计算各限量票种在当前有效锁座与已成交订单扣减后的剩余配额。
+   */
   function remainingTickets(showId: string) {
     const cat = getCatalogOrThrow(showId);
     const remaining = Object.fromEntries(cat.show.tickets
@@ -208,6 +245,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     return remaining;
   }
 
+  /**
+   * 拉取指定场次清理过期锁座后的最新库存快照。
+   */
   async function getInventory(showId: string, signal?: AbortSignal): Promise<InventorySnapshot> {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     sweepExpiredLocks();
@@ -224,6 +264,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     );
   }
 
+  /**
+   * 原子校验并创建锁座单（支持幂等键重放、套票/配对/防孤座及票种限量检查）。
+   */
   async function createLock(
     showId: string,
     input: {
@@ -384,6 +427,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     return receipt;
   }
 
+  /**
+   * 查询指定锁座单当前状态与服务端相对时钟。
+   */
   async function getLock(showId: string, lockId: string): Promise<LockReceipt> {
     sweepExpiredLocks();
     const lock = locks.get(lockId);
@@ -399,12 +445,18 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     };
   }
 
+  /**
+   * 主动释放未转单的锁座单。
+   */
   async function releaseLock(showId: string, lockId: string): Promise<void> {
     const lock = locks.get(lockId);
     if (!lock || lock.showId !== showId || lock.consumed) return;
     releaseLockInternal(lock);
   }
 
+  /**
+   * 将有效锁座单核销为模拟订单（支持幂等键重放与附加项计费）。
+   */
   async function createOrder(
     showId: string,
     input: { lockId: string; extraQty: number; idempotencyKey: string },
@@ -463,6 +515,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     return receipt;
   }
 
+  /**
+   * 按订单 ID 查询已生成的模拟订单回执。
+   */
   async function getOrder(showId: string, orderId: string): Promise<OrderReceipt> {
     const ord = orders.get(orderId);
     if (!ord || ord.showId !== showId) {

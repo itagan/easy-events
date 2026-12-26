@@ -71,6 +71,13 @@ type PlaceTuple = [
   number, // capacity
 ];
 
+/**
+ * 从场馆渲染文档中提取可入库的位置元组（指定座位与站立区），供批量同步写入。
+ *
+ * @param ownerId 所属场馆或场次 ID
+ * @param doc 场馆渲染文档
+ * @returns 扁平化位置元组列表
+ */
 function extractPlaceTuples(ownerId: string, doc: VenueDocument): PlaceTuple[] {
   const rows: PlaceTuple[] = [];
   for (const e of doc.entities) {
@@ -370,6 +377,9 @@ export async function syncShowSnapshot(
   }
 }
 
+/**
+ * 加载指定场次的全部票种配置记录。
+ */
 export async function loadShowTickets(
   db: Queryable,
   showId: string,
@@ -391,6 +401,9 @@ export async function loadShowTickets(
   }));
 }
 
+/**
+ * 加载指定场次的价位区与票种关联定价映射（单位：分）。
+ */
 export async function loadShowLinksCents(
   db: Queryable,
   showId: string,
@@ -411,6 +424,9 @@ export async function loadShowLinksCents(
   return linksCents;
 }
 
+/**
+ * 从数据库组装符合 OpenAPI 契约的场次完整 `Show` 对象。
+ */
 export async function loadWireShow(
   db: Queryable,
   showId: string,
@@ -450,6 +466,9 @@ export async function loadWireShow(
   };
 }
 
+/**
+ * 加载指定场次的全部可售位置元数据（座位坐标、排座号、无障碍标记与站区容量）。
+ */
 export async function loadShowPlaces(
   db: Queryable,
   showId: string,
@@ -479,6 +498,9 @@ export async function loadShowPlaces(
   }));
 }
 
+/**
+ * 加载指定场次用于锁座计价的票价与配额上下文。
+ */
 export async function loadShowPricing(
   db: Queryable,
   showId: string,

@@ -11,6 +11,12 @@ import { loadShowTickets, loadWireShow, type WireTicket } from "../repo";
 
 export const showsRoute = new Hono();
 
+/**
+ * 将数据库行映射为符合 OpenAPI 契约的场次摘要对象。
+ *
+ * @param r MySQL 查询结果行
+ * @returns 场次摘要 DTO
+ */
 function mapShowSummary(r: RowDataPacket) {
   return {
     id: String(r.show_id),

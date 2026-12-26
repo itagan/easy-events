@@ -23,6 +23,12 @@ const ENTITY_KIND_LABELS: Record<string, string> = {
   seating: "座位区",
 };
 
+/**
+ * 根据实体类型获取预检提示中使用的默认中文名称。
+ *
+ * @param kind 场馆实体类型标识
+ * @returns 中文 fallback 名称
+ */
 function entityFallbackName(kind?: string): string {
   return (kind && ENTITY_KIND_LABELS[kind]) || "未命名物体";
 }

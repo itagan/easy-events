@@ -3,12 +3,25 @@ import type { Show, Item, CounterSale } from "../../tickets/sales";
 import type { Binding } from "../../tickets/stock";
 import type { Plan } from "@itagan/venue-engine";
 type Schema = components["schemas"];
-// 时间转换由宿主注入，encode 处理场馆当地时间，decode 返回 datetime-local 字符串。
+/**
+ * 宿主注入的场馆时区编解码器：
+ * `encode` 将场馆当地墙上时间转为 ISO 字符串；`decode` 转回 `datetime-local` 字符串。
+ */
 export interface VenueClock {
+  /** IANA 时区名称 */
   zone: string;
+  /** 将当地时间字符串编码为 ISO UTC 时间戳 */
   encode: (wallTime: string) => string;
+  /** 将 ISO 时间戳解码为表单 `datetime-local` 字符串 */
   decode: (instant: string) => string;
 }
+
+/**
+ * 将元单位金额安全转换为分单位整数，并校验范围与最多两位小数精度。
+ *
+ * @param value 金额（元）
+ * @returns 金额（分，非负整数）
+ */
 function cents(value: number) {
   const n = Math.round(value * 100);
   if (
@@ -20,6 +33,13 @@ function cents(value: number) {
     throw new RangeError("金额须在 0–9999999 元内，最多两位小数");
   return n;
 }
+/**
+ * 对价位区与票种关联定价映射执行统一的数值单位转换（保留 `null` 继承语义）。
+ *
+ * @param input 原始关联定价表
+ * @param convert 数值转换函数（元->分 或 分->元）
+ * @returns 转换后的关联定价表
+ */
 function links(
   input: Show["links"],
   convert: (n: number) => number,
@@ -36,6 +56,13 @@ function links(
     ]),
   );
 }
+/**
+ * 将 PC 内部 `Show` 对象编码为 OpenAPI `Show` 请求体（元转分、当地时间转 UTC）。
+ *
+ * @param show 内部场次对象
+ * @param clock 场馆时区编解码器
+ * @returns 协议层场次对象
+ */
 export function toShow(show: Show, clock: VenueClock): Schema["Show"] {
   const {
     office,
@@ -78,6 +105,13 @@ export function toShow(show: Show, clock: VenueClock): Schema["Show"] {
     linksCents: links(prices, cents),
   };
 }
+/**
+ * 将 OpenAPI `Show` 响应解码为 PC 内部 `Show` 对象（分转元、UTC 转当地时间）。
+ *
+ * @param show 协议层场次对象
+ * @param clock 场馆时区编解码器
+ * @returns 内部场次对象
+ */
 export function fromShow(show: Schema["Show"], clock: VenueClock): Show {
   const {
     office,
@@ -113,6 +147,15 @@ export function fromShow(show: Schema["Show"], clock: VenueClock): Show {
     links: links(linksCents, (n) => n / 100),
   };
 }
+/**
+ * 构建保存整个工作区（座位图 + 全部场次绑定 + 版本号）的 OpenAPI 请求体。
+ *
+ * @param plan 座位图方案
+ * @param bindings 场次绑定列表
+ * @param revision 当前乐观锁版本号
+ * @param clock 场馆时区编解码器
+ * @returns 协议层工作区对象
+ */
 export function toWorkspace(
   plan: Plan,
   bindings: Binding[],
@@ -128,6 +171,14 @@ export function toWorkspace(
     })),
   };
 }
+/**
+ * 构建锁座请求体。
+ *
+ * @param items 锁座明细列表
+ * @param revision 场次配置版本号
+ * @param channel 锁座渠道（观众端或售票处）
+ * @returns 协议层锁座请求体
+ */
 export function lockRequest(
   items: Item[],
   revision: number,
@@ -143,6 +194,14 @@ export function lockRequest(
     })),
   };
 }
+/**
+ * 构建提交订单请求体（可选附带现场售票结算参数）。
+ *
+ * @param lockId 锁座单 ID
+ * @param extraQty 附加项购买数量
+ * @param sale 可选现场售票结算信息
+ * @returns 协议层下单请求体
+ */
 export function orderRequest(
   lockId: string,
   extraQty: number,

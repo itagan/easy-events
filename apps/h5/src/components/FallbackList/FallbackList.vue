@@ -42,6 +42,9 @@ watch(
   },
 );
 
+/**
+ * 重置降级列表的分区、仅看可售与仅看无障碍筛选条件。
+ */
 function resetFilters() {
   selectedSection.value = "all";
   onlyAvailable.value = false;

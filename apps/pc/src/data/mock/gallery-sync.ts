@@ -7,6 +7,11 @@ const storeName = "gallery";
 const stampKey = "last-write";
 type Stamp = { digest: string; time: number };
 
+/**
+ * 打开或初始化用于跨标签页图库版本核对的 IndexedDB 数据库。
+ *
+ * @returns 已打开的 `IDBDatabase` 实例
+ */
 function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("ep.mock.sync", 1);
@@ -16,6 +21,13 @@ function openDatabase() {
   });
 }
 
+/**
+ * 读取或写入最近一次图库写入的 SHA-256 摘要与时间戳标记。
+ *
+ * @param db IndexedDB 实例
+ * @param next 若传入则执行写入，否则执行读取
+ * @returns 写入后的或读取到的版本标记
+ */
 function stamp(db: IDBDatabase, next?: Stamp) {
   return new Promise<Stamp | undefined>((resolve, reject) => {
     const tx = db.transaction(storeName, next ? "readwrite" : "readonly");
@@ -26,12 +38,26 @@ function stamp(db: IDBDatabase, next?: Stamp) {
   });
 }
 
+/**
+ * 计算字符串的 SHA-256 Base64 摘要，用于快速比较图库快照是否已同步。
+ *
+ * @param value 待摘要的原始 JSON 文本
+ * @returns Base64 编码的 SHA-256 摘要
+ */
 async function digest(value: string | null) {
   const bytes = new TextEncoder().encode(value ?? "");
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   return btoa(String.fromCharCode(...new Uint8Array(hash)));
 }
 
+/**
+ * 在写入图库前校验 `localStorage` 视图是否与 IndexedDB 记录的最近写入摘要一致，
+ * 防止跨标签页/渲染进程因缓存延迟导致静默覆盖。
+ *
+ * @param read 读取当前图库原始字符串的函数
+ * @param change 实际执行图库变更与写入的回调
+ * @returns `change` 的返回值
+ */
 export async function syncGallery<T>(
   read: () => string | null,
   change: () => T | Promise<T>,

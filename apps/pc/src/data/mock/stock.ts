@@ -20,6 +20,14 @@ import {
 import { DataError, type StockApi, type StockScope } from "../types";
 import { parse, put, showKey, stockKey, type MockStorage } from "./storage";
 
+/**
+ * 读取指定场次的本地模拟库存快照并自动清理已过期的锁座单。
+ *
+ * @param store 存储适配器
+ * @param id 场次唯一 ID
+ * @param now 当前毫秒时间戳
+ * @returns 清理后的库存快照
+ */
 export function readStock(store: MockStorage, id: string, now = Date.now()) {
   const stock = parse<Stock>(store.read(stockKey(id)), emptyStock());
   stock.orders ??= {};
@@ -37,12 +45,24 @@ export function readStock(store: MockStorage, id: string, now = Date.now()) {
   return stock;
 }
 
+/**
+ * 创建绑定到指定场次与访问范围的本地模拟 `StockApi` 实例。
+ *
+ * @param store 存储适配器
+ * @param source 场次与座位图绑定快照
+ * @param scope 当前访问模式（售控 / 现场售票 / 预览）
+ * @returns 符合 `StockApi` 契约的 Mock 实例
+ */
 export function createStockApi(
   store: MockStorage,
   source: Binding,
   scope: StockScope,
 ): StockApi {
   const issued = new Set<string>();
+
+  /**
+   * 校验操作是否属于当前会话权限范围；否则抛出 `FORBIDDEN`。
+   */
   function requireScope(allowed: boolean) {
     if (!allowed) throw new DataError("FORBIDDEN", "当前操作不属于此场次会话");
   }
@@ -53,6 +73,13 @@ export function createStockApi(
   const places = inventory(map);
   const byId = new Map(places.map((p) => [p.id, p]));
   const read = () => readStock(store, show.id);
+  /**
+   * 在场次级互斥锁内读取最新库存、应用变更并回写存储（非释放操作会校验配置未变更）。
+   *
+   * @param change 对库存对象执行就地变更的回调
+   * @param release 为 `true` 时跳过配置一致性校验（允许过期/退出释放锁座）
+   * @returns 更新后的库存快照
+   */
   function write(change: (data: Stock) => void, release = false) {
     return store.lock(config, () => {
       requireScope(scope !== "PREVIEW");

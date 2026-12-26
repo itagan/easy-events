@@ -13,8 +13,15 @@ import { fromShow, toShow, type VenueClock } from "./mapping";
 import { createStockApi } from "./stock";
 
 type Wire = Schema["Workspace"];
+/** 浏览器当前本地时区标识 */
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// datetime-local and the existing sale window checks both use the browser's clock.
+
+/**
+ * 构造场馆时钟转换器（`datetime-local` 表单与售卖窗口均采用浏览器本地时钟）。
+ *
+ * @param zone IANA 时区名称
+ * @returns 编解码时钟对象
+ */
 function clock(zone = localZone): VenueClock {
   return {
     zone,
@@ -29,6 +36,13 @@ function clock(zone = localZone): VenueClock {
     },
   };
 }
+/**
+ * 将服务端工作区快照解包为 PC 内部 `Workspace` 结构；若尚无场次则初始化默认空场次。
+ *
+ * @param plan 基准座位图方案
+ * @param wire 服务端返回的工作区数据
+ * @returns PC 内部工作区对象
+ */
 function unpack(plan: Plan, wire?: Wire): Workspace {
   if (!wire?.bindings.length)
     return {
@@ -55,6 +69,13 @@ function unpack(plan: Plan, wire?: Wire): Workspace {
     }),
   };
 }
+/**
+ * 校验服务端返回的工作区响应结构与 ID 一致性。
+ *
+ * @param wire 待校验的工作区响应
+ * @param id 期望的座位图 ID
+ * @returns 校验通过后的原始对象
+ */
 function checked(wire: Wire, id: string) {
   if (
     !id ||
@@ -75,12 +96,30 @@ function checked(wire: Wire, id: string) {
     invalid();
   return wire;
 }
+/**
+ * 创建面向真实后端 REST API 的 PC `DataApi` 适配器。
+ *
+ * @param options API 基址、鉴权 Token 提供器与超时配置
+ * @returns `http` 模式的数据访问实例
+ */
 export function createHttpApi(options: HttpOptions): DataApi {
   const api = createEndpoints(options);
   let cache = new Map<string, Wire>();
+
+  /**
+   * 返回当前缓存中的全部座位图方案副本。
+   */
   function plans() {
     return Array.from(cache.values(), (w) => clone(w.plan));
   }
+
+  /**
+   * 校验并保存座位图及可选场次工作区，成功后更新本地缓存版本。
+   *
+   * @param plan 座位图方案
+   * @param workspace 可选场次工作区
+   * @returns 服务端返回的最新工作区快照
+   */
   async function save(plan: Plan, workspace?: Workspace) {
     const before = cache.get(plan.id);
     const issue = validate(plan);
@@ -127,6 +166,9 @@ export function createHttpApi(options: HttpOptions): DataApi {
       const summaries = await api.listPlans();
       const rows: Wire[] = [];
       let next = 0;
+      /**
+       * 并发拉取队列中剩余座位图的完整工作区详情。
+       */
       async function worker() {
         while (next < summaries.length) {
           const index = next++,

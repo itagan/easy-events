@@ -14,6 +14,12 @@ const DEV_TOKENS: Record<string, SessionUser> = {
   "dev-buyer-2": { id: "buyer-2", role: "buyer" },
 };
 
+/**
+ * 从请求 `Authorization: Bearer ...` 头解析并校验当前登录用户；失败抛出 401。
+ *
+ * @param c Hono 请求上下文
+ * @returns 当前会话用户信息
+ */
 export function requireAuth(c: Context): SessionUser {
   const header = c.req.header("Authorization") || "";
   if (!header.startsWith("Bearer ")) {
@@ -28,6 +34,12 @@ export function requireAuth(c: Context): SessionUser {
   throw new ApiError(401, "UNAUTHENTICATED", "身份令牌无效");
 }
 
+/**
+ * 校验当前请求具备管理员/场馆运营权限；否则抛出 401 或 403。
+ *
+ * @param c Hono 请求上下文
+ * @returns 当前管理员用户信息
+ */
 export function requireAdmin(c: Context): SessionUser {
   const user = requireAuth(c);
   if (user.role !== "admin") {

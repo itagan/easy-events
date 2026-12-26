@@ -3,6 +3,9 @@ import { toVenueDocument } from "@itagan/venue-engine";
 import { getPool, withTx } from "./db";
 import { syncShowSnapshot, syncVenuePlaces, type WireShow } from "./repo";
 
+/**
+ * 写入本地开发与联调所需的虚构场馆、巡演场次与测试账户种子数据。
+ */
 async function seed() {
   const plan = sample();
   plan.id = "plan-theater";

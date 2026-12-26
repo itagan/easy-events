@@ -24,6 +24,12 @@ export interface WireWorkspace {
   bindings: { map: Plan; show: WireShow }[];
 }
 
+/**
+ * 校验场馆座位图并转换为标准 `VenueDocument`，失败时抛出 `ApiError`。
+ *
+ * @param plan 待校验的座位图方案
+ * @returns 转换后的渲染文档
+ */
 function checkedDocument(plan: Plan) {
   try {
     const document = toVenueDocument(plan);

@@ -2,24 +2,47 @@ import { ticketCapacity, stageMetric, bestRun, wholeSeatIds, groupIssue } from "
 import { type Plan } from "@itagan/venue-engine";
 import { seats, uid } from "@itagan/venue-engine/layout";
 import { world } from "@itagan/venue-engine/geometry";
+/**
+ * 票种配置定义。
+ */
 export type Ticket = {
+  /** 票种唯一 ID */
   id: string;
+  /** 票种显示名称 */
   name: string;
+  /** 基准原价（元） */
   price: number;
+  /** 可选票种说明 */
   description?: string;
+  /** 每单该票种购买上限 */
   perOrder?: number | null;
+  /** 额外限量（`null` 表示不限） */
   quota: number | null;
 };
+
+/**
+ * 单个演出场次的售票规则与价位区定价配置。
+ */
 export type Show = {
+  /** 场次唯一 ID */
   id: string;
+  /** 所属巡演/系列 ID（选填） */
   seriesId?: string;
+  /** 举办城市（选填） */
   city?: string;
+  /** 场馆 ID（选填） */
   venueId?: string;
+  /** 场馆名称（选填） */
   venueName?: string;
+  /** 场次名称 */
   name: string;
+  /** 每单总限购张数（`null` 表示不限） */
   limit: number | null;
+  /** 是否允许开场前免费同区换座 */
   allowMove?: boolean;
+  /** 本地开场时间字符串 */
   startsAt?: string;
+  /** 现场售票处设置 */
   office?: {
     discount: boolean;
     override: boolean;
@@ -28,13 +51,28 @@ export type Show = {
     end: string;
     only?: string[];
   };
+  /** 可选附加项（如演出节目单） */
   extra?: { name: string; price: number };
+  /** 整组套票定义 */
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
+  /** 是否启用防孤座规则 */
   preventSingles?: boolean;
+  /** 场次票种列表 */
   tickets: Ticket[];
-  // A missing key means unlinked. Null inherits the base price, zero is a free ticket.
+  /**
+   * 价位区与票种关联定价表（bandId -> ticketId -> 覆盖价或 null）。
+   * 缺失键表示未关联；`null` 继承票种基准价；`0` 表示免费票。
+   */
   links: Record<string, Record<string, number | null>>;
 };
+
+/**
+ * 为指定场馆方案创建一个带默认票种与价位区关联的演示场次。
+ *
+ * @param plan 场馆座位图方案
+ * @param i 场次序号（影响默认名称与基准价）
+ * @returns 新建的场次对象
+ */
 export function newShow(plan: Plan, i: number): Show {
   const tickets = [
     { id: uid(), name: "全价票", price: i ? 480 : 580, quota: null },
@@ -67,12 +105,27 @@ export function newShow(plan: Plan, i: number): Show {
   }
   return show;
 }
+/**
+ * 返回指定价位区已关联的票种及其最终单价（单位：元）。
+ *
+ * @param show 场次配置
+ * @param band 价位区 ID
+ * @returns 已解析价格的票种列表
+ */
 export function priceOptions(show: Show, band: string) {
   const links = show.links[band] || {};
   return show.tickets
     .filter((t) => Object.hasOwn(links, t.id))
     .map((t) => ({ ...t, price: links[t.id] ?? t.price }));
 }
+
+/**
+ * 校验场次配置（名称、价格精度、限购、现场售票时段与组合套票合法性）。
+ *
+ * @param show 待校验场次
+ * @param plan 可选关联座位图方案（用于校验套票座位存在性）
+ * @returns 校验失败提示文案；合法则返回 `undefined`
+ */
 export function validateShow(show: Show, plan?: Plan) {
   if (plan && show.saleGroups?.length) {
     const issue = groupIssue(
@@ -120,6 +173,12 @@ export function validateShow(show: Show, plan?: Plan) {
   )
     return "分区价格无效，请输入非负金额或留空";
 }
+/**
+ * 展开场馆方案中的全部可售位置（指定座位与站立区），并附带物理顺序与距舞台距离。
+ *
+ * @param plan 场馆座位图方案
+ * @returns 可售位置扁平列表
+ */
 export function inventory(plan: Plan) {
   return plan.areas.flatMap((area, index) => {
     const scale = plan.metersPerUnit;
@@ -168,8 +227,17 @@ export function inventory(plan: Plan) {
     });
   });
 }
+/** 可售位置条目类型 */
 export type Place = ReturnType<typeof inventory>[number];
+/** 试选/核单购物车条目 */
 export type Item = { place: Place; ticket: string; qty: number };
+
+/**
+ * 计算轮椅席位与陪同席位的数量差值（轮椅 +1，陪同 -1，用于配对校验）。
+ *
+ * @param cart 当前购物车条目
+ * @returns 配对平衡值
+ */
 export function balance(cart: Item[]) {
   return cart.reduce(
     (sum, i) =>
@@ -177,6 +245,16 @@ export function balance(cart: Item[]) {
     0,
   );
 }
+
+/**
+ * 向购物车添加 1 张指定位置票据并校验限购、配对、票种关联与限量。
+ *
+ * @param show 场次配置
+ * @param cart 待修改的购物车数组
+ * @param place 目标位置
+ * @param preferred 优先选用的票种名称
+ * @returns 失败时返回中文错误提示，成功时返回 `undefined`
+ */
 export function addItem(
   show: Show,
   cart: Item[],
@@ -203,9 +281,24 @@ export function addItem(
   if (existing) existing.qty++;
   else cart.push({ place, ticket: t.id, qty: 1 });
 }
+/**
+ * 统计指定票种在购物车中已占用的总张数。
+ *
+ * @param cart 购物车条目
+ * @param id 票种 ID
+ * @returns 已选张数
+ */
 export function quantity(cart: Item[], id: string) {
   return cart.reduce((n, i) => n + (i.ticket === id ? i.qty : 0), 0);
 }
+
+/**
+ * 计算购物车全部条目的总金额（单位：分）。
+ *
+ * @param show 场次配置
+ * @param cart 购物车条目
+ * @returns 总金额（分）
+ */
 export function totalCents(show: Show, cart: Item[]) {
   return cart.reduce(
     (sum, i) =>
@@ -218,7 +311,18 @@ export function totalCents(show: Show, cart: Item[]) {
     0,
   );
 }
-// Iterate in physical seat order. A numbering reversal or odd/even labels never change adjacency.
+
+/**
+ * 按物理座位顺序推荐最佳连座组合（编号倒序或奇偶号不影响相邻判定）。
+ *
+ * @param show 场次配置
+ * @param places 候选位置列表
+ * @param cart 当前已选购物车
+ * @param count 所需连座数量
+ * @param accept 额外接受条件（如防孤座）
+ * @param preferred 优先票种名称
+ * @returns 合并推荐席位后的新购物车数组；无解则返回 `undefined`
+ */
 export function recommend(
   show: Show,
   places: Place[],
@@ -255,12 +359,26 @@ export const money = (n: number) =>
     maximumFractionDigits: 2,
   });
 
+/**
+ * 筛选现场售票处允许销售的票种视图。
+ *
+ * @param show 场次配置
+ * @returns 仅保留现场可售票种的场次副本
+ */
 export function officeShow(show: Show) {
   const only = show.office?.only;
   return only
     ? { ...show, tickets: show.tickets.filter((t) => only.includes(t.id)) }
     : show;
 }
+
+/**
+ * 判断现场售票处在指定时间戳是否处于关闭状态。
+ *
+ * @param show 场次配置
+ * @param now 当前毫秒时间戳
+ * @returns 若未启用或不在起止窗口内返回 `true`
+ */
 export function officeClosed(show: Show, now: number) {
   const o = show.office;
   return (
@@ -271,11 +389,24 @@ export function officeClosed(show: Show, now: number) {
     )
   );
 }
+
+/** 现场售票结算附加信息 */
 export type CounterSale = {
+  /** 结算方式 */
   method: "现金" | "刷卡机" | "赠票";
+  /** 折扣百分比（0–100，表示减免比例） */
   discount: number;
+  /** 手动覆盖总价（元；`null` 表示不覆盖） */
   override: number | null;
 };
+
+/**
+ * 根据可选的现场售票改价/折扣/赠票规则计算最终应付金额（单位：分）。
+ *
+ * @param cents 原始总金额（分）
+ * @param sale 现场售票结算参数
+ * @returns 应付金额（分）
+ */
 export function payable(cents: number, sale?: CounterSale) {
   if (!sale) return cents;
   if (sale.method === "赠票") return 0;

@@ -8,6 +8,11 @@ import { tradeRoute } from "./routes/trade";
 import { controlRoute } from "./routes/control";
 import { eventsRoute } from "./routes/events";
 
+/**
+ * 创建并装配 EasyEvents 后端 Hono 应用实例（含 CORS、错误处理与全部路由模块）。
+ *
+ * @returns Hono 应用实例
+ */
 export function createApp() {
   const app = new Hono();
 

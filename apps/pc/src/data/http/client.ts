@@ -17,6 +17,9 @@ export class HttpError extends DataError {
     super(detail.code, detail.message);
   }
 }
+/**
+ * 抛出标准的 `INVALID_RESPONSE` 数据错误。
+ */
 export function invalid(): never {
   throw new DataError(
     "INVALID_RESPONSE",
@@ -24,6 +27,12 @@ export function invalid(): never {
   );
 }
 type Page<T> = { items: T[]; nextCursor: string | null };
+/**
+ * 自动跟随游标拉取分页列表直至 `nextCursor === null`，并检测重复游标防止死循环。
+ *
+ * @param read 拉取单页数据的回调
+ * @returns 合并后的全部记录
+ */
 async function pages<T>(read: (cursor?: string) => Promise<Page<T>>) {
   const rows: T[] = [],
     seen = new Set<string>();
@@ -39,6 +48,12 @@ async function pages<T>(read: (cursor?: string) => Promise<Page<T>>) {
   } while (cursor);
   return rows;
 }
+/**
+ * 基于 `openapi-fetch` 创建带 Bearer 鉴权、超时控制与 502/503/504 单次重试的 API 端点封装。
+ *
+ * @param options 基址、鉴权 Token 与超时配置
+ * @returns 顶层与场次维度 HTTP 方法集合
+ */
 export function createEndpoints({
   baseUrl = "/api/v1",
   token,
@@ -100,6 +115,12 @@ export function createEndpoints({
     },
   });
   const key = () => ({ "Idempotency-Key": uid() });
+  /**
+   * 解包 `openapi-fetch` 响应中的 `data` 字段；缺失则抛出 `INVALID_RESPONSE`。
+   *
+   * @param request 发起的请求 Promise
+   * @returns 响应体数据
+   */
   async function read<T>(request: Promise<{ data?: T }>): Promise<T> {
     return (await request).data ?? invalid();
   }

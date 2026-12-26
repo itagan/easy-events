@@ -38,6 +38,11 @@ export interface ShowSummary {
   revision: number;
 }
 
+/**
+ * 构造演示用「星河剧院 · 演出厅」小剧院座位图方案。
+ *
+ * @returns 场馆 `Plan` 对象
+ */
 function buildTheaterPlan(): Plan {
   const plan = sample();
   plan.id = "plan-theater";
@@ -45,6 +50,11 @@ function buildTheaterPlan(): Plan {
   return plan;
 }
 
+/**
+ * 构造演示用体育场看台与内场站区组合方案。
+ *
+ * @returns 场馆 `Plan` 对象
+ */
 function buildStadiumPlan(): Plan {
   const bands = [
     { id: "vip", name: "内场 VIP", color: "#4f46e5" },
@@ -188,6 +198,14 @@ function buildStadiumPlan(): Plan {
   };
 }
 
+/**
+ * 基于确定性伪随机种子为场馆方案生成初始席位与站区库存快照。
+ *
+ * @param plan 场馆座位图方案
+ * @param seed 伪随机种子
+ * @param soldEntities 强制标记为已售罄的实体 ID 集合
+ * @returns 初始库存数组
+ */
 function generateInventoryForPlan(
   plan: Plan,
   seed: number,
@@ -228,6 +246,16 @@ function generateInventoryForPlan(
   return inv;
 }
 
+/**
+ * 将 PC 导出的座位图方案及可选场次/预留数据封装为 H5 可消费的 `DemoCatalog`。
+ *
+ * @param plan PC 座位图方案
+ * @param showId 目标场次 ID（默认 `"pc-custom"`）
+ * @param revision 场次版本号
+ * @param pcShow 可选 PC 场次配置
+ * @param pcHolds 可选售控区预留映射
+ * @returns 标准化场次目录记录
+ */
 export function buildCustomCatalogFromPlan(
   plan: Plan,
   showId = "pc-custom",
@@ -314,6 +342,11 @@ export function buildCustomCatalogFromPlan(
   };
 }
 
+/**
+ * 构造演示用 Livehouse 站立摇滚池与二楼卡座方案。
+ *
+ * @returns 场馆 `Plan` 对象
+ */
 function buildLivehousePlan(): Plan {
   const bands = [
     { id: "pit", name: "前区站立摇滚池", color: "#f97316" },
@@ -381,6 +414,11 @@ function buildLivehousePlan(): Plan {
   };
 }
 
+/**
+ * 构造演示用万人体育馆多看台环形座位方案。
+ *
+ * @returns 场馆 `Plan` 对象
+ */
 function buildArenaPlan(): Plan {
   const bands = [
     { id: "svip", name: "内场前排 SVIP", color: "#db2777" },
@@ -460,6 +498,11 @@ function buildArenaPlan(): Plan {
   };
 }
 
+/**
+ * 创建内置的全部演示场次目录映射（小剧院、体育场、Livehouse、万人馆等）。
+ *
+ * @returns `showId -> DemoCatalog` 映射表
+ */
 export function createDemoCatalogs(): Map<string, DemoCatalog> {
   const theaterPlan = buildTheaterPlan();
   const stadiumPlan = buildStadiumPlan();

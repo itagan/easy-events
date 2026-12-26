@@ -163,7 +163,13 @@ export function normalizeInventory(
   };
 }
 
-// A delta names only changed positions. Quotas are shared by the entire show.
+/**
+ * 将全量或增量库存快照合并至现有位置库存映射表（全量票种余量在整场间共享）。
+ *
+ * @param previous 上一版本的库存映射表
+ * @param snapshot 最新拉取的全量或增量快照
+ * @returns 合并后的新库存映射表
+ */
 export function mergeInventory(
   previous: ReadonlyMap<string, PlaceInventory>,
   snapshot: InventorySnapshot,

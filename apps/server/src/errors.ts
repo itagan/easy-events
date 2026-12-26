@@ -19,6 +19,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 将 `ApiError` 序列化为符合 OpenAPI 契约的标准 JSON 错误响应（含 `requestId`）。
+ *
+ * @param c Hono 请求上下文
+ * @param err 业务 API 错误实例
+ * @returns HTTP JSON 错误响应
+ */
 export function jsonError(c: Context, err: ApiError) {
   return c.json(
     {

@@ -11,6 +11,12 @@ import { loadShowPlaces, loadShowPricing, type WireShow } from "../repo";
 
 export const tradeRoute = new Hono();
 
+/**
+ * 计算字符串的 SHA-256 十六进制摘要，用于幂等键请求体一致性校验。
+ *
+ * @param data 原始字符串载荷
+ * @returns 小写十六进制 SHA-256 摘要
+ */
 function sha256(data: string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
 }

@@ -14,6 +14,13 @@ const MAX_HISTORY_PER_SHOW = 500;
 const channels = new Map<string, Set<Listener>>();
 const history = new Map<string, InventoryPatchEvent[]>();
 
+/**
+ * 订阅指定场次的实时库存变更事件。
+ *
+ * @param showId 场次唯一 ID
+ * @param listener 事件回调函数
+ * @returns 取消订阅函数
+ */
 export function subscribeInventory(showId: string, listener: Listener): () => void {
   let set = channels.get(showId);
   if (!set) {
@@ -53,6 +60,9 @@ export function getChangedPlaceIdsSince(
   return [...changed];
 }
 
+/**
+ * 向指定场次的全部 SSE 订阅者发布库存变更事件并记录增量变更历史。
+ */
 export function publishInventoryEvent(
   showId: string,
   action: InventoryEventAction,
@@ -88,6 +98,12 @@ export function publishInventoryEvent(
   }
 }
 
+/**
+ * 获取当前订阅指定场次库存推送的活跃连接数。
+ *
+ * @param showId 场次唯一 ID
+ * @returns 活跃订阅者数量
+ */
 export function getSubscriberCount(showId: string): number {
   return channels.get(showId)?.size ?? 0;
 }

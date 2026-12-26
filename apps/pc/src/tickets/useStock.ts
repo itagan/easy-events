@@ -9,6 +9,13 @@ import {
 } from "../data";
 import { emptyStock, type Binding, type Stock } from "./stock";
 
+/**
+ * 管理单场次实时库存订阅、锁座到期轮询及并发安全的写入提交。
+ *
+ * @param binding 场次与座位图绑定
+ * @param scope 访问范围（售控或购票）
+ * @returns 响应式库存状态与增删改操作方法
+ */
 export function useStock(binding: Binding, scope: StockScope) {
   const api = useData().forShow(binding, scope);
   const stock = shallowRef(emptyStock()),
@@ -23,6 +30,11 @@ export function useStock(binding: Binding, scope: StockScope) {
     reading = false,
     writing = false,
     invalidated = false;
+  /**
+   * 应用最新库存快照并清除错误状态。
+   *
+   * @param data 最新库存快照
+   */
   function apply(data: Stock) {
     if (disposed) return;
     stock.value = data;
@@ -30,6 +42,10 @@ export function useStock(binding: Binding, scope: StockScope) {
     error.value = "";
     ready.value = true;
   }
+
+  /**
+   * 拉取最新库存快照；若正在写入则标记脏读，待写入完成后自动补刷。
+   */
   async function refresh() {
     if (disposed) return;
     if (writing) {
@@ -48,7 +64,12 @@ export function useStock(binding: Binding, scope: StockScope) {
       if (request === generation) reading = false;
     }
   }
-  // A late read must never undo a successful mutation. Replay notifications received in flight.
+  /**
+   * 串行提交库存写操作，避免在途迟到读请求覆盖最新写入结果，并在完成后重放待刷新通知。
+   *
+   * @param run 实际发起写请求的异步回调
+   * @returns 写请求返回结果
+   */
   async function commit<T extends Stock | { stock: Stock }>(
     run: () => Promise<T>,
   ) {

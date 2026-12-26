@@ -10,6 +10,12 @@ import { DataError, type StockApi, type StockScope } from "../types";
 import { HttpError, invalid, type ShowEndpoints, type Schema } from "./client";
 import { orderRequest } from "./mapping";
 
+/**
+ * 将接口返回的价格明细行转为 PC 内部库存条目格式。
+ *
+ * @param items 协议层明细列表
+ * @returns 内部 `{ id, ticket, qty }` 列表
+ */
 function lines(items: Schema["PricedLine"][]) {
   return items.map(({ placeId, ticketId, qty }) => ({
     id: placeId,
@@ -17,6 +23,13 @@ function lines(items: Schema["PricedLine"][]) {
     qty,
   }));
 }
+
+/**
+ * 将协议层订单对象映射为 PC 内部 `Order` 模型。
+ *
+ * @param o 协议层订单对象
+ * @returns 内部订单对象
+ */
 function order(o: Schema["Order"]): Order {
   const c = o.counter;
   return {
@@ -41,6 +54,14 @@ function order(o: Schema["Order"]): Order {
       : undefined,
   };
 }
+/**
+ * 将服务端库存与可选售控快照投影为 PC 内部 `Stock` 聚合视图。
+ *
+ * @param inv 服务端库存快照
+ * @param binding 场次与座位图绑定
+ * @param control 可选售控详情（含预留原因与锁座过期时间）
+ * @returns 投影后的 `Stock` 对象
+ */
 function project(
   inv: Schema["Inventory"],
   binding: Binding,
@@ -81,6 +102,15 @@ function project(
   return stock;
 }
 
+/**
+ * 创建绑定到指定场次与权限范围的 HTTP 实时库存 API 适配器。
+ *
+ * @param api 场次维度 HTTP 端点集合
+ * @param binding 场次与座位图绑定
+ * @param scope 当前访问模式（售控 / 现场售票 / 预览）
+ * @param revision 期望的场次配置版本号
+ * @returns 符合 `StockApi` 契约的适配器实例
+ */
 export function createStockApi(
   api: ShowEndpoints,
   binding: Binding,
@@ -92,10 +122,22 @@ export function createStockApi(
     generation = 0;
   let versions = new Map<string, number>();
   const listeners = new Set<() => void>();
+  /**
+   * 校验服务端返回的版本号是否与当前页面绑定一致。
+   *
+   * @param value 服务端返回的 revision
+   */
   function check(value: number) {
     if (!revision || value !== revision)
       throw new DataError("REVISION_CONFLICT", "场次配置已变化，请刷新页面");
   }
+
+  /**
+   * 将协议层锁座单转为本地相对时钟的 `Lock` 对象（避免客户端时钟偏差）。
+   *
+   * @param l 协议层锁座对象
+   * @returns 内部锁座对象
+   */
   function lock(l: Schema["Lock"]): Lock {
     check(l.revision);
     if (l.showId !== binding.show.id) invalid();
@@ -106,6 +148,13 @@ export function createStockApi(
       subtotalCents: l.subtotalCents,
     };
   }
+
+  /**
+   * 查询单条锁座是否仍有效；已释放/过期或已转订单时静默返回 `undefined`。
+   *
+   * @param id 锁座单 ID
+   * @returns 有效锁座对象或 `undefined`
+   */
   async function active(id: string) {
     try {
       return lock(await api.getLock(id));
@@ -118,20 +167,41 @@ export function createStockApi(
       throw e;
     }
   }
+  /**
+   * 校验当前访问范围是否允许执行写操作（区分售控与售票操作）。
+   *
+   * @param control 为 `true` 表示需要售控权限
+   */
   function requireWrite(control = false) {
     if (scope === "PREVIEW" || control !== (scope === "CONTROL"))
       throw new DataError("FORBIDDEN", "当前模式不允许此操作");
     check(revision);
     generation++;
   }
+
+  /**
+   * 更新本地缓存库存并通知所有订阅者重新拉取对账。
+   *
+   * @param next 新的库存状态
+   * @param stockVersion 本次写入对应的服务端库存版本
+   * @returns 深拷贝后的库存快照
+   */
   function publish(next: Stock, stockVersion = version) {
     generation++;
     state = next;
     version = Math.max(version, stockVersion);
-    // Reconcile separately. A failed read must not turn a confirmed write into a failed one.
+    /** 独立触发重读对账，避免后续读失败误把已确认的写入判定为失败。 */
     for (const notify of listeners) notify();
     return clone(state);
   }
+
+  /**
+   * 乐观更新聚合库存中座位与票种的占用计数。
+   *
+   * @param next 待修改的库存对象
+   * @param items 变更明细列表
+   * @param sign `+1` 增加占用，`-1` 释放占用
+   */
   function adjust(next: Stock, items: Lock["items"], sign: number) {
     const a = next.aggregate;
     if (!a) return;
@@ -140,6 +210,14 @@ export function createStockApi(
       a.tickets[ticket] = (a.tickets[ticket] ?? 0) + sign * qty;
     }
   }
+
+  /**
+   * 将服务端返回的订单结果写入本地库存缓存并发布变更。
+   *
+   * @param next 待更新的库存对象
+   * @param result 服务端返回的订单对象
+   * @returns 深拷贝后的库存快照
+   */
   function record(next: Stock, result: Schema["Order"]) {
     if (result.showId !== binding.show.id) invalid();
     next.orders[result.id] = order(result);

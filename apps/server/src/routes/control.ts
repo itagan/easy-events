@@ -7,6 +7,13 @@ import { ApiError } from "../errors";
 
 export const controlRoute = new Hono();
 
+/**
+ * 组装场次售控接口所需的完整库存、预留原因与锁座过期时间载荷。
+ *
+ * @param conn 数据库连接
+ * @param showId 场次唯一 ID
+ * @returns 售控快照响应对象
+ */
 async function buildControlPayload(conn: PoolConnection, showId: string) {
   await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
   await sweepExpiredLocks(conn, showId);

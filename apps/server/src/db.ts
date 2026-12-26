@@ -7,6 +7,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let pool: Pool | null = null;
 
+/**
+ * 获取或懒初始化 MySQL 连接池单例。
+ *
+ * @returns `mysql2/promise` 连接池
+ */
 export function getPool(): Pool {
   if (!pool) {
     const url = process.env.DATABASE_URL;
@@ -25,6 +30,12 @@ export function getPool(): Pool {
   return pool;
 }
 
+/**
+ * 在数据库事务内执行回调，成功自动提交，异常自动回滚并释放连接。
+ *
+ * @param fn 接收事务连接的异步业务函数
+ * @returns 业务回调返回值
+ */
 export async function withTx<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
   const conn = await getPool().getConnection();
   try {
@@ -40,6 +51,11 @@ export async function withTx<T>(fn: (conn: PoolConnection) => Promise<T>): Promi
   }
 }
 
+/**
+ * 读取并按 `;` 拆分 `schema.sql` 中的可执行 DDL 语句列表。
+ *
+ * @returns DDL SQL 语句数组
+ */
 export function schemaStatements(): string[] {
   const sql = readFileSync(resolve(__dirname, "../schema.sql"), "utf8");
   return sql
@@ -49,6 +65,9 @@ export function schemaStatements(): string[] {
     .filter((s) => s.length > 0);
 }
 
+/**
+ * 按顺序执行全部 `schema.sql` 建表与索引语句（幂等初始化）。
+ */
 export async function initSchema(): Promise<void> {
   const p = getPool();
   for (const stmt of schemaStatements()) {
@@ -62,6 +81,12 @@ export interface LockRow extends RowDataPacket {
   items_json: string | { placeId: string; ticketId: string; qty: number }[];
 }
 
+/**
+ * 兼容 MySQL JSON 列已解析对象或原始 JSON 字符串两种形态的安全解析函数。
+ *
+ * @param v 数据库字段值
+ * @returns 类型化对象
+ */
 export function parseJson<T>(v: unknown): T {
   return typeof v === "string" ? (JSON.parse(v) as T) : (v as T);
 }
