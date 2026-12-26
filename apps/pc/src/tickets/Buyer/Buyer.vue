@@ -33,6 +33,7 @@ import Sheet from "../Sheet.vue";
 import Orders from "../Orders/Orders.vue";
 import PriceSheet from "./components/PriceSheet/PriceSheet.vue";
 import BuyerSeatList from "./components/BuyerSeatList/BuyerSeatList.vue";
+import CounterSaleFields from "./components/CounterSaleFields/CounterSaleFields.vue";
 import { useBuyerViewer } from "./useBuyerViewer";
 import { balance, officeClosed, payable, type CounterSale } from "../sales";
 const preferred = defineModel<string>("preferred");
@@ -758,39 +759,13 @@ onBeforeUnmount(() => {
         <p v-else-if="original?.office?.instructions">
           {{ original.office.instructions }}
         </p>
-        <template v-if="review && original?.office">
-          <label class="row"
-            >{{ remote ? "收款方式" : "模拟收款"
-            }}<ElSelect aria-label="收款方式" data-testid="counter-method-select" v-model="counter.method" style="width: 120px">
-              <ElOption value="现金" label="现金" />
-              <ElOption value="刷卡机" label="刷卡机" />
-              <ElOption value="赠票" label="赠票" />
-            </ElSelect></label
-          >
-          <template v-if="counter.method !== '赠票'">
-            <label class="row" v-if="original.office.override"
-              >改价 ¥<ElInputNumber
-                size="small"
-                :controls="false"
-                style="width: 120px"
-                :min="0"
-                :step="0.01"
-                placeholder="沿用总价"
-                :model-value="counter.override ?? undefined"
-                @update:model-value="
-                  counter.override = $event == null ? null : Number($event)
-                "
-            /></label>
-            <label class="row" v-if="original.office.discount"
-              >优惠比例 %<ElInputNumber
-                size="small"
-                controls-position="right"
-                style="width: 96px"
-                :min="0"
-                :max="100"
-                v-model="counter.discount"
-            /></label> </template
-        ></template>
+        <CounterSaleFields
+          v-if="review && original?.office"
+          :counter="counter"
+          :remote="remote"
+          :allow-override="original.office.override"
+          :allow-discount="original.office.discount"
+        />
         <label v-if="review && show.extra" class="row"
           >{{ show.extra.name }} · {{ money(show.extra.price)
           }}<ElInputNumber

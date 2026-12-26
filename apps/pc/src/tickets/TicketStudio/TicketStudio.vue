@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import {
   ElCheckbox,
-  ElCollapse,
-  ElCollapseItem,
   ElDatePicker,
   ElDialog,
   ElInput,
@@ -11,8 +9,6 @@ import {
   ElSelect,
 } from "element-plus";
 import "element-plus/es/components/checkbox/style/css";
-import "element-plus/es/components/collapse/style/css";
-import "element-plus/es/components/collapse-item/style/css";
 import "element-plus/es/components/date-picker/style/css";
 import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input/style/css";
@@ -23,7 +19,7 @@ import { confirmAction } from "../../utils/confirm";
 import { useData } from "../../data";
 const remote = useData().mode === "http";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
-import { Plus, Trash2, ArrowLeft, Ticket, Armchair, Save } from "@lucide/vue";
+import { Plus, ArrowLeft, Armchair, Save } from "@lucide/vue";
 import { type Plan } from "@itagan/venue-engine";
 import { uid } from "@itagan/venue-engine/layout";
 import { clone, validate } from "@itagan/venue-engine/core";
@@ -33,6 +29,8 @@ const editing = ref(false);
 import GroupSales from "../GroupSales/GroupSales.vue";
 import Buyer from "../Buyer/Buyer.vue";
 import PreflightCard from "./components/PreflightCard/PreflightCard.vue";
+import BoxOfficeSettings from "./components/BoxOfficeSettings/BoxOfficeSettings.vue";
+import TicketTypesSection from "./components/TicketTypesSection/TicketTypesSection.vue";
 import {
   officeShow,
   type Show,
@@ -72,7 +70,6 @@ const buyer = ref<InstanceType<typeof Buyer>>();
 function switchShow(next: number) {
   changeShow(next);
 }
-const officePanel = ref<string[]>([]);
 /**
  * 在切换场次前处理未保存变更确认。
  *
@@ -658,78 +655,7 @@ onBeforeUnmount(() => {
           style="margin-top: 8px"
         />
         <p>未设置时间时不限制换座截止时间。</p>
-        <ElCollapse v-model="officePanel" class="office">
-          <ElCollapseItem title="现场售票设置" name="office">
-            <ElCheckbox
-              :model-value="!!show.office"
-              :label="remote ? '启用售票处' : '启用模拟售票处'"
-              @change="
-                show.office = show.office
-                  ? undefined
-                  : {
-                      discount: true,
-                      override: false,
-                      instructions: '',
-                      start: '',
-                      end: '',
-                    }
-              "
-            />
-            <template v-if="show.office">
-              <p>保存后从左侧进入，库存与观众共享。</p>
-              <ElCheckbox
-                :model-value="!show.office.only"
-                label="销售全部票种"
-                @change="
-                  show.office.only = show.office.only
-                    ? undefined
-                    : show.tickets.map((t) => t.id)
-                "
-              />
-              <template v-if="show.office.only">
-                <ElCheckbox
-                  v-for="t in show.tickets"
-                  :key="t.id"
-                  :model-value="show.office.only.includes(t.id)"
-                  :label="t.name"
-                  @change="
-                    show.office.only = show.office.only!.includes(t.id)
-                      ? show.office.only!.filter((id) => id !== t.id)
-                      : [...show.office.only!, t.id]
-                  "
-                />
-              </template>
-              <ElCheckbox v-model="show.office.discount" label="允许折扣" />
-              <ElCheckbox v-model="show.office.override" label="允许修改总价" />
-              <label
-                >工作人员说明<ElInput
-                  v-model="show.office.instructions"
-                  size="small"
-                  :maxlength="120"
-                  clearable
-                  style="margin-top: 6px"
-              /></label>
-              <label
-                >现场销售开始<ElDatePicker
-                  v-model="show.office.start"
-                  type="datetime"
-                  format="YYYY-MM-DD HH:mm"
-                  value-format="YYYY-MM-DDTHH:mm"
-                  placeholder="选择开始时间"
-                  style="width: 100%; margin-top: 6px"
-              /></label>
-              <label
-                >现场销售结束<ElDatePicker
-                  v-model="show.office.end"
-                  type="datetime"
-                  format="YYYY-MM-DD HH:mm"
-                  value-format="YYYY-MM-DDTHH:mm"
-                  placeholder="选择结束时间"
-                  style="width: 100%; margin-top: 6px"
-              /></label>
-            </template>
-          </ElCollapseItem>
-        </ElCollapse>
+        <BoxOfficeSettings :show="show" :remote="remote" />
         <ElCheckbox
           :model-value="!!show.extra"
           label="核单时提供附加项"
@@ -756,69 +682,12 @@ onBeforeUnmount(() => {
               style="width: 100%; margin-top: 6px"
           /></label>
         </div>
-        <h3>
-          <Ticket />本场票种<span class="space" /><button @click="addTicket">
-            <Plus />添加票种
-          </button>
-        </h3>
-        <div class="ticketRow" v-for="t in show.tickets" :key="t.id">
-          <div class="row">
-            <ElInput
-              size="small"
-              aria-label="票种名称"
-              :maxlength="20"
-              v-model="t.name"
-            /><button
-              :title="'删除' + t.name"
-              :disabled="show.tickets.length === 1"
-              @click="drop(t.id)"
-            >
-              <Trash2 />
-            </button>
-          </div>
-          <div class="row">
-            <label
-              >原价 ¥<ElInputNumber
-                size="small"
-                controls-position="right"
-                :min="0"
-                :step="0.01"
-                aria-label="票种原价"
-                v-model="t.price"
-                style="width: 100%; margin-top: 6px"
-            /></label>
-            <label
-              >额外限量<ElInputNumber
-                size="small"
-                controls-position="right"
-                :min="1"
-                placeholder="不限"
-                aria-label="票种限量"
-                :model-value="t.quota ?? undefined"
-                style="width: 100%; margin-top: 6px"
-                @update:model-value="t.quota = nullableNumber($event)"
-            /></label>
-          </div>
-          <label
-            >每单票种上限<ElInputNumber
-              size="small"
-              controls-position="right"
-              :min="1"
-              placeholder="不限"
-              :model-value="t.perOrder ?? undefined"
-              style="width: 100%; margin-top: 6px"
-              @update:model-value="t.perOrder = nullableNumber($event)"
-          /></label>
-          <label
-            >票种说明<ElInput
-              v-model="t.description"
-              size="small"
-              :maxlength="140"
-              clearable
-              placeholder="如学生票须出示证件"
-              style="margin-top: 6px"
-          /></label>
-        </div>
+        <TicketTypesSection
+          :tickets="show.tickets"
+          :nullable-number="nullableNumber"
+          @add="addTicket"
+          @drop="drop"
+        />
         <p>原价为 0 即免费。额外限量为本地扩展，留空仅按座位库存售卖。</p>
         <p>
           复制场次后可独立调整价格和座位图。{{
@@ -954,7 +823,7 @@ onBeforeUnmount(() => {
   .options {
     border-left: 1px solid var(--line);
 
-    h3:not(:first-child) {
+    :deep(h3:not(:first-child)) {
       border-top: 1px solid var(--line);
       margin-top: 22px;
       padding-top: 16px;
@@ -980,18 +849,6 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 7px;
-  }
-
-  .ticketRow {
-    margin: 12px 0 16px;
-    padding: 12px;
-    background: #f5f8f8;
-    border: 1px solid #e4edeb;
-    border-radius: 10px;
-
-    button {
-      background: transparent;
-    }
   }
 
   .zone {
@@ -1086,18 +943,6 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     gap: 14px;
-  }
-}
-
-.office {
-  background: #f3f8f7;
-  padding: 12px;
-  border-radius: 8px;
-  margin: 14px 0;
-
-  summary {
-    cursor: pointer;
-    font-weight: 600;
   }
 }
 
