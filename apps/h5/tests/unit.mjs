@@ -359,3 +359,25 @@ async function run() {
 }
 
 await run();
+
+/** 突发通知合并，切场后旧请求没有补拉资格。 */
+{
+  const { createInventoryRefresh } = await import("../src/session/inventoryRefresh.ts");
+  const pending = [];
+  let scope = "A:1";
+  const refresh = createInventoryRefresh(() => scope, () => new Promise(resolve => pending.push(resolve)));
+  const first = refresh();
+  for (let i = 0; i < 100; i++) assert.equal(refresh(), first);
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  await Promise.resolve();
+  assert.equal(pending.length, 1);
+  refresh();
+  scope = "B:2";
+  const next = refresh();
+  pending.shift()();
+  await first;
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  await next;
+}

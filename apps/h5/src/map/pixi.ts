@@ -64,7 +64,19 @@ export function attachMap(
       v.setPalette(state.palette);
     }
     if (stylesChanged && (appliedStyles !== state.styles || !sceneSync?.seatStates.size)) {
-      sceneSync?.seatStates.update(toVisualStates(state.styles));
+      if (!appliedStyles || !sceneSync?.seatStates.size) {
+        sceneSync?.seatStates.update(toVisualStates(state.styles));
+      } else {
+        /** 颜色表是完整快照。只为变化席位创建状态对象，删除项也经同一同步器投递。 */
+        const changes = new Map<string, SeatVisualState | null>();
+        for (const [id, colorKey] of state.styles) {
+          if (appliedStyles.get(id) !== colorKey) changes.set(id, { colorKey });
+        }
+        for (const id of appliedStyles.keys()) {
+          if (!state.styles.has(id)) changes.set(id, null);
+        }
+        sceneSync.seatStates.patch(changes);
+      }
       appliedStyles = state.styles;
     }
     const nextSelected = state.selected.filter((id) => !!v.getSeat(id));

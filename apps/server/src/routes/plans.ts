@@ -2,7 +2,7 @@ import { ticketUsage } from "../quota";
 import { groupIssue } from "@ep/scenarios/performance";
 import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
-import { toVenueDocument, type Plan } from "@itagan/venue-engine";
+import { toVenueDocument, validateVenueDocument, diffVenueDocuments, type Plan } from "@itagan/venue-engine";
 import { isVenueError } from "@itagan/venue-engine/scene";
 import { requireAdmin } from "../auth";
 import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
@@ -26,7 +26,10 @@ export interface WireWorkspace {
 
 function checkedDocument(plan: Plan) {
   try {
-    return toVenueDocument(plan);
+    const document = toVenueDocument(plan);
+    const issue = validateVenueDocument(document);
+    if (issue) throw new Error(issue);
+    return document;
   } catch (error) {
     if (isVenueError(error)) {
       throw new ApiError(422, "VALIDATION_FAILED", error.message, {
@@ -151,7 +154,7 @@ plansRoute.put("/:planId", async (c) => {
       if (invalid) throw new ApiError(422,"VALIDATION_FAILED",invalid);
 
       const [old] = await conn.query<RowDataPacket[]>(
-        "SELECT plan_id FROM shows WHERE show_id = ? FOR UPDATE",
+        "SELECT plan_id, layout_json FROM shows WHERE show_id = ? FOR UPDATE",
         [b.show.id],
       );
       if (old.length) {
@@ -172,6 +175,29 @@ plansRoute.put("/:planId", async (c) => {
                 "REVISION_CONFLICT",
                 "请保留已售票种及已使用的配额 " + id,
               );
+          }
+          /**
+           * 与 PC 预检一致，纯坐标调整由宿主允许。SDK 负责识别已售席位变更与站区缩容，
+           * 下方仍用数据库位置快照独立复核临时锁、预留、票价和容量。
+           */
+          const previous = checkedDocument(parseJson<Plan>(old[0].layout_json));
+          const protectedIds = used.filter(row => Number(row.sold) > 0).map(row => String(row.place_id));
+          const standing = new Set(previous.entities.filter(e => e.kind === "standing").map(e => e.id));
+          const minimum = new Map<string, number>();
+          for (const row of used) {
+            const id = String(row.place_id);
+            if (standing.has(id)) minimum.set(id, Number(row.sold) + Number(row.held));
+          }
+          const report = diffVenueDocuments(previous, doc, {
+            protectedSeatIds: protectedIds.filter(id => !standing.has(id)),
+            protectedEntityIds: protectedIds.filter(id => standing.has(id)),
+            minEntityCapacity: minimum,
+            ignoreMoved: true,
+          });
+          if (report.conflicts.length) {
+            throw new ApiError(409, "REVISION_CONFLICT", "不能删除或改变已售位置，或缩减已占用站区", {
+              placeIds: [...new Set(report.conflicts.map(item => item.id))],
+            });
           }
           const prevPlaces = await loadShowPlaces(conn, b.show.id);
           const { placeBandMap: prevBands } = await loadShowPricing(conn, b.show.id);

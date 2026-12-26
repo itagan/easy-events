@@ -81,6 +81,7 @@ import {
   splitRows,
   validate,
   type EditorTransaction,
+  type EditorCommand,
 } from "@itagan/venue-engine/core";
 import TemplatePicker from "./components/TemplatePicker/TemplatePicker.vue";
 import { createVenueTemplate } from "@ep/scenarios/templates";
@@ -557,31 +558,31 @@ function colorEnclosed() {
   if (!b) return;
   const hits = new Set(enclosed.value);
   const targets = ed.shapes.value;
-  edit(() => {
-    for (const { b: block, list } of targets) {
-      const overrides = { ...block.overrides };
-      let changed = false;
-      for (const s of list)
-        if (hits.has(s.id)) {
-          overrides[s.key] = { ...overrides[s.key], band: b.band };
-          changed = true;
-        }
-      if (changed) block.overrides = overrides;
+  const commands: EditorCommand[] = [];
+  for (const { b: block, list } of targets) {
+    const changes: Block["overrides"] = {};
+    for (const seat of list) {
+      if (hits.has(seat.id)) changes[seat.key] = { ...block.overrides[seat.key], band: b.band };
     }
-  });
+    if (Object.keys(changes).length) commands.push({ op: "overrides", blockId: block.id, changes });
+  }
+  ed.execute(commands);
   notify("已将区内 " + hits.size + " 座设为边界价位");
 }
 /**
  * 重置当前块所有座位的手动偏移量。
  */
 function resetOffsets() {
-  const picked = picks.value;
-  edit(() => {
-    for (const { b, s } of picked) {
-      const meta = b.overrides[s.key];
-      if (meta) delete meta.offset;
-    }
-  });
+  const byBlock = new Map<string, Record<string, Block["overrides"][string] | null>>();
+  for (const { b, s } of picks.value) {
+    if (!b.overrides[s.key]?.offset) continue;
+    const changes = byBlock.get(b.id) ?? {};
+    const meta = { ...b.overrides[s.key] };
+    delete meta.offset;
+    changes[s.key] = meta;
+    byBlock.set(b.id, changes);
+  }
+  ed.execute(Array.from(byBlock, ([blockId, changes]) => ({ op: "overrides", blockId, changes })));
 }
 
 /**
@@ -1306,15 +1307,16 @@ function setElevation(v: number | null | undefined) {
 function restoreSeats(key?: string) {
   const b = rowBlock.value;
   if (!b) return;
-  edit(() => {
-    for (const line of sampleNumbers.value)
-      for (const slot of line.removed) {
-        if (key && slot.key !== key) continue;
-        const meta = b.overrides[slot.key];
-        delete meta.removed;
-        if (!Object.keys(meta).length) delete b.overrides[slot.key];
-      }
-  });
+  const changes: Record<string, Block["overrides"][string] | null> = {};
+  for (const line of sampleNumbers.value) {
+    for (const slot of line.removed) {
+      if (key && slot.key !== key) continue;
+      const meta = { ...b.overrides[slot.key] };
+      delete meta.removed;
+      changes[slot.key] = Object.keys(meta).length ? meta : null;
+    }
+  }
+  ed.execute([{ op: "overrides", blockId: b.id, changes }]);
 }
 </script>
 <template>

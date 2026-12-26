@@ -21,7 +21,7 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   });
   const scene = instance as VueBindings<typeof instance>;
   const { redraw, clearHover, space } = scene;
-  const { preview, plan, shapes, tool, chosen } = ed;
+  const { preview, plan, shapes, tool } = ed;
   watch(preview, () => instance.toolkit.sync());
   watch([tool, ed.brush, ed.band, shapes, space, preview], clearHover);
   watch([ed.brush, ed.band], () => {
@@ -29,7 +29,7 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   });
   // createScene 已订阅 ed.on("change" | "selectionChange" | "areaChange")（含事务 preview/cancel），
   // 此处仅保留画布覆盖交互状态与调色板颜色变更的重绘监听，移除全排块标量签名拼接。
-  watch([shapes, chosen, preview], redraw, { deep: false });
+  watch(preview, redraw);
   watch(() => plan.value.bands.map((b) => b.color).join(","), redraw);
 
   onMounted(() => scene.mount(host.value!));

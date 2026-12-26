@@ -62,27 +62,31 @@ try {
   assert.ok(receipts[0].orderId);
   assert.ok(receipts.every((r) => r.orderId === receipts[0].orderId));
   const [[stock]] = await db.query(
-    "SELECT locked,sold FROM inventory_places WHERE show_id=?",
-    [id],
+    "SELECT locked,sold FROM inventory_places WHERE show_id=? AND place_id=?",
+    [id, seat.id],
   );
   assert.deepEqual([stock.locked, stock.sold], [0, 1]);
   console.log("50 claims, 49 conflicts, 10 order retries, 1 sale");
   const changed=structuredClone(plan);
   changed.areas[0].blocks=changed.areas[0].blocks.filter(b=>b.id!==seat.entityId);
-  const update=await app.request("/api/v1/plans/"+plan.id,{
-    method:"PUT",headers:{Authorization:"Bearer dev-pc","Content-Type":"application/json"},
-    body:JSON.stringify({plan:changed,revision:0,bindings:[{map:changed,show}]})
-  });
-  assert.equal(update.status,409);
-  assert.equal((await update.json()).code,"REVISION_CONFLICT");
+  /** 校验真实冲突对象，避免把无关的修订冲突当作位置保护成功。 */
+  async function rejectSave(next) {
+    const response = await app.request("/api/v1/plans/" + plan.id, {
+      method: "PUT",
+      headers: { Authorization: "Bearer dev-pc", "Content-Type": "application/json" },
+      body: JSON.stringify({plan: next, revision: 0, bindings: [{map: next, show}]}),
+    });
+    assert.equal(response.status, 409);
+    const conflict = await response.json();
+    assert.equal(conflict.code, "REVISION_CONFLICT");
+    assert.equal(conflict.currentRevision, undefined);
+    return conflict;
+  }
+  assert.deepEqual((await rejectSave(changed)).placeIds, [seat.id]);
   const members = toVenueDocument(plan)
     .seats.slice(1, 7)
     .map((s) => s.id);
-  for (const member of members)
-    await db.query(
-      "INSERT INTO inventory_places (show_id,place_id,kind) VALUES (?,?,'seat')",
-      [id, member],
-    );
+  /** syncShowSnapshot 已写入完整位置表，直接使用同一份库存。 */
   const items = members.map((placeId) => ({
     placeId,
     ticketId: "full",
@@ -105,6 +109,8 @@ try {
   await db.query("UPDATE locks SET expires_at=UTC_TIMESTAMP(3) WHERE lock_id=?", [quotaLock.lockId]);
   assert.equal(await remaining(), 1);
   console.log("Distinct seats compete for one remaining ticket, expiry restores only the lock");
+  /** 配额竞争已结束，后续整桌竞争不受该用例临时设置的余量影响。 */
+  await db.query("UPDATE show_tickets SET quota=NULL WHERE show_id=? AND ticket_id='full'", [id]);
   const setMode = (mode) =>
     db.query("UPDATE shows SET sale_groups_json=? WHERE show_id=?", [
       JSON.stringify([{ name: "六人桌", mode, members }]),
@@ -130,7 +136,7 @@ try {
   assert.equal(n, claims[0].status === 201 ? 2 : 6);
   console.log("Whole-only validation and mixed claims passed");
   const {block}=await import("@itagan/venue-engine/layout");
-  const zone=block("standing","后区",0,500,seat.styleId,{capacity:1});
+  const zone=block("standing","后区",0,500,seat.styleId,{capacity:2});
   plan.areas[0].blocks.push(zone);
   const conn2 = await db.getConnection();
   try {
@@ -143,6 +149,12 @@ try {
   } finally {
     conn2.release();
   }
+  assert.match((await rejectSave(plan)).message, /临时锁/);
+  await db.query("UPDATE inventory_places SET held=2 WHERE show_id=? AND place_id=?", [id, zone.id]);
+  const smaller = structuredClone(plan);
+  smaller.areas[0].blocks.at(-1).capacity = 1;
+  assert.deepEqual((await rejectSave(smaller)).placeIds, [zone.id]);
+  await db.query("UPDATE inventory_places SET held=1 WHERE show_id=? AND place_id=?", [id, zone.id]);
   const line={placeId:zone.id,qty:1,ticketId:"full"};
   const last=await Promise.all([1,2].map(n=>post("locks","standing-"+n,{revision:1,items:[line]})));
   assert.deepEqual(last.map(r=>r.status).sort(),[201,409]);

@@ -158,6 +158,9 @@ export function editor(
   }
   return {
     ...(core as VueBindings<typeof core>),
+    /** 展开对象会读取访问器，必须继续透传当前编辑修订和变化范围。 */
+    get geometryRevision() { return core.geometryRevision; },
+    get lastChange() { return core.lastChange; },
     open,
     dropArea,
     conflict,

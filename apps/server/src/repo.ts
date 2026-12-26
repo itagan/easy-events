@@ -128,7 +128,7 @@ export async function syncVenuePlaces(
       `INSERT INTO venue_places (
         plan_id, place_id, kind, floor_id, entity_id, name,
         row_label, seat_label, row_index, column_index,
-        aisle_before, accessible, companion, capacity
+        aisle_before, \`accessible\`, companion, capacity
       ) VALUES ?`,
       [rows],
     );
@@ -256,7 +256,7 @@ export async function syncShowSnapshot(
       `INSERT INTO show_places (
         show_id, place_id, kind, floor_id, entity_id, name,
         row_label, seat_label, row_index, column_index,
-        aisle_before, accessible, companion, capacity
+        aisle_before, \`accessible\`, companion, capacity
       ) VALUES ?`,
       [placeRows],
     );
@@ -457,7 +457,7 @@ export async function loadShowPlaces(
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT place_id, kind, floor_id, entity_id, name,
             row_label, seat_label, row_index, column_index,
-            aisle_before, accessible, companion, capacity
+            aisle_before, \`accessible\`, companion, capacity
      FROM show_places
      WHERE show_id = ?`,
     [showId],

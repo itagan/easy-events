@@ -34,6 +34,7 @@ export function useInventorySync(options: UseInventorySyncOptions) {
   let offSse: (() => void) | undefined;
   /** 已观测到的最新库存版本号，用于识别断档补拉 */
   let lastKnownStockVersion = 0;
+  let streamGeneration = 0;
 
   /**
    * 绑定指定场次的库存实时 SSE 推送流并处理断档刷新与被抢提示。
@@ -41,6 +42,7 @@ export function useInventorySync(options: UseInventorySyncOptions) {
    * @param showId 场次唯一标识
    */
   function bindInventoryStream(showId: string): void {
+    const generation = ++streamGeneration;
     offSse?.();
     offSse = undefined;
     sseConnected.value = false;
@@ -49,7 +51,9 @@ export function useInventorySync(options: UseInventorySyncOptions) {
     offSse = options.store.api.subscribeInventory(
       showId,
       (event) => {
+        if (generation !== streamGeneration || showId !== options.showId.value) return;
         const prevVersion = lastKnownStockVersion;
+        if (prevVersion && event.stockVersion <= prevVersion) return;
         if (event.stockVersion > lastKnownStockVersion) {
           lastKnownStockVersion = event.stockVersion;
         }
@@ -61,13 +65,15 @@ export function useInventorySync(options: UseInventorySyncOptions) {
           prevVersion > 0 && event.stockVersion > prevVersion + 1;
         if (hitSelected || versionGap || event.placeIds.length > 0) {
           void options.store.refreshInventory().then(() => {
-            if (hitSelected) {
+            if (generation === streamGeneration && hitSelected) {
               showToast("您选中的部分座位刚被他人抢走，请移除或重选");
             }
           });
         }
       },
       (connected) => {
+        if (generation !== streamGeneration) return;
+        if (connected && !sseConnected.value) void options.store.refreshInventory();
         sseConnected.value = connected;
       },
     );
@@ -127,6 +133,7 @@ export function useInventorySync(options: UseInventorySyncOptions) {
     document.removeEventListener("visibilitychange", handleVisibility);
     window.removeEventListener("online", handleOnline);
     window.removeEventListener("offline", handleOffline);
+    streamGeneration++;
     offSse?.();
     if (pollTimer) clearInterval(pollTimer);
   });

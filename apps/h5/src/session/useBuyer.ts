@@ -1,3 +1,4 @@
+import { createInventoryRefresh } from "./inventoryRefresh";
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
@@ -306,7 +307,22 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
   }
 
-  async function refreshInventory() {
+  const refresh = createInventoryRefresh(
+    () => JSON.stringify([sessionSeq, showId.value, revision.value]),
+    fetchInventory,
+  );
+
+  /**
+   * SSE、前台恢复和轮询共享在途请求。期间有变动时，最后补拉一次。
+   */
+  function refreshInventory() {
+    return refresh();
+  }
+
+  /**
+   * 只有当前场次和版本可接收响应。跳号或配置更新时重新拉取权威数据。
+   */
+  async function fetchInventory() {
     const request = ++refreshSeq;
     const seq = sessionSeq;
     const currentId = showId.value;
