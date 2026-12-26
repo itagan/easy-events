@@ -31,6 +31,7 @@ import Buyer from "../Buyer/Buyer.vue";
 import PreflightCard from "./components/PreflightCard/PreflightCard.vue";
 import BoxOfficeSettings from "./components/BoxOfficeSettings/BoxOfficeSettings.vue";
 import TicketTypesSection from "./components/TicketTypesSection/TicketTypesSection.vue";
+import BandMappingList from "./components/BandMappingList/BandMappingList.vue";
 import {
   officeShow,
   type Show,
@@ -262,17 +263,6 @@ async function drop(id: string) {
     return;
   for (const group of Object.values(show.value.links)) delete group[id];
   show.value.tickets = show.value.tickets.filter((t) => t.id !== id);
-}
-/**
- * 切换指定价位区与票种的售卖关联关系。
- *
- * @param b 价位区 ID
- * @param t 票种 ID
- */
-function link(b: string, t: string) {
-  const options = show.value.links[b];
-  if (Object.hasOwn(options, t)) delete options[t];
-  else options[t] = null;
 }
 /**
  * 将 Element Plus 输入框的可选数值归一化为 number 或 null。
@@ -521,61 +511,13 @@ onBeforeUnmount(() => {
               .join("、")
           }}
         </p>
-        <div class="zone" v-for="b in map.bands" :key="b.id">
-          <div class="row title">
-            <b :style="{ background: b.color }" /><strong>{{ b.name }}</strong
-            ><small
-              >{{ stats.counts[b.id] || 0 }} 座<span
-                v-if="stats.standing[b.id]"
-              >
-                · 站区 {{ stats.standing[b.id] }} 人</span
-              ></small
-            >
-            <span class="space" /><span
-              class="pill"
-              v-if="priceOptions(show, b.id).length"
-              >已关联 {{ priceOptions(show, b.id).length }} 种</span
-            ><span class="warn" v-else>未关联</span>
-          </div>
-          <div class="row link" v-for="t in show.tickets" :key="t.id">
-            <ElCheckbox
-              :aria-label="b.name + '关联' + t.name"
-              :model-value="Object.hasOwn(show.links[b.id], t.id)"
-              :label="t.name"
-              @change="link(b.id, t.id)"
-            />
-            <small>{{
-              Object.hasOwn(show.links[b.id], t.id) &&
-              show.links[b.id][t.id] !== null
-                ? "通常为 " + money(t.price)
-                : "原价 " + money(t.price)
-            }}</small
-            ><span class="space" />
-            <template v-if="Object.hasOwn(show.links[b.id], t.id)">
-              <span>分区价 ¥</span
-              ><ElInputNumber
-                size="small"
-                :controls="false"
-                class="price"
-                :min="0"
-                :step="0.01"
-                :aria-label="b.name + t.name + '分区价'"
-                :placeholder="String(t.price)"
-                :model-value="show.links[b.id][t.id] ?? undefined"
-                style="width: 90px"
-                @update:model-value="
-                  show.links[b.id][t.id] = nullableNumber($event)
-                "
-              /><button
-                v-if="show.links[b.id][t.id] !== null"
-                title="恢复使用票种原价"
-                @click="show.links[b.id][t.id] = null"
-              >
-                使用票种价格
-              </button> </template
-            ><small v-else>不参与销售</small>
-          </div>
-        </div>
+        <BandMappingList
+          :bands="map.bands"
+          :show="show"
+          :stats="stats"
+          :format-money="money"
+          :nullable-number="nullableNumber"
+        />
       </div>
       <div class="options">
         <PreflightCard
@@ -851,67 +793,11 @@ onBeforeUnmount(() => {
     gap: 7px;
   }
 
-  .zone {
-    background: white;
-    border-radius: 12px;
-    border: 1px solid #d9e5e3;
-    margin: 16px 0;
-    overflow: hidden;
-  }
-
-  .title,
-  .link {
-    padding: 12px 18px;
-    border-bottom: 1px solid #edf2f1;
-    min-height: 58px;
-  }
-
-  .title b,
   :deep(.filters b) {
     border-radius: 50%;
     height: 12px;
     width: 12px;
     flex-shrink: 0;
-  }
-
-  .link {
-    &:last-child {
-      border: 0;
-    }
-
-    label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 14px;
-      width: 32%;
-      margin: 0;
-      cursor: pointer;
-      overflow-wrap: anywhere;
-    }
-
-    input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-    }
-
-    .price {
-      width: 100px !important;
-    }
-
-    span,
-    small {
-      font-size: 13px;
-      white-space: nowrap;
-    }
-  }
-
-  .pill {
-    font-size: 12px;
-    color: #08665d;
-    background: #e4f5ef;
-    padding: 4px 9px;
-    border-radius: 5px;
   }
 
   :deep(.warn),

@@ -34,6 +34,7 @@ import Orders from "../Orders/Orders.vue";
 import PriceSheet from "./components/PriceSheet/PriceSheet.vue";
 import BuyerSeatList from "./components/BuyerSeatList/BuyerSeatList.vue";
 import CounterSaleFields from "./components/CounterSaleFields/CounterSaleFields.vue";
+import BuyerSuggestBar from "./components/BuyerSuggestBar/BuyerSuggestBar.vue";
 import { useBuyerViewer } from "./useBuyerViewer";
 import { balance, officeClosed, payable, type CounterSale } from "../sales";
 const preferred = defineModel<string>("preferred");
@@ -672,29 +673,12 @@ onBeforeUnmount(() => {
       />
     </div>
     <div class="basket" :inert="pending || !ready || !!stockError">
-      <div class="suggest" v-if="!review && !total">
-        <h3>推荐连座</h3>
-        <div class="row">
-          <button title="减少人数" :disabled="count <= 1" @click="count--">
-            <Minus /></button
-          ><ElInputNumber
-            size="small"
-            :controls="false"
-            aria-label="连座人数"
-            v-model="count"
-            :min="1"
-            :max="show.limit ?? undefined"
-            style="width: 56px"
-          /><button
-            title="增加人数"
-            :disabled="!!show.limit && count >= show.limit"
-            @click="count++"
-          >
-            <Plus /></button
-          ><button class="outline" @click="suggest">查找连座</button>
-        </div>
-        <p>优先靠近舞台，不跨排、过道和价位区。</p>
-      </div>
+      <BuyerSuggestBar
+        v-if="!review && !total"
+        v-model:count="count"
+        :limit="show.limit"
+        @suggest="suggest"
+      />
       <div class="summary">
         <h3>
           {{ review ? (remote ? "订单明细" : "模拟订单明细") : "已选票座"
