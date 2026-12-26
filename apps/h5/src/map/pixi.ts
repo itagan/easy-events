@@ -148,6 +148,13 @@ export function attachMap(
       profile: "compact",
       renderProfile: "auto",
       minHitRadiusPx: 12,
+      /**
+       * 普通座号跨过细节阈值会触发座位块重绘。默认让阈值高于所有可达倍率，
+       * 保留排号、无障碍与选中标记。auto 沿用 SDK 的默认阈值。
+       */
+      lod: import.meta.env.VITE_H5_SEAT_NUMBERS === "auto"
+        ? undefined
+        : { detailLabelMinScale: Number.MAX_VALUE },
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
       isSelectableArea: (entity) => entity.kind === "standing",
