@@ -489,7 +489,7 @@ async function handleSimClaim() {
 
     <template v-else-if="store.document && store.show && store.places">
       <div class="controls-bar">
-        <div class="floor-tabs">
+        <div v-if="!showMacroOverview" class="floor-tabs">
           <button
             v-if="store.show.mode === 'zone-first'"
             type="button"

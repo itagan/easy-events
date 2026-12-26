@@ -24,7 +24,7 @@ export function sample(): Plan {
         continue;
       }
       blocks.push(
-        block("rows", section, side * 195, -90 - Math.abs(side) * 15, "0", {
+        block("rows", section, side * 212, -90 - Math.abs(side) * 15, "0", {
           rows: 4,
           cols: side ? 8 : 10,
           rotation: -side * 9,
@@ -34,7 +34,7 @@ export function sample(): Plan {
         }),
       );
       blocks.push(
-        block("rows", section, side * 224, 67 - Math.abs(side) * 20, "1", {
+        block("rows", section, side * 246, 67 - Math.abs(side) * 20, "1", {
           rows: 7,
           cols: side ? 9 : 12,
           rotation: -side * 10,
@@ -46,7 +46,7 @@ export function sample(): Plan {
       );
       if (side) {
         blocks.push(
-          block("rows", side < 0 ? "左侧席" : "右侧席", side * 406, -14, "1", {
+          block("rows", side < 0 ? "左侧席" : "右侧席", side * 424, -14, "1", {
             cols: 5,
             rows: 6,
             rotation: -side * 29,

@@ -467,8 +467,9 @@ const dynamicMap = computed(() => {
 
 .zone-card-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px 5px;
   font-size: 10px;
   color: #6b7280;
 }
@@ -481,8 +482,7 @@ const dynamicMap = computed(() => {
 }
 
 .zone-floor {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
   white-space: nowrap;
 }
 

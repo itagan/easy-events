@@ -1793,7 +1793,7 @@ function restoreSeats(key?: string) {
                   :model-value="
                     mode === 'fan' ? rowBlock.fanAngle || 90 : rowBlock.curve
                   "
-                  @input="
+                  @update:model-value="
                     (v) =>
                       rowBlock &&
                       live(
@@ -1823,14 +1823,15 @@ function restoreSeats(key?: string) {
                 </p>
                 <div v-if="mode === 'fan'" class="join-stand">
                   <label
-                    >拼接间隔 (°)<ElInputNumber
+                    ><span>拼接间隔 (°)</span
+                    ><ElInputNumber
                       size="small"
                       controls-position="right"
                       :min="0"
                       :max="180"
                       :step="0.5"
                       v-model="seam"
-                      style="width: 100%"
+                      style="width: 92px; flex-shrink: 0"
                   /></label>
                   <div>
                     <button @click="join(-1)">↶ 逆时针拼接</button

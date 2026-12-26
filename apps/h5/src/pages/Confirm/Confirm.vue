@@ -394,7 +394,7 @@ async function handleSubmit() {
         </div>
       </section>
 
-      <div style="height: 16px" />
+      <div style="height: 96px" />
     </div>
 
     <footer class="confirm-bar safe-bottom">

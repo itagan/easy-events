@@ -36,7 +36,7 @@
 }
 
 .swatch-open {
-  background: #e98549;
+  background: linear-gradient(135deg, #e98549 0%, #248d86 50%, #778bd1 100%);
 }
 
 .swatch-selected {

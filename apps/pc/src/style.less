@@ -858,15 +858,16 @@ aside select {
     height: 44px;
   }
 }
+.angle-strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
 .angle-value {
-  width: 65px;
-  margin-right: 3px;
+  width: 68px;
   font: inherit;
   color: inherit;
-  text-align: center;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 .ruled .ink,
 .ruled .repeat {
@@ -929,8 +930,9 @@ nav .snap {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  white-space: nowrap;
 }
-.join-stand input {
+.join-stand > label > input {
   width: 70px;
   padding: 5px;
   border: 1px solid var(--line);

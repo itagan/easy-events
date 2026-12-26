@@ -33,8 +33,18 @@ const emit = defineEmits<PriceSheetEmits>();
       </tbody>
     </table>
     <p v-for="t in show.tickets" :key="t.id" class="ticket-desc">
-      {{ t.name }} {{ t.description }}
-      {{ t.perOrder ? "每单限 " + t.perOrder + " 张" : "" }}
+      <strong>{{ t.name }}</strong>
+      <span>
+        ·
+        {{
+          [
+            t.description?.trim(),
+            t.perOrder ? "每单限 " + t.perOrder + " 张" : "",
+          ]
+            .filter(Boolean)
+            .join(" · ") || "不限张数"
+        }}
+      </span>
     </p>
   </Sheet>
 </template>

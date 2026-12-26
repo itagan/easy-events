@@ -148,14 +148,20 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
   }
   if (options?.minClearanceMeters != null && options.minClearanceMeters > 0) {
     const entityById = new Map(doc.entities.map((e) => [e.id, e]));
+    const bandNameById = new Map(plan.bands.map((b) => [b.id, b.name]));
+    const formatEntityLabel = (e?: (typeof doc.entities)[number]) => {
+      const base = e?.name?.trim() || entityFallbackName(e?.kind);
+      const band = e?.styleId ? bandNameById.get(e.styleId) : undefined;
+      return band ? `${base}（${band}）` : base;
+    };
     const volumes = toSpatialVolumes(doc.entities);
     const clearanceIssues = checkClearance(volumes, options.minClearanceMeters);
     for (const issue of clearanceIssues) {
       const a = entityById.get(issue.aId);
       const b = entityById.get(issue.bId);
       const floor = plan.areas.findIndex((area) => area.id === (issue.floorId ?? a?.floorId));
-      const aName = a?.name?.trim() || entityFallbackName(a?.kind);
-      const bName = b?.name?.trim() || entityFallbackName(b?.kind);
+      const aName = formatEntityLabel(a);
+      const bName = formatEntityLabel(b);
       findings.push({
         message: `净距提示 · ${aName} 与 ${bName} 间距 ${issue.gap.toFixed(2)}m（建议 ≥ ${issue.minGap.toFixed(2)}m）`,
         floor,
