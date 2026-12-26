@@ -73,17 +73,29 @@ const recCount = ref(2);
 const maxRecCount = computed(() => Math.min(8, Math.max(1, store.show?.limit ?? 8)));
 
 watch(
-  [showIdParam, () => route.query.bundle] as const,
-  async ([id, bundle]) => {
+  [showIdParam, () => route.query.bundle, () => route.query.b] as const,
+  async ([id, bundle, shortId]) => {
     mapReady.value = false;
     webglError.value =
       route.query.mockFailWebgl === "1"
         ? "WebGL 初始化受限"
         : null;
     store.fallbackListMode = !!webglError.value;
-    if (typeof bundle === "string" && bundle.length > 0) {
+    let resolvedBundle = typeof bundle === "string" ? bundle : "";
+    if (!resolvedBundle && typeof shortId === "string" && shortId.length > 0) {
       try {
-        const res = await store.importBundleFromParam(bundle);
+        const resp = await fetch(`/__bundle?id=${encodeURIComponent(shortId)}`);
+        if (resp.ok) {
+          const data = (await resp.json()) as { bundle?: string };
+          if (data.bundle) resolvedBundle = data.bundle;
+        }
+      } catch {
+        // Ignore relay errors and fall back
+      }
+    }
+    if (resolvedBundle.length > 0) {
+      try {
+        const res = await store.importBundleFromParam(resolvedBundle);
         if (res?.overlapWarnings.length) {
           showToast(res.overlapWarnings[0]);
         }

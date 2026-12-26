@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import QRCode from "qrcode";
 import {
   ElAlert,
   ElButton,
@@ -18,9 +20,63 @@ import PreflightList from "../../tickets/PreflightList/PreflightList.vue";
 import type { H5ExportDialogEmits, H5ExportDialogProps } from "./type";
 
 /** 组件外部传入属性 */
-defineProps<H5ExportDialogProps>();
+const props = defineProps<H5ExportDialogProps>();
 /** 组件对外派发事件 */
 const emit = defineEmits<H5ExportDialogEmits>();
+
+const qrDataUrl = ref("");
+const qrShortUrl = ref("");
+const qrError = ref("");
+const isLoopbackOrigin = computed(() =>
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(props.origin.trim()),
+);
+
+async function resolveQrTargetUrl(fullUrl: string): Promise<string> {
+  const hashIdx = fullUrl.indexOf("#");
+  const queryMatch = fullUrl.match(/[?&]bundle=([^&]+)/);
+  if (hashIdx > 0 && queryMatch) {
+    const baseOrigin = fullUrl.slice(0, hashIdx).replace(/\/$/, "");
+    const routePath = fullUrl.slice(hashIdx).split("?")[0];
+    try {
+      const resp = await fetch(`${baseOrigin}/__bundle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bundle: decodeURIComponent(queryMatch[1]) }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as { id?: string };
+        if (data.id) {
+          return `${baseOrigin}/${routePath}?b=${encodeURIComponent(data.id)}`;
+        }
+      }
+    } catch {
+      // Fallback to full URL when dev relay is unavailable
+    }
+  }
+  return fullUrl;
+}
+
+watch(
+  () => props.url,
+  async (url) => {
+    qrDataUrl.value = "";
+    qrShortUrl.value = "";
+    qrError.value = "";
+    if (!url) return;
+    const qrTarget = await resolveQrTargetUrl(url);
+    if (qrTarget !== url) qrShortUrl.value = qrTarget;
+    try {
+      qrDataUrl.value = await QRCode.toDataURL(qrTarget, {
+        errorCorrectionLevel: qrTarget.length < 200 ? "M" : "L",
+        margin: 3,
+        width: 360,
+      });
+    } catch {
+      qrError.value = `链接体积超出二维码容量上限（${(url.length / 1024).toFixed(1)} KB > 2.9 KB），请复制链接或下载 JSON 导入 H5`;
+    }
+  },
+  { immediate: true },
+);
 
 /**
  * 切换关联场次后同步索引并触发重新构建。
@@ -140,7 +196,7 @@ function handleTargetChange(value: "seats" | "detail"): void {
               data-testid="h5-export-url"
               style="flex: 1"
             />
-            <ElButton size="small" @click="emit('copy', url, '试选链接')">
+            <ElButton size="small" @click="emit('copy', qrShortUrl || url, '试选链接')">
               复制链接
             </ElButton>
             <a
@@ -151,6 +207,29 @@ function handleTargetChange(value: "seats" | "detail"): void {
             >
               在 H5 打开
             </a>
+          </div>
+          <div class="qr-card" data-testid="h5-export-qr">
+            <img
+              v-if="qrDataUrl"
+              :src="qrDataUrl"
+              alt="H5 试选二维码"
+              class="qr-img"
+            />
+            <div class="qr-info">
+              <div class="qr-title">手机扫码实机验证</div>
+              <p v-if="qrError" class="qr-warn">{{ qrError }}</p>
+              <template v-else>
+                <p class="qr-desc">
+                  使用手机相机或微信扫描左侧二维码，即可直接打开当前场馆的 H5 选座页面。
+                </p>
+                <p v-if="qrShortUrl" class="qr-short">
+                  已启用局域网短码（{{ qrShortUrl }}）
+                </p>
+                <p v-if="isLoopbackOrigin" class="qr-warn">
+                  当前「H5 预览地址」为本机回环地址，手机扫码前请先改为本机局域网 IP（例如 http://&lt;局域网IP&gt;:5181）。
+                </p>
+              </template>
+            </div>
           </div>
         </div>
 
@@ -267,5 +346,57 @@ function handleTargetChange(value: "seats" | "detail"): void {
 .copied-tip {
   font-size: 12px;
   color: #10b981;
+}
+
+.qr-card {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.qr-img {
+  width: 176px;
+  height: 176px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  image-rendering: pixelated;
+}
+
+.qr-short {
+  margin: 0;
+  color: #059669;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.qr-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.qr-title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.qr-desc {
+  margin: 0;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.qr-warn {
+  margin: 0;
+  color: #b45309;
+  line-height: 1.5;
 }
 </style>
