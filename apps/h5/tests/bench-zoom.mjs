@@ -322,21 +322,22 @@ function summarize(samples) {
 
 const root = await mkdtemp(join(tmpdir(), "h5-zoom-"));
 const servers = {};
-const results = { auto: [], off: [] };
+const results = { settle: [], auto: [], never: [] };
 const pixelAudit = {};
 let browser;
 try {
   for (const mode of Object.keys(results)) servers[mode] = await start(mode, root);
   browser = await chromium.launch({ channel: "chrome" });
   for (let i = 0; i < 5; i++) {
-    for (const mode of i % 2 ? ["off", "auto"] : ["auto", "off"]) {
+    const order = i % 2 ? ["never", "auto", "settle"] : ["settle", "auto", "never"];
+    for (const mode of order) {
       const screenshot = i === 0 ? `test-results/zoom-${mode}.png` : undefined;
       const measured = await measure(browser, servers[mode], screenshot, i === 0);
       results[mode].push(measured.samples);
       if (i === 0) pixelAudit[mode] = measured.pixels;
     }
   }
-  const restore = await verifyZoomRestore(browser, servers.auto);
+  const restore = await verifyZoomRestore(browser, servers.settle);
   const rows = Object.entries(results).flatMap(([mode, runs]) =>
     [0, 1].map((i) => ({ mode, tap: i + 1, ...summarize(runs.map((run) => run[i])) })),
   );
@@ -344,22 +345,27 @@ try {
   console.table(rows);
   console.log("=== COMPOSITED PIXEL AUDIT (unselected normal seat digit region) ===");
   console.table([
+    { case: "settle", ...pixelAudit.settle },
     { case: "auto", ...pixelAudit.auto },
-    { case: "off", ...pixelAudit.off },
-    { case: "auto-restore-before", ...restore.before },
-    { case: "auto-restore-after", ...restore.after },
+    { case: "never", ...pixelAudit.never },
+    { case: "settle-restore-before", ...restore.before },
+    { case: "settle-restore-after", ...restore.after },
   ]);
   assert.ok(
-    pixelAudit.auto.contrastPixels > pixelAudit.off.contrastPixels + 10,
-    `auto 模式下未选普通席数字区域未检测到显著像素对比 (auto=${pixelAudit.auto.contrastPixels}, off=${pixelAudit.off.contrastPixels})`,
+    pixelAudit.settle.contrastPixels > pixelAudit.never.contrastPixels + 10,
+    `settle 模式下未选普通席数字区域未检测到显著像素对比 (settle=${pixelAudit.settle.contrastPixels}, never=${pixelAudit.never.contrastPixels})`,
   );
   assert.ok(
-    restore.after.contrastPixels > pixelAudit.off.contrastPixels + 10,
-    `auto 模式下缩小再放大后座号未恢复 (after=${restore.after.contrastPixels}, off=${pixelAudit.off.contrastPixels})`,
+    pixelAudit.auto.contrastPixels > pixelAudit.never.contrastPixels + 10,
+    `auto 模式下未选普通席数字区域未检测到显著像素对比 (auto=${pixelAudit.auto.contrastPixels}, never=${pixelAudit.never.contrastPixels})`,
   );
   assert.ok(
-    pixelAudit.off.contrastPixels <= 2,
-    `off 模式下未选普通席数字区域仍存在异常高对比像素 (${pixelAudit.off.contrastPixels})`,
+    restore.after.contrastPixels > pixelAudit.never.contrastPixels + 10,
+    `settle 模式下缩小再放大后座号未恢复 (after=${restore.after.contrastPixels}, never=${pixelAudit.never.contrastPixels})`,
+  );
+  assert.ok(
+    pixelAudit.never.contrastPixels <= 2,
+    `never 模式下未选普通席数字区域仍存在异常高对比像素 (${pixelAudit.never.contrastPixels})`,
   );
 } finally {
   await browser?.close();

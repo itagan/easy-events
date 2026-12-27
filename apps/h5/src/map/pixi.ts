@@ -144,17 +144,27 @@ export function attachMap(
     const { createSceneViewer } = await import("@itagan/venue-engine/profiles");
     if (disposed) return;
     const normalized = migrateVenueDocument(doc);
+    const seatNumberEnv = import.meta.env.VITE_H5_SEAT_NUMBERS;
+    /**
+     * 基于 RC.1 实测结果，默认采用 deferDetailDuringTransition + seatLabelPolicy: "settle"：
+     * 动画与手势期间保持概览/隐藏普通座号以确保 60 FPS，停稳后自然恢复座号显示。
+     * 可通过 VITE_H5_SEAT_NUMBERS=auto|settle|never（兼容 off）按部署需要切换。
+     */
+    const seatLabelPolicy =
+      seatNumberEnv === "auto"
+        ? "auto"
+        : seatNumberEnv === "never" || seatNumberEnv === "off"
+          ? "never"
+          : "settle";
     const current: Viewer = createSceneViewer(normalized, {
       profile: "compact",
       renderProfile: "auto",
       minHitRadiusPx: 12,
-      /**
-       * 普通座号跨过细节阈值会触发座位块重绘。默认让阈值高于所有可达倍率，
-       * 保留排号、无障碍与选中标记。auto 沿用 SDK 的默认阈值。
-       */
-      lod: import.meta.env.VITE_H5_SEAT_NUMBERS === "auto"
-        ? undefined
-        : { detailLabelMinScale: Number.MAX_VALUE },
+      lod: {
+        deferDetailDuringTransition: true,
+        seatLabelPolicy,
+        detailLabelMinScale: 1.65,
+      },
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: { labelMode: onMarkers ? "external" : "canvas" },
       isSelectableArea: (entity) => entity.kind === "standing",
