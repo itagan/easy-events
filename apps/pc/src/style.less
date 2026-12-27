@@ -125,8 +125,8 @@ i:where(:not(.el-icon)) {
 }
 .editor > header .outline,
 .editor > header .primary {
-  padding: 0 16px;
-  height: 36px;
+  padding: 0 14px;
+  height: 34px;
 }
 .primary,
 .primary:hover:not(:disabled) {
@@ -212,7 +212,7 @@ hr {
   margin: 0 2px;
 }
 aside {
-  width: clamp(284px, 22.5vw, 334px);
+  width: clamp(268px, 20vw, 296px);
   border-left: 1px solid var(--line);
   overflow: auto;
   scroll-padding-bottom: 72px;
@@ -294,7 +294,7 @@ b {
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 12px;
+  gap: 8px 12px;
 }
 .placeholder {
   color: #8a8595;
@@ -386,8 +386,8 @@ body {
   margin-right: 5px;
 }
 .editor > header {
-  height: 64px;
-  padding: 0 22px;
+  height: 52px;
+  padding: 0 20px;
 }
 .name {
   border: 0;
@@ -413,9 +413,13 @@ button:where(:not([class^="el-"])),
   background: #065349;
 }
 nav {
-  padding: 0 24px;
+  height: 42px;
+  padding: 0 20px;
   gap: 9px;
   color: #526664;
+}
+nav button {
+  height: 30px;
 }
 nav .active {
   color: var(--purple);
@@ -534,7 +538,7 @@ h3 .lucide {
   width: 17px;
 }
 aside section {
-  padding: 22px;
+  padding: 18px;
 }
 p {
   color: #647371;
@@ -765,6 +769,42 @@ aside select {
   background: #dff3ec;
   color: #08665d;
   box-shadow: inset 0 0 0 1px #76bcb1;
+}
+.seat-panel {
+  h3 {
+    margin-bottom: 14px;
+  }
+  .seat-hint {
+    margin: 10px 0 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #647371;
+  }
+  .seat-reset {
+    margin-top: 12px;
+  }
+  .seat-summary {
+    display: grid;
+    gap: 4px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    strong {
+      font-size: 15px;
+      line-height: 1.35;
+      color: #203636;
+    }
+    .seat-meta {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #647371;
+    }
+  }
+  .seat-actions {
+    margin-top: 14px;
+    gap: 8px 10px;
+  }
 }
 .slider-line {
   display: flex;
@@ -1014,6 +1054,49 @@ body {
   width: 100%;
   margin-top: 6px;
 }
+.editor aside {
+  .field,
+  .el-input:not(.el-input--small) .el-input__wrapper,
+  .el-input-number:not(.el-input-number--small),
+  .el-select .el-select__wrapper {
+    height: 34px;
+    min-height: 34px;
+    border-radius: 7px;
+  }
+  .el-input-number:not(.el-input-number--small) {
+    line-height: 32px;
+    .el-input,
+    .el-input__wrapper {
+      height: 100%;
+    }
+    .el-input-number__increase {
+      border-radius: 0 7px 0 0;
+    }
+    .el-input-number__decrease {
+      border-radius: 0 0 7px 0;
+    }
+  }
+  .el-input-number.is-controls-right {
+    .el-input-number__increase,
+    .el-input-number__decrease {
+      height: calc(50% - 1px);
+    }
+  }
+}
+@media (max-height: 790px) {
+  .editor aside {
+    .field,
+    .el-input:not(.el-input--small) .el-input__wrapper,
+    .el-input-number:not(.el-input-number--small),
+    .el-select .el-select__wrapper {
+      height: 31px;
+      min-height: 31px;
+    }
+    .el-input-number:not(.el-input-number--small) {
+      line-height: 29px;
+    }
+  }
+}
 .fill-link {
   display: flex;
   align-items: center;
@@ -1033,20 +1116,38 @@ body {
 .number-list {
   margin: 10px 0;
   font-size: 13px;
-}
-.number-list summary {
-  cursor: pointer;
-  line-height: 1.6;
-}
-.number-list > div {
-  max-height: 155px;
-  overflow: auto;
-  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
   background: #f3f8f7;
-  border-radius: 6px;
-}
-.number-list p {
-  margin: 4px 0;
+  overflow: hidden;
+  --el-collapse-border-color: var(--line);
+  --el-collapse-header-bg-color: transparent;
+  --el-collapse-content-bg-color: transparent;
+  .el-collapse-item__header {
+    height: auto;
+    min-height: 36px;
+    line-height: 1.45;
+    padding: 6px 12px;
+    color: #203636;
+  }
+  .el-collapse-item__wrap {
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  .el-collapse-item__content {
+    padding: 6px 12px 8px;
+    max-height: 155px;
+    overflow: auto;
+  }
+  p {
+    margin: 4px 0;
+    color: #203636;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .el-collapse-item__header .row-preview {
+    padding-right: 8px;
+  }
 }
 .ink-list div button.remove-band {
   min-width: 26px;

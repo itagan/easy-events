@@ -1872,7 +1872,6 @@ function restoreSeats(key?: string) {
                 <div class="pair">
                   <label
                     >排数<ElInputNumber
-                      size="small"
                       controls-position="right"
                       :min="1"
                       :max="100"
@@ -1882,7 +1881,6 @@ function restoreSeats(key?: string) {
                   /></label>
                   <label
                     >首排座数<ElInputNumber
-                      size="small"
                       controls-position="right"
                       :min="1"
                       :max="150"
@@ -2017,7 +2015,7 @@ function restoreSeats(key?: string) {
           </div>
           <p>悬停预览范围，按住拖动上色。Alt 点击取色，每笔可撤销。</p>
         </section>
-        <section v-else-if="tool === 'seat'">
+        <section v-else-if="tool === 'seat'" class="seat-panel">
           <h3>
             <Armchair />编辑座位<span class="space" /><button @click="choose()">
               <X />
@@ -2031,28 +2029,30 @@ function restoreSeats(key?: string) {
               拖动座位
             </button>
           </div>
-          <p v-if="seatMove">
+          <p v-if="seatMove" class="seat-hint">
             拖动选区微调位置，Shift
             限制方向。与其他座位或设施重叠时保留上一个有效位置。
           </p>
           <button
-            class="outline wide"
+            class="outline wide seat-reset"
             v-if="picks.some((o) => o.b.overrides[o.s.key]?.offset)"
             @click="resetOffsets"
           >
             恢复座位原位
           </button>
-          <strong>已选 {{ picks.length }} 个座位</strong>
-          <p>
-            {{ area.name }} ·
-            {{ picks.length ? selectedName : "点击或框选座位" }}
-          </p>
-          <p v-if="picks.length === 1">
-            {{ picks[0].b.section || picks[0].b.name }} ·
-            {{ picks[0].s.row ? picks[0].s.row + " 排" : "" }}
-            {{ picks[0].s.num }} 座
-          </p>
-          <div v-if="picks.length" class="pair">
+          <div class="seat-summary">
+            <strong>已选 {{ picks.length }} 个座位</strong>
+            <p class="seat-meta">
+              {{ area.name }} ·
+              {{ picks.length ? selectedName : "点击或框选座位" }}
+            </p>
+            <p v-if="picks.length === 1" class="seat-meta">
+              {{ picks[0].b.section || picks[0].b.name }} ·
+              {{ picks[0].s.row ? picks[0].s.row + " 排" : "" }}
+              {{ picks[0].s.num }} 座
+            </p>
+          </div>
+          <div v-if="picks.length" class="pair seat-actions">
             <button
               v-for="scope in expansions"
               :key="scope.value"
@@ -2218,7 +2218,6 @@ function restoreSeats(key?: string) {
           <template v-if="current.kind === 'text'"
             ><label>字号</label
             ><ElInputNumber
-              size="small"
               controls-position="right"
               aria-label="字号"
               :min="8"
@@ -2231,7 +2230,6 @@ function restoreSeats(key?: string) {
             <div v-for="f in fields" :key="f[0]">
               <label>{{ f[1] }}</label
               ><ElInputNumber
-                size="small"
                 controls-position="right"
                 :aria-label="f[1]"
                 :step="['rise', 'z', 'rotation'].includes(f[0]) ? 0.01 : 1"
@@ -2425,7 +2423,6 @@ function restoreSeats(key?: string) {
             </ElSelect>
             <label
               >本层标高 (m)<ElInputNumber
-                size="small"
                 controls-position="right"
                 :step="0.1"
                 :model-value="area.elevation"
@@ -2434,7 +2431,6 @@ function restoreSeats(key?: string) {
             /></label>
             <label
               >整层排数<ElInputNumber
-                size="small"
                 controls-position="right"
                 :min="1"
                 :max="100"
@@ -2445,7 +2441,6 @@ function restoreSeats(key?: string) {
             /></label>
             <label
               >整层逐排升高 (m)<ElInputNumber
-                size="small"
                 controls-position="right"
                 :step="0.01"
                 :min="0"
@@ -2506,7 +2501,6 @@ function restoreSeats(key?: string) {
           />
           <label>楼层标高 (m)</label>
           <ElInputNumber
-            size="small"
             controls-position="right"
             :step="0.1"
             aria-label="楼层标高 (m)"
