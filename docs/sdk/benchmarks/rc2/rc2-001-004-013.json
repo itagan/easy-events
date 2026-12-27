@@ -1,0 +1,91 @@
+{
+  "version": "0.39.0-rc.2",
+  "ee004": [
+    {
+      "case": "plain_plan_create",
+      "pass": true,
+      "detail": "seats=24"
+    },
+    {
+      "case": "proxy_plan_create",
+      "pass": true,
+      "detail": "VenueError(INVALID_ARGUMENT): 投影需要可克隆数据，请先解包 Proxy"
+    },
+    {
+      "case": "nested_proxy_plan_create",
+      "pass": true,
+      "detail": "VenueError(INVALID_ARGUMENT): 投影需要可克隆数据，请先解包 Proxy"
+    },
+    {
+      "case": "replace_proxy_block",
+      "pass": true,
+      "detail": "VenueError(INVALID_ARGUMENT): 投影需要可克隆数据，请先解包 Proxy"
+    },
+    {
+      "case": "replace_mixed_array",
+      "pass": true,
+      "detail": "VenueError(INVALID_ARGUMENT): 投影需要可克隆数据，请先解包 Proxy"
+    },
+    {
+      "case": "doc_preserved_after_failed_replace",
+      "pass": true,
+      "detail": "identical reference preserved"
+    },
+    {
+      "case": "valid_replace_retry_succeeds",
+      "pass": true,
+      "detail": "retry OK"
+    },
+    {
+      "case": "stale_base_conflict",
+      "pass": true,
+      "detail": "VenueError(CONFLICT): 投影冲突"
+    }
+  ],
+  "ee001": [
+    {
+      "case": "EE-SDK-014_rapid_taps_3_distinct_seats",
+      "pass": true,
+      "detail": {
+        "expected": [
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-2",
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-3",
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-4"
+        ],
+        "actual": [
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-2",
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-3",
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-4"
+        ]
+      }
+    },
+    {
+      "case": "EE-SDK-001_longPress_during_anim_then_click_other_seat",
+      "pass": true,
+      "detail": {
+        "lpCount": 1,
+        "pickAfterLp": 0,
+        "afterOther": [
+          "762dd28e-3618-4e25-b1c1-3febb2dd2d15/0-2"
+        ]
+      }
+    },
+    {
+      "case": "EE-SDK-001_drag_interrupts_anim",
+      "pass": true,
+      "detail": {
+        "zBefore": 152,
+        "zAfter": 174
+      }
+    },
+    {
+      "case": "EE-SDK-001_wheel_interrupts_anim",
+      "pass": true,
+      "detail": {
+        "zMid": 182,
+        "zEnd": 182
+      }
+    }
+  ],
+  "fixedLabelOk": true
+}

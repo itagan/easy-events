@@ -1,0 +1,62 @@
+{
+  "version": "0.39.0-rc.2",
+  "pageErrors": [],
+  "unhandled": [],
+  "results": [
+    {
+      "scenario": "1_hit_test_immediately_after_onComplete",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "2_select_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "3_deselect_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "4_sold_patch_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "5_batch_100_update_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "6_palette_switch_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "7_floor_switch_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "8_rezoom_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "9_fit_reset_during_recovery",
+      "pass": true,
+      "detail": "OK"
+    },
+    {
+      "scenario": "10_destroy_remount_during_recovery",
+      "pass": true,
+      "detail": "postDestroyPaints=0, canvasDuring=1"
+    },
+    {
+      "scenario": "11_single_seat_patch_minimal_repaint",
+      "pass": true,
+      "detail": "OK"
+    }
+  ]
+}

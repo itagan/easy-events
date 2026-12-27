@@ -166,7 +166,10 @@ export function attachMap(
         detailLabelMinScale: 1.65,
       },
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
-      markers: { labelMode: onMarkers ? "external" : "canvas" },
+      markers: {
+        labelMode: onMarkers ? "external" : "canvas",
+        seatPlacement: "auto",
+      },
       isSelectableArea: (entity) => entity.kind === "standing",
       labels: createViewerLabels("演出选座画布"),
     });
