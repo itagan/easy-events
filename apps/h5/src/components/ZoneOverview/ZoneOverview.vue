@@ -229,6 +229,7 @@ const dynamicMap = computed(() => {
       </div>
 
       <div v-if="!hideFloorPills && floors.length > 1" class="floor-pills">
+        <span class="floor-pills-label">图面：</span>
         <button
           type="button"
           class="floor-pill"
@@ -377,10 +378,17 @@ const dynamicMap = computed(() => {
 
 .floor-pills {
   display: flex;
+  align-items: center;
   gap: 6px;
   margin-bottom: 8px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.floor-pills-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #6b7280;
 }
 
 .floor-pills::-webkit-scrollbar {

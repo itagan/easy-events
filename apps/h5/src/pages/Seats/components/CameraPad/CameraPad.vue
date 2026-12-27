@@ -61,10 +61,11 @@ const emit = defineEmits<CameraPadEmits>();
   height: 44px;
   border-radius: 12px;
   border: 1px solid #e5e7eb;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(6px);
   font-size: 17px;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
   cursor: pointer;
 }
 
