@@ -155,7 +155,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="seat-map-host" data-testid="seat-map-host">
+  <div
+    class="seat-map-host"
+    data-testid="seat-map-host"
+    @contextmenu.prevent
+  >
     <div ref="hostEl" class="seat-map-surface"></div>
     <span
       v-for="marker in markers"
@@ -196,12 +200,18 @@ defineExpose({
   overflow: hidden;
   position: relative;
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   background: #eef1f6;
 }
 
 .seat-map-surface {
   position: absolute;
   inset: 0;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .selection-marker {
   position: absolute;
@@ -218,5 +228,8 @@ defineExpose({
   display: block;
   max-width: 100%;
   max-height: 100%;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 </style>
