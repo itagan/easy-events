@@ -1,0 +1,94 @@
+{
+  "timestamp": "2026-12-28T11:49:46.409Z",
+  "sdkVersion": "0.41.0",
+  "passed": 7,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Installed @itagan/venue-engine is exact 0.41.0",
+      "pass": true,
+      "detail": {
+        "version": "0.41.0"
+      }
+    },
+    {
+      "name": "createPlanProjection rejects Vue reactive Proxy directly",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "message": "投影需要可克隆数据，请先解包 Proxy"
+      }
+    },
+    {
+      "name": "createEditorProjection parity (theater, with namespace & legacy no-namespace)",
+      "pass": true,
+      "detail": {
+        "seatCount": 39,
+        "staleSaveMarked": false,
+        "editBaseChanged": true
+      }
+    },
+    {
+      "name": "createEditorProjection parity (cinema, with namespace & legacy no-namespace)",
+      "pass": true,
+      "detail": {
+        "seatCount": 75,
+        "staleSaveMarked": false,
+        "editBaseChanged": true
+      }
+    },
+    {
+      "name": "createEditorProjection parity (concert, with namespace & legacy no-namespace)",
+      "pass": true,
+      "detail": {
+        "seatCount": 48,
+        "staleSaveMarked": false,
+        "editBaseChanged": true
+      }
+    },
+    {
+      "name": "EE-041-001: createVisualFeed cross-scope throws INVALID_ARGUMENT and keeps watermark",
+      "pass": true,
+      "detail": {
+        "caughtCode": "INVALID_ARGUMENT",
+        "resyncCount": 1,
+        "finalRevision": 9
+      }
+    },
+    {
+      "name": "SS-041-001/002: createVisualFeed failure repair (full+patch vs patch-only)",
+      "pass": true,
+      "detail": {
+        "fullPlusPatchRepairCalls": [
+          {
+            "kind": "full",
+            "size": 1
+          },
+          {
+            "kind": "patch",
+            "size": 1
+          },
+          {
+            "kind": "full",
+            "size": 2
+          }
+        ],
+        "patchOnlyRepairCalls": [
+          [
+            "s1"
+          ],
+          [
+            "s1"
+          ],
+          [
+            "s2",
+            "s1"
+          ]
+        ],
+        "fullThrew": true,
+        "fullCalls": 2,
+        "resyncCountAfterFullFail": 1
+      }
+    }
+  ]
+}
