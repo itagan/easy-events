@@ -13,9 +13,8 @@ import {
 import { useBuyerStore } from "../../session/useBuyer";
 import {
   countAccessible,
-  findCartOrphanSeat,
-  formatOrphanSeatWarning,
   quoteGroup,
+  validateCheckoutPairing,
 } from "../../domain/cart";
 import type { PlaceRecord, ZoneSummary } from "../../domain/places";
 import {
@@ -56,13 +55,36 @@ const checkingOut = ref(false);
 
 const orphanWarning = computed(() => {
   if (!store.places || !store.show || !store.cart.length) return null;
-  const stranded = findCartOrphanSeat(
+  return validateCheckoutPairing(
     store.cart,
     store.places,
-    store.inventoryMap,
     store.show,
+    store.inventoryMap,
   );
-  return stranded ? formatOrphanSeatWarning(stranded, store.places) : null;
+});
+
+const coupleSeatIds = computed<ReadonlySet<string>>(
+  () =>
+    new Set(
+      (store.show?.saleGroups ?? [])
+        .filter((g) => g.mode === "whole" && g.members.length === 2)
+        .flatMap((g) => g.members),
+    ),
+);
+
+const recBandId = ref("all");
+watch(
+  () => store.priceFilter,
+  (next) => {
+    recBandId.value = next;
+  },
+);
+const recModeLabel = computed(() => {
+  const explicit = store.show?.sceneMode;
+  if (explicit === "cinema") return "黄金观影推荐";
+  if (explicit === "concert") return "前排抢座";
+  const hasCinema = viewportSnapshot.value?.hasCinemaGuide;
+  return hasCinema ? "黄金观影推荐" : "智能找座";
 });
 
 // Ticket / standing bottom sheet state
@@ -465,7 +487,11 @@ async function handleCheckout() {
  * @param count 期望连座人数
  */
 function handleRecommend(count: number) {
-  const res = store.recommendContiguous(count, lastTicketId.value);
+  const res = store.recommendContiguous(
+    count,
+    lastTicketId.value,
+    recBandId.value,
+  );
   if (!res.ok) {
     showToast(res.reason || "暂无合适连座");
     return;
@@ -534,6 +560,8 @@ async function handleSimClaim() {
           (store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode)
         "
         v-model:rec-count="recCount"
+        v-model:rec-band-id="recBandId"
+        :rec-mode-label="recModeLabel"
         :max-rec-count="maxRecCount"
         @select-overview="
           store.activeZoneId = null;
@@ -606,6 +634,8 @@ async function handleSimClaim() {
             :styles="store.mapStyles"
             :selected="store.selectedSeatIds"
             :floor-id="store.activeFloorId"
+            :scene-mode="store.show.sceneMode"
+            :couple-seat-ids="coupleSeatIds"
             @place="handlePlacePick"
             @ready="handleMapReady"
             @failure="handleMapFailure"
@@ -620,7 +650,7 @@ async function handleSimClaim() {
             :class="{ 'is-with-back': store.show.mode === 'zone-first' && store.activeZoneId }"
             data-testid="stage-floating"
           >
-            ▲ 舞台方向
+            ▲ {{ recModeLabel === "黄金观影推荐" ? "银幕方向" : "舞台方向" }}
           </div>
 
           <button

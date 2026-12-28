@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Button as VanButton } from "vant";
 import MockQrDialog from "../../components/MockQrDialog/MockQrDialog.vue";
+import SeatMoveSheet from "../../components/SeatMoveSheet/SeatMoveSheet.vue";
+import { wholeSeatIds } from "@ep/scenarios/performance";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents } from "../../domain/pricing";
 import { makeMockTicketCode } from "../../utils/qr";
@@ -23,6 +25,44 @@ const activeTicket = ref<{
   lineCents: number;
   code: string;
 } | null>(null);
+/** 自助换座弹层显示状态与初始待换原座位 */
+const moveSheetOpen = ref(false);
+const moveFromPlaceId = ref<string | undefined>(undefined);
+
+/** 当前场次与时间是否允许自助换座 */
+const canRelocateOrder = computed(() => {
+  const s = store.show;
+  if (!s?.allowMove) return false;
+  if (s.startsAt) {
+    const ms = Date.parse(s.startsAt);
+    if (!Number.isNaN(ms) && ms <= Date.now()) return false;
+  }
+  return true;
+});
+
+/**
+ * 判断订单内某位置是否支持单座自助更换。
+ *
+ * @param placeId 席位或站区 ID
+ * @returns 是否允许单座更换
+ */
+function canMoveItem(placeId: string): boolean {
+  if (!canRelocateOrder.value) return false;
+  const p = store.places?.byId.get(placeId);
+  if (p && p.kind !== "seat") return false;
+  const whole = wholeSeatIds(store.show?.saleGroups);
+  return !whole.has(placeId);
+}
+
+/**
+ * 打开指定座位的自助换座面板。
+ *
+ * @param placeId 待更换原座位 ID
+ */
+function openMoveSeat(placeId: string): void {
+  moveFromPlaceId.value = placeId;
+  moveSheetOpen.value = true;
+}
 
 /** 当前核验二维码弹窗副标题 */
 const activeTicketSubtitle = computed(() => {
@@ -115,8 +155,19 @@ onMounted(async () => {
           style="align-items: center"
         >
           <span class="k">{{ itemTitle(item.placeId) }}</span>
-          <span class="v tnum" style="display: flex; align-items: center; gap: 6px; justify-content: flex-end">
+          <span class="v tnum" style="display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap">
             <span>{{ ticketName(item.ticketId) }} ×{{ item.qty }} · {{ formatCents(item.lineCents) }}</span>
+            <van-button
+              v-if="canMoveItem(item.placeId)"
+              size="mini"
+              round
+              plain
+              data-testid="btn-result-move-seat"
+              style="flex-shrink: 0"
+              @click="openMoveSeat(item.placeId)"
+            >
+              换座
+            </van-button>
             <van-button
               size="mini"
               round
@@ -127,6 +178,19 @@ onMounted(async () => {
             >
               入场码
             </van-button>
+          </span>
+        </div>
+        <div
+          v-if="store.lastOrder.attendees?.length"
+          class="row"
+        >
+          <span class="k">实名观演人</span>
+          <span class="v">
+            {{
+              store.lastOrder.attendees
+                .map((a) => `${a.name}(${a.idNo.slice(-4)})`)
+                .join("、")
+            }}
           </span>
         </div>
         <div class="row">
@@ -165,6 +229,12 @@ onMounted(async () => {
       :subtitle="activeTicketSubtitle"
       :code="activeTicket?.code ?? ''"
       @update:show="(v) => { if (!v) activeTicket = null; }"
+    />
+    <SeatMoveSheet
+      v-model:show="moveSheetOpen"
+      :order="store.lastOrder"
+      :initial-from-place-id="moveFromPlaceId"
+      @moved="(updated) => { store.lastOrder = updated; }"
     />
   </div>
 </template>

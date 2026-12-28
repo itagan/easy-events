@@ -7,7 +7,12 @@ import {
   incompleteGroup,
 } from "@ep/scenarios/performance";
 import type { PlaceIndex, PlaceRecord } from "./places";
-import { priceOptions, resolveUnitCents, type ShowConfig } from "./pricing";
+import {
+  getTicketSaleStatus,
+  priceOptions,
+  resolveUnitCents,
+  type ShowConfig,
+} from "./pricing";
 
 /**
  * 席位或站立区的实时售卖状态枚举值。
@@ -157,6 +162,13 @@ export function validateAddOrUpdate(
   const ticket = options.find((o) => o.id === ticketId);
   if (!ticket) {
     return { ok: false, reason: "该价位区未关联所选票种" };
+  }
+  const saleStatus = getTicketSaleStatus(ticket);
+  if (saleStatus === "upcoming") {
+    return { ok: false, reason: `「${ticket.name}」尚未到开售时间` };
+  }
+  if (saleStatus === "ended") {
+    return { ok: false, reason: `「${ticket.name}」已停止售票` };
   }
 
   // Remaining check
@@ -393,6 +405,25 @@ export function validateCheckoutPairing(
   if (companion > wheelchair) {
     return "陪同座数量不能超过轮椅席位，请补充轮椅位或移除陪同座";
   }
+  if (show) {
+    const qtyByTicket = new Map<string, number>();
+    for (const item of cart) {
+      qtyByTicket.set(
+        item.ticketId,
+        (qtyByTicket.get(item.ticketId) ?? 0) + item.qty,
+      );
+    }
+    for (const t of show.tickets) {
+      const qty = qtyByTicket.get(t.id) ?? 0;
+      if (!qty) continue;
+      const st = getTicketSaleStatus(t);
+      if (st === "upcoming") return `「${t.name}」尚未到开售时间`;
+      if (st === "ended") return `「${t.name}」已停止售票`;
+      if (t.minPerOrder != null && qty < t.minPerOrder) {
+        return `「${t.name}」至少 ${t.minPerOrder} 张起购（当前已选 ${qty} 张）`;
+      }
+    }
+  }
   if (show?.preventSingles && invMap) {
     const stranded = findCartOrphanSeat(cart, places, invMap, show);
     if (stranded) return formatOrphanSeatWarning(stranded, places);
@@ -404,10 +435,11 @@ export interface RecommendOptions {
   floorId?: string;
   entityId?: string;
   bandId?: string;
+  ticketId?: string;
 }
 
 /**
- * Find the best contiguous available seats (1..N) prioritized by proximity and centrality to the stage.
+ * Find the best contiguous available seats (1..N) prioritized by scene mode (cinema sweet spot vs stage proximity).
  * Respects aisles (aisleBefore), missing column gaps, and excludes accessible/companion seats.
  */
 export function findBestContiguousSeats(
@@ -437,13 +469,22 @@ export function findBestContiguousSeats(
         p.styleId !== options.bandId)
     )
       return false;
+    if (options.ticketId && options.ticketId !== "all") {
+      const hasTicket = priceOptions(show, p.styleId).some(
+        (t) =>
+          t.id === options.ticketId && getTicketSaleStatus(t) === "active",
+      );
+      if (!hasTicket) return false;
+    }
     let capacity = capacities.get(p.styleId);
     if (capacity === undefined) {
       const remaining = invMap.get(p.placeId)?.ticketRemaining;
-      capacity = priceOptions(show, p.styleId).reduce(
-        (sum, t) => sum + ticketCapacity(t, remaining?.[t.id]),
-        0,
-      );
+      capacity = priceOptions(show, p.styleId)
+        .filter((t) => getTicketSaleStatus(t) === "active")
+        .reduce(
+          (sum, t) => sum + ticketCapacity(t, remaining?.[t.id]),
+          0,
+        );
       capacities.set(p.styleId, capacity);
     }
     return capacity >= count;
@@ -470,8 +511,8 @@ function availableSeats(
   const whole = wholeSeatIds(show?.saleGroups);
   const linked = show
     ? new Set(
-        Object.keys(show.linksCents).filter(
-          (id) => priceOptions(show, id).length,
+        Object.keys(show.linksCents).filter((id) =>
+          priceOptions(show, id).some((t) => getTicketSaleStatus(t) === "active"),
         ),
       )
     : undefined;
@@ -486,6 +527,18 @@ function availableSeats(
       (linked && !linked.has(place.styleId))
     )
       continue;
+    const effectiveMode =
+      show?.sceneMode && show.sceneMode !== "auto"
+        ? show.sceneMode
+        : (place.autoSceneMode ?? "general");
+    const fallbackDist =
+      place.stageDistance ?? Math.hypot(place.position.x, place.position.z);
+    const score =
+      effectiveMode === "cinema"
+        ? (place.cinemaScore ?? fallbackDist)
+        : effectiveMode === "concert"
+          ? (place.concertScore ?? fallbackDist)
+          : fallbackDist;
     available.push({
       place,
       id: place.placeId,
@@ -495,8 +548,7 @@ function availableSeats(
       col: place.columnIndex ?? NaN,
       band: place.styleId,
       aisle: place.aisleBefore,
-      distance:
-        place.stageDistance ?? Math.hypot(place.position.x, place.position.z),
+      distance: score,
     });
   }
   return available;

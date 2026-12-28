@@ -100,7 +100,7 @@ try {
   await click("星河剧院 · 演出厅");
   await page.waitForTimeout(200);
   await button("编辑单个座位");
-  await page.mouse.click(585, 501);
+  await page.mouse.click(603, 492);
   await click("选中本排");
   await has("已选 12 个座位");
   await click("选中本块");
@@ -112,7 +112,7 @@ try {
   await has("已选 380 个座位");
   await button("选择并移动");
   await button("编辑单个座位");
-  await drag(535, 490, 652, 552);
+  await drag(551, 480, 672, 545);
 
   await has("已选 18 个座位");
   await button("聚焦选区 (F)");
@@ -127,7 +127,7 @@ try {
   await button("重做");
   await has("122");
   await button("编辑单个座位");
-  await page.mouse.click(585, 501);
+  await page.mouse.click(603, 492);
   await has("已选 1 个座位");
   await selectEp(page, "seat-access-select", "轮椅位");
   await click("移除座位");
@@ -135,7 +135,7 @@ try {
   await button("撤销");
   await total(470);
   await button("选择并移动");
-  await page.mouse.click(585, 501);
+  await page.mouse.click(603, 492);
   await has("84 个座位");
   await input("每排座位数", 10);
   await total(456);
@@ -309,8 +309,8 @@ try {
   const rows = model.areas[0].blocks[0];
   assert.equal(rows.band, "2");
   assert.equal(rows.numbering, "center-parity");
-  // The start seat is anchored at x=400. Subtract half the unused drag distance at 1.5x zoom.
-  assert.ok(Math.abs(rows.x - (59 - (268 - 9 * 19 * 1.5) / 3)) < 1e-6);
+  // The start seat is anchored at x=400 (canvas center x=611). Subtract half the unused drag distance at 1.5x zoom.
+  assert.ok(Math.abs(rows.x - (47 - (268 - 9 * 19 * 1.5) / 3)) < 1e-6);
   assert.equal(model.areas[0].blocks[2].capacity, 175);
   assert.equal(model.areas[0].blocks[4].name, "出口");
   await page.setViewportSize({ width: 1280, height: 720 });

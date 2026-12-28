@@ -56,8 +56,8 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |多点曲线|Block.path|单排局部坐标点列。Catmull–Rom 插值，按累计弧长采样 cols 座，再应用单座偏移、镜像和平面旋转。gap 为创建时的目标座距。|
 |联动填充|Block.boundaryId|同一区域内指向一个边界。保留网格块 ID 和仍在行列范围内的座位属性，重新计算 excluded。缩小后超出行列范围的属性丢弃，可撤销。删除边界保留排块，复制区域重映射引用。|
 |填充裁剪|Override.excluded|为 true 时该位置不生成库存，恢复手动删座不会恢复裁剪掉的网格点。座号保留网格索引。|
-|其他图元|tableShape、polygon、capacity、objectType、fontSize、color|桌形、归一化多边形顶点、站区容量、物体类别、文字字号和颜色。多边形按宽高展开。|
-|三维扩展|z、rise、height、pitch、roll、modelUrl|块相对标高、逐排抬升、厚度、俯仰、滚转和模型地址。座位绝对高度为区域标高加 z 加行索引乘 rise，单位米。渲染器目前为二维。|
+|其他图元|tableShape、polygon、capacity、objectType、fontSize、color|桌形、归一化多边形顶点、站区容量、物体类别（舞台、银幕、延伸台、控台、舞池、吧台、入口、安全出口、柱子、墙）、文字字号和颜色。多边形按宽高展开。|
+|三维扩展|z、rise、height、pitch、roll、modelUrl|块相对标高、逐排抬升、立体高度、俯仰、滚转和模型地址。座位绝对高度为区域标高加 z 加行索引乘 rise，单位米。2.5D 视线遮挡检测结合座位视线高（座面 + 1.15m）与控台/立柱/墙体的立体高度判定是否遮挡舞台或银幕。|
 |局部覆盖|rowBands、overrides|行索引映射和座位键映射。Override 可含 band、removed、accessible、companion、note、rowLabel。|
 
 **展开顺序**　对 rows 和 table 调用 seats。先用 rowCount 确定每排规划座数，再按行列产生键，跳过 removed，计算展示编号、位置与朝向。单座 band 优先于 rowBands，最后回落 Block.band。整排刷区清理该排单座价位覆盖，整块刷区清理所有行和单座价位覆盖。计算可见容量用 seats 长度，不能用 rows × cols，capacity(block) 也未扣除删座。
@@ -72,7 +72,9 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |---|---|
 |limit / preventSingles|整单张数上限含站区，可空或 1–100。防孤座默认未开启。|
 |allowMove / startsAt|自助换座开关、浏览器当地日期时间字符串。缺少时间时本地不检查截止。|
-|tickets[]|id、name、price、description、perOrder、quota。perOrder 是单笔限制，quota 是本场跨价位额外总量，空值表示不限。|
+|sceneMode / formatTag / durationMinutes|推荐与画布引导场景模式（`auto` 按银幕或延伸台自动识别、`cinema` 黄金观影位、`concert` 近主舞台/延伸台、`general` 通用）、放映制式或演出标签（如 `IMAX 3D`）、时长（分钟）。|
+|requireRealName|一票一证实名观演人开关。开启后核单必须提交与总票张数相等且证件号不重复的观演人数组 `attendees`。|
+|tickets[]|id、name、price、description、perOrder、minPerOrder、quota、saleStartAt、saleEndAt。perOrder 与 minPerOrder 为单笔上/下限，saleStartAt/saleEndAt 为开售/停售时间窗，quota 是本场跨价位额外总量，空值表示不限。|
 |links|两层字典，外键为 bandId，内键为 ticketId。同一个座位可选择多个票种之一。|
 |extra|可选单个附加项 name、price，数量 0–99，不占座。|
 |office|存在表示启用。only 缺省为所有票种。start 含边界，end 不含。discount、override 控制优惠和整单改价，instructions 为员工说明。|

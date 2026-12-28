@@ -1,7 +1,27 @@
-import { ticketCapacity, stageMetric, bestRun, wholeSeatIds, groupIssue } from "@ep/scenarios/performance";
+import {
+  ticketCapacity,
+  stageMetric,
+  bestRun,
+  wholeSeatIds,
+  groupIssue,
+  createSceneSeatScorer,
+  resolveEffectiveSceneMode,
+  type SceneMode,
+} from "@ep/scenarios/performance";
 import { type Plan } from "@itagan/venue-engine";
 import { seats, uid } from "@itagan/venue-engine/layout";
 import { world } from "@itagan/venue-engine/geometry";
+
+/** 实名制观演人条目（脱敏或演示数据） */
+export type AttendeeInfo = {
+  /** 观演人姓名 */
+  name: string;
+  /** 证件号码（支持脱敏格式） */
+  idNo: string;
+  /** 可选绑定的具体位置 ID */
+  placeId?: string;
+};
+
 /**
  * 票种配置定义。
  */
@@ -16,8 +36,14 @@ export type Ticket = {
   description?: string;
   /** 每单该票种购买上限 */
   perOrder?: number | null;
+  /** 每单该票种最低起购张数（如双人套票填 `2`） */
+  minPerOrder?: number | null;
   /** 额外限量（`null` 表示不限） */
   quota: number | null;
+  /** 可选开售时间（`datetime-local` 字符串） */
+  saleStartAt?: string;
+  /** 可选停售时间（`datetime-local` 字符串） */
+  saleEndAt?: string;
 };
 
 /**
@@ -42,6 +68,14 @@ export type Show = {
   allowMove?: boolean;
   /** 本地开场时间字符串 */
   startsAt?: string;
+  /** 推荐与视觉引导场景模式（默认 `auto` 自动识别影院或演唱会） */
+  sceneMode?: SceneMode;
+  /** 放映制式或演出特色标签（如 `IMAX 3D`、`四面台`） */
+  formatTag?: string;
+  /** 预计片长或演出时长（分钟） */
+  durationMinutes?: number | null;
+  /** 是否启用一票一证实名观演人校验 */
+  requireRealName?: boolean;
   /** 现场售票处设置 */
   office?: {
     discount: boolean;
@@ -106,6 +140,86 @@ export function newShow(plan: Plan, i: number): Show {
   return show;
 }
 /**
+ * 判断票种在指定时刻的销售窗口状态。
+ *
+ * @param ticket 票种配置
+ * @param now 当前毫秒时间戳
+ * @returns `"upcoming"`（未开售）、`"ended"`（已停售）或 `"active"`（可售）
+ */
+export function ticketSaleStatus(
+  ticket: Pick<Ticket, "saleStartAt" | "saleEndAt">,
+  now = Date.now(),
+): "upcoming" | "active" | "ended" {
+  if (ticket.saleStartAt) {
+    const startMs = Date.parse(ticket.saleStartAt);
+    if (!Number.isNaN(startMs) && startMs > now) return "upcoming";
+  }
+  if (ticket.saleEndAt) {
+    const endMs = Date.parse(ticket.saleEndAt);
+    if (!Number.isNaN(endMs) && endMs <= now) return "ended";
+  }
+  return "active";
+}
+
+/**
+ * 校验购物车内各票种是否满足最低起购张数与销售时间窗约束。
+ *
+ * @param show 场次配置
+ * @param cart 当前购物车条目
+ * @param now 当前毫秒时间戳
+ * @returns 校验失败文案；全部通过返回 `undefined`
+ */
+export function checkTicketOrderRules(
+  show: Show,
+  cart: Item[],
+  now = Date.now(),
+): string | undefined {
+  for (const t of show.tickets) {
+    const qty = quantity(cart, t.id);
+    if (!qty) continue;
+    const status = ticketSaleStatus(t, now);
+    if (status === "upcoming") return `${t.name} 尚未开售`;
+    if (status === "ended") return `${t.name} 已停止售票`;
+    if (t.minPerOrder != null && qty < t.minPerOrder) {
+      return `${t.name} 至少 ${t.minPerOrder} 张起购（当前已选 ${qty} 张）`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 校验一票一证实名观演人列表是否满足场次实名制要求。
+ *
+ * @param show 场次配置
+ * @param totalTickets 订单总票张数
+ * @param attendees 提交的实名观演人列表
+ * @returns 校验失败提示；合法或未开启实名制返回 `undefined`
+ */
+export function validateRealNameAttendees(
+  show: Pick<Show, "requireRealName">,
+  totalTickets: number,
+  attendees?: readonly AttendeeInfo[],
+): string | undefined {
+  if (!show.requireRealName) return undefined;
+  if (!attendees || attendees.length !== totalTickets) {
+    return `本场为实名制观演（一票一证），需填写 ${totalTickets} 位观演人`;
+  }
+  const seenIds = new Set<string>();
+  for (const att of attendees) {
+    const name = att?.name?.trim() ?? "";
+    const idNo = att?.idNo?.trim().toUpperCase() ?? "";
+    if (!name || idNo.length < 4) {
+      return "请完整填写每位观演人的姓名与有效证件号";
+    }
+    if (seenIds.has(idNo)) {
+      return `同一场次每张证件仅限购 1 张票（重复证件：${idNo}）`;
+    }
+    seenIds.add(idNo);
+  }
+  return undefined;
+}
+
+/**
  * 返回指定价位区已关联的票种及其最终单价（单位：元）。
  *
  * @param show 场次配置
@@ -155,6 +269,15 @@ export function validateShow(show: Show, plan?: Plan) {
     (!Number.isInteger(show.limit) || show.limit < 1 || show.limit > 100)
   )
     return "每单限购须为 1 至 100 的整数";
+  if (
+    show.durationMinutes != null &&
+    (!Number.isInteger(show.durationMinutes) ||
+      show.durationMinutes < 1 ||
+      show.durationMinutes > 1440)
+  )
+    return "演出/放映时长须为 1 至 1440 分钟的整数";
+  if (show.formatTag && show.formatTag.trim().length > 40)
+    return "制式/场次标签不能超过 40 个字符";
   const names = new Set<string>();
   for (const t of show.tickets) {
     if (!t.name.trim() || names.has(t.name.trim()))
@@ -163,6 +286,25 @@ export function validateShow(show: Show, plan?: Plan) {
     if (!price(t.price)) return "金额须为非负数，最多两位小数";
     if (t.perOrder != null && (!Number.isInteger(t.perOrder) || t.perOrder < 1))
       return "票种每单上限须为正整数或留空";
+    if (
+      t.minPerOrder != null &&
+      (!Number.isInteger(t.minPerOrder) || t.minPerOrder < 1)
+    )
+      return "票种最低起购须为正整数或留空";
+    if (
+      t.minPerOrder != null &&
+      t.perOrder != null &&
+      t.minPerOrder > t.perOrder
+    )
+      return `${t.name} 的最低起购不能大于每单上限`;
+    if (
+      t.minPerOrder != null &&
+      show.limit !== null &&
+      t.minPerOrder > show.limit
+    )
+      return `${t.name} 的最低起购不能大于整单限购`;
+    if (t.saleStartAt && t.saleEndAt && t.saleStartAt >= t.saleEndAt)
+      return `${t.name} 的停售时间须晚于开售时间`;
     if (t.quota !== null && (!Number.isInteger(t.quota) || t.quota < 1))
       return "票种限量须为正整数或留空";
   }
@@ -182,20 +324,56 @@ export function validateShow(show: Show, plan?: Plan) {
 export function inventory(plan: Plan) {
   return plan.areas.flatMap((area, index) => {
     const scale = plan.metersPerUnit;
-    const distanceToStage = stageMetric(area.blocks.map(b => ({
-      id: b.id, name: b.name, kind: b.kind, objectType: b.objectType,
-      x: b.x * scale, z: b.y * scale,
-    })));
+    const floorObjects = area.blocks.map((b) => ({
+      id: b.id,
+      name: b.name,
+      kind: b.kind,
+      objectType: b.objectType,
+      x: b.x * scale,
+      z: b.y * scale,
+      w: b.w * scale,
+      h: b.h * scale,
+      rotation: b.rotation,
+    }));
+    const distanceToStage = stageMetric(floorObjects);
+    const seatCoords: { x: number; z: number }[] = [];
+    for (const b of area.blocks) {
+      for (const s of seats(b)) {
+        const pos = world(b, s);
+        seatCoords.push({ x: pos.x * scale, z: pos.y * scale });
+      }
+    }
+    const autoMode = resolveEffectiveSceneMode("auto", floorObjects);
+    const cinemaScorer = createSceneSeatScorer(
+      floorObjects,
+      seatCoords,
+      "cinema",
+    );
+    const concertScorer = createSceneSeatScorer(
+      floorObjects,
+      seatCoords,
+      "concert",
+    );
     return area.blocks.flatMap((b) => {
       const section = b.section || b.name;
-      const basic = { index, area: area.name, section, block: b.id };
+      const basic = { index, area: area.name, section, block: b.id, autoMode };
       const list = seats(b).map((s) => {
         const pos = world(b, s);
+        const wx = pos.x * scale;
+        const wz = pos.y * scale;
+        const dist = distanceToStage(
+          wx,
+          wz,
+          s.x * scale,
+          s.rowIndex * b.step * scale,
+        );
         return {
           ...basic,
           id: s.id,
           band: s.band,
           label: (s.row ? s.row + "排 " : "") + s.num + "座",
+          rowLabel: s.row ? String(s.row) : "",
+          seatLabel: String(s.num),
           note: s.note,
           accessible: !!s.accessible,
           companion: !!s.companion,
@@ -204,7 +382,9 @@ export function inventory(plan: Plan) {
           row: s.rowIndex,
           col: s.columnIndex,
           aisle: s.aisleBefore,
-          distance: distanceToStage(pos.x * scale, pos.y * scale, s.x * scale, s.rowIndex * b.step * scale),
+          distance: dist,
+          cinemaScore: cinemaScorer(wx, wz, dist),
+          concertScore: concertScorer(wx, wz, dist),
         };
       });
       if (b.kind === "standing")
@@ -213,6 +393,8 @@ export function inventory(plan: Plan) {
           id: b.id,
           band: b.band,
           label: "站区",
+          rowLabel: "",
+          seatLabel: "",
           note: "",
           accessible: false,
           companion: false,
@@ -222,6 +404,8 @@ export function inventory(plan: Plan) {
           col: 0,
           aisle: false,
           distance: Infinity,
+          cinemaScore: Infinity,
+          concertScore: Infinity,
         });
       return list;
     });
@@ -265,8 +449,19 @@ export function addItem(
     return "每个陪同座位需配一个轮椅位";
   if (cart.reduce((n, i) => n + i.qty, 0) >= (show.limit ?? Infinity))
     return "每单最多选择 " + show.limit + " 张";
-  const options = priceOptions(show, place.band);
-  if (!options.length) return "该价位区未关联票种，暂不可选";
+  const options = priceOptions(show, place.band).filter(
+    (t) => ticketSaleStatus(t) === "active",
+  );
+  if (!options.length) {
+    const allLinked = priceOptions(show, place.band);
+    if (allLinked.length) {
+      const st = ticketSaleStatus(allLinked[0]);
+      return st === "upcoming"
+        ? `${allLinked[0].name} 尚未到开售时间`
+        : `${allLinked[0].name} 已停止售票`;
+    }
+    return "该价位区未关联票种，暂不可选";
+  }
   const used = cart.filter((i) => i.place.id === place.id);
   if (used.reduce((n, i) => n + i.qty, 0) >= place.capacity)
     return "该位置已选满";
@@ -334,18 +529,35 @@ export function recommend(
   const taken = new Set(cart.map((i) => i.place.id));
   let best: Item[] | undefined;
   const whole = wholeSeatIds(show.saleGroups);
-  const eligible = places.filter(
-    (p) =>
-      !whole.has(p.id) &&
-      !p.standing &&
-      !p.accessible &&
-      !p.companion &&
-      !taken.has(p.id) &&
-      priceOptions(show, p.band).length,
-  );
+  const eligible = places
+    .filter(
+      (p) =>
+        !whole.has(p.id) &&
+        !p.standing &&
+        !p.accessible &&
+        !p.companion &&
+        !taken.has(p.id) &&
+        priceOptions(show, p.band).some((t) => ticketSaleStatus(t) === "active"),
+    )
+    .map((p) => {
+      const mode =
+        show.sceneMode && show.sceneMode !== "auto"
+          ? show.sceneMode
+          : (p.autoMode ?? "general");
+      const score =
+        mode === "cinema"
+          ? p.cinemaScore
+          : mode === "concert"
+            ? p.concertScore
+            : p.distance;
+      return { place: p, distance: score, id: p.id, block: p.block, row: p.row, col: p.col, band: p.band, aisle: p.aisle, index: p.index };
+    });
   bestRun(eligible, count, (run) => {
     const trial = cart.map((i) => ({ ...i }));
-    if (run.some((v) => addItem(show, trial, v, preferred)) || !accept(trial))
+    if (
+      run.some((v) => addItem(show, trial, v.place, preferred)) ||
+      !accept(trial)
+    )
       return false;
     best = trial;
     return true;

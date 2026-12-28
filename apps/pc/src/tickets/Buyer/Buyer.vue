@@ -20,12 +20,14 @@ import {
   type Place,
   type Show,
   type Item,
+  type AttendeeInfo,
   inventory,
   priceOptions,
   addItem,
   quantity,
   totalCents,
   recommend,
+  validateRealNameAttendees,
   money,
 } from "../sales";
 
@@ -98,7 +100,8 @@ const host = ref<HTMLElement>(),
   count = ref(props.show.limit === 1 ? 1 : 2);
 const cart = ref<Item[]>([]),
   warning = ref(""),
-  review = ref(false);
+  review = ref(false),
+  attendees = ref<AttendeeInfo[]>([]);
 const places = inventory(props.plan);
 const byId = new Map(places.map((p) => [p.id, p]));
 const visible = computed(() =>
@@ -222,6 +225,11 @@ function remaining() {
       })),
   };
 }
+const realNameError = computed(() => {
+  if (!review.value || props.original || !props.show.requireRealName) return "";
+  return validateRealNameAttendees(props.show, total.value, attendees.value) || "";
+});
+
 const invalid = computed(
   () =>
     conflict.value ||
@@ -233,8 +241,9 @@ const available = (id: string) => Number.isFinite(lowest.value.get(id));
 const bandName = (id: string) =>
   props.plan.bands.find((b) => b.id === id)?.name;
 /** 购票试选查看器实例与增量着色/选区同步方法 */
-const { scene, refresh, syncSelection } = useBuyerViewer({
+const { scene, rowRail, hasCinemaGuide, refresh, syncSelection } = useBuyerViewer({
   plan: props.plan,
+  show: props.show,
   byId,
   filter,
   stock,
@@ -243,6 +252,19 @@ const { scene, refresh, syncSelection } = useBuyerViewer({
   available,
   blocked,
 });
+watch(total, (nextCount) => {
+  if (!props.show.requireRealName) return;
+  while (attendees.value.length < nextCount) {
+    const idx = attendees.value.length + 1;
+    attendees.value.push({
+      name: `演示观众${idx}`,
+      idNo: `31010119950101${String(1000 + idx).slice(-4)}`,
+    });
+  }
+  if (attendees.value.length > nextCount) {
+    attendees.value.splice(nextCount);
+  }
+}, { immediate: true });
 watch(chosen, syncSelection);
 watch([filter, stock], refresh);
 watch(conflict, (_, previous) => {
@@ -311,6 +333,13 @@ async function submit() {
       lockId: lockId.value,
       extraQty: extra.value,
       counter: props.original ? { ...counter.value } : undefined,
+      attendees:
+        !props.original && props.show.requireRealName
+          ? attendees.value.map((a) => ({
+              name: a.name.trim(),
+              idNo: a.idNo.trim(),
+            }))
+          : undefined,
     });
     lockId.value = "";
     review.value = false;
@@ -594,6 +623,13 @@ onBeforeUnmount(() => {
         >
           {{ a.name }}
         </button>
+        <span v-if="show.formatTag" class="metaBadge">{{ show.formatTag }}</span>
+        <span v-if="show.durationMinutes" class="metaBadge mutedBadge"
+          >{{ show.durationMinutes }} 分钟</span
+        >
+        <span v-if="show.requireRealName" class="metaBadge realNameBadge"
+          >实名制</span
+        >
         <div class="space" />
         <ElSelect
           v-if="list"
@@ -644,6 +680,24 @@ onBeforeUnmount(() => {
       </div>
       <div class="mapFrame" v-show="!list">
         <div class="mapHost" ref="host" />
+        <div
+          v-if="rowRail.length"
+          class="rowRail"
+          aria-hidden="true"
+          data-testid="buyer-row-rail"
+        >
+          <span
+            v-for="r in rowRail"
+            :key="r.rowLabel + '-' + Math.round(r.screenY)"
+            class="railItem"
+            :style="{
+              top: `${r.screenY}px`,
+              height: `${Math.max(16, Math.min(28, r.height))}px`,
+            }"
+          >
+            {{ r.rowLabel }}
+          </span>
+        </div>
         <div class="zoom">
           <button title="缩小选座图" @click="scene.scale(1 / 1.2)">
             <Minus /></button
@@ -654,6 +708,9 @@ onBeforeUnmount(() => {
           <b style="background: #9aa5ac" />预留或未开售
           <b style="background: #8783b4" />锁座中
           <b style="background: #385071" />已售
+          <template v-if="hasCinemaGuide">
+            <b style="background: #d97706" />黄金观影区
+          </template>
         </div>
       </div>
       <BuyerSeatList
@@ -761,10 +818,35 @@ onBeforeUnmount(() => {
             :max="99"
             v-model="extra"
         /></label>
+        <div
+          v-if="review && !original && show.requireRealName"
+          class="realNameBox"
+          data-testid="buyer-realname-box"
+        >
+          <strong>实名观演人（一票一证 · 共 {{ total }} 人）</strong>
+          <div
+            v-for="(att, idx) in attendees"
+            :key="idx"
+            class="attRow"
+          >
+            <input
+              v-model="att.name"
+              class="field"
+              :aria-label="`观演人${idx + 1}姓名`"
+              placeholder="姓名"
+            />
+            <input
+              v-model="att.idNo"
+              class="field"
+              :aria-label="`观演人${idx + 1}证件号`"
+              placeholder="身份证/护照号"
+            />
+          </div>
+        </div>
         <button
           v-if="shared && review"
           class="primary wide"
-          :disabled="pending || !!invalid || closed"
+          :disabled="pending || !!invalid || !!realNameError || closed"
           @click="submit"
         >
           {{ remote ? "提交订单" : "提交模拟订单" }}
@@ -772,8 +854,8 @@ onBeforeUnmount(() => {
         <p v-if="shared && review" class="locktime">
           {{ remote ? "锁座剩余" : "本机锁座剩余" }} {{ countdown }}
         </p>
-        <p class="warn" role="alert" v-if="warning || invalid">
-          {{ warning || invalid }}
+        <p class="warn" role="alert" v-if="warning || invalid || realNameError">
+          {{ warning || invalid || realNameError }}
         </p>
         <button
           v-if="!review && total && (conflict || leavesSingle(cart))"
@@ -886,6 +968,74 @@ td {
   position: absolute;
   inset: 0;
   touch-action: none;
+}
+.rowRail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  width: 26px;
+  pointer-events: none;
+  z-index: 2;
+}
+.railItem {
+  position: absolute;
+  left: 0;
+  width: 24px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(25, 60, 64, 0.72);
+  color: #ffffff;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(4px);
+}
+.metaBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #e3f4ee;
+  color: #08665d;
+  align-self: center;
+}
+.mutedBadge {
+  background: #eef3f2;
+  color: #526a67;
+  font-weight: 500;
+}
+.realNameBadge {
+  background: #fff4e5;
+  color: #9a5108;
+}
+.realNameBox {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px;
+  background: #f5f9f8;
+  border: 1px solid #d9e6e4;
+  border-radius: 7px;
+  strong {
+    font-size: 12.5px;
+    color: #203636;
+  }
+}
+.attRow {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 6px;
+  .field {
+    height: 30px;
+    font-size: 12px;
+  }
 }
 .mapHelp b {
   width: 11px;

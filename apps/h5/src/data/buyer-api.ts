@@ -55,6 +55,12 @@ export interface LockReceipt {
   expiresAt: string;
 }
 
+export interface OrderAttendee {
+  name: string;
+  idNo: string;
+  placeId?: string;
+}
+
 export interface OrderReceipt {
   orderId: string;
   showId: string;
@@ -62,6 +68,7 @@ export interface OrderReceipt {
   revision: number;
   version: number;
   items: LockItem[];
+  attendees?: OrderAttendee[];
   extraQty: number;
   extraCents: number;
   totalCents: number;
@@ -112,9 +119,21 @@ export interface BuyerApi {
     input: {
       lockId: string;
       extraQty: number;
+      attendees?: OrderAttendee[];
       idempotencyKey: string;
     },
     signal?: AbortSignal,
   ): Promise<OrderReceipt>;
   getOrder(showId: string, orderId: string, signal?: AbortSignal): Promise<OrderReceipt>;
+  moveSeat(
+    showId: string,
+    orderId: string,
+    input: {
+      orderVersion: number;
+      fromPlaceId: string;
+      toPlaceId: string;
+      idempotencyKey: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<OrderReceipt>;
 }

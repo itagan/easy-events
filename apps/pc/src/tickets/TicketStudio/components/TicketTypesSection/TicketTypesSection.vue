@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ElInput, ElInputNumber } from "element-plus";
+import { ElDatePicker, ElInput, ElInputNumber } from "element-plus";
+import "element-plus/es/components/date-picker/style/css";
 import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/input-number/style/css";
 import { Plus, Ticket, Trash2 } from "@lucide/vue";
@@ -56,46 +57,60 @@ const emit = defineEmits<TicketTypesSectionEmits>();
           @update:model-value="t.quota = nullableNumber($event)"
       /></label>
     </div>
-    <label
-      >每单票种上限<ElInputNumber
-        size="small"
-        controls-position="right"
-        :min="1"
-        placeholder="不限"
-        :model-value="t.perOrder ?? undefined"
-        style="width: 100%; margin-top: 6px"
-        @update:model-value="t.perOrder = nullableNumber($event)"
-    /></label>
+    <div class="row">
+      <label
+        >最低起购<ElInputNumber
+          size="small"
+          controls-position="right"
+          :min="1"
+          placeholder="1"
+          aria-label="票种最低起购"
+          :model-value="t.minPerOrder ?? undefined"
+          style="width: 100%; margin-top: 6px"
+          @update:model-value="t.minPerOrder = nullableNumber($event)"
+      /></label>
+      <label
+        >每单上限<ElInputNumber
+          size="small"
+          controls-position="right"
+          :min="1"
+          placeholder="不限"
+          aria-label="票种每单上限"
+          :model-value="t.perOrder ?? undefined"
+          style="width: 100%; margin-top: 6px"
+          @update:model-value="t.perOrder = nullableNumber($event)"
+      /></label>
+    </div>
+    <div class="row">
+      <label
+        >开售时间<ElDatePicker
+          v-model="t.saleStartAt"
+          size="small"
+          type="datetime"
+          format="MM-DD HH:mm"
+          value-format="YYYY-MM-DDTHH:mm"
+          placeholder="即刻开售"
+          style="width: 100%; margin-top: 6px"
+      /></label>
+      <label
+        >停售时间<ElDatePicker
+          v-model="t.saleEndAt"
+          size="small"
+          type="datetime"
+          format="MM-DD HH:mm"
+          value-format="YYYY-MM-DDTHH:mm"
+          placeholder="不限"
+          style="width: 100%; margin-top: 6px"
+      /></label>
+    </div>
     <label
       >票种说明<ElInput
         v-model="t.description"
         size="small"
         :maxlength="140"
         clearable
-        placeholder="如学生票须出示证件"
+        placeholder="如学生票须出示证件 / 双人情侣套票"
         style="margin-top: 6px"
     /></label>
   </div>
 </template>
-
-<style scoped lang="less">
-.ticketRow {
-  margin: 12px 0 16px;
-  padding: 12px;
-  background: #f5f8f8;
-  border: 1px solid #e4edeb;
-  border-radius: 10px;
-
-  label:not(.el-checkbox) {
-    display: grid;
-    gap: 6px;
-    margin: 10px 0 0;
-    flex: 1;
-    color: #536966;
-  }
-
-  button {
-    background: transparent;
-  }
-}
-</style>

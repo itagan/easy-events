@@ -1,5 +1,5 @@
 import type { components } from "../../../../../docs/api/generated";
-import type { Show, Item, CounterSale } from "../../tickets/sales";
+import type { Show, Item, CounterSale, AttendeeInfo } from "../../tickets/sales";
 import type { Binding } from "../../tickets/stock";
 import type { Plan } from "@itagan/venue-engine";
 type Schema = components["schemas"];
@@ -72,6 +72,8 @@ export function toShow(show: Show, clock: VenueClock): Schema["Show"] {
     city,
     venueId,
     venueName,
+    formatTag,
+    durationMinutes,
     tickets,
     links: prices,
     ...rest
@@ -83,6 +85,8 @@ export function toShow(show: Show, clock: VenueClock): Schema["Show"] {
     ...(trim(city) ? { city: trim(city) } : {}),
     ...(trim(venueId) ? { venueId: trim(venueId) } : {}),
     ...(trim(venueName) ? { venueName: trim(venueName) } : {}),
+    ...(trim(formatTag) ? { formatTag: trim(formatTag) } : {}),
+    ...(durationMinutes !== undefined ? { durationMinutes } : {}),
     currency: "CNY",
     timeZone: clock.zone,
     ...(startsAt ? { startsAt: clock.encode(startsAt) } : {}),
@@ -98,8 +102,10 @@ export function toShow(show: Show, clock: VenueClock): Schema["Show"] {
     ...(extra
       ? { extra: { name: extra.name, priceCents: cents(extra.price) } }
       : {}),
-    tickets: tickets.map(({ price, ...t }) => ({
+    tickets: tickets.map(({ price, saleStartAt, saleEndAt, ...t }) => ({
       ...t,
+      ...(saleStartAt ? { saleStartAt: clock.encode(saleStartAt) } : {}),
+      ...(saleEndAt ? { saleEndAt: clock.encode(saleEndAt) } : {}),
       priceCents: cents(price),
     })),
     linksCents: links(prices, cents),
@@ -140,8 +146,10 @@ export function fromShow(show: Schema["Show"], clock: VenueClock): Show {
     ...(extra
       ? { extra: { name: extra.name, price: extra.priceCents / 100 } }
       : {}),
-    tickets: tickets.map(({ priceCents, ...t }) => ({
+    tickets: tickets.map(({ priceCents, saleStartAt, saleEndAt, ...t }) => ({
       ...t,
+      ...(saleStartAt ? { saleStartAt: clock.decode(saleStartAt) } : {}),
+      ...(saleEndAt ? { saleEndAt: clock.decode(saleEndAt) } : {}),
       price: priceCents / 100,
     })),
     links: links(linksCents, (n) => n / 100),
@@ -206,6 +214,7 @@ export function orderRequest(
   lockId: string,
   extraQty: number,
   sale?: CounterSale,
+  attendees?: AttendeeInfo[],
 ): Schema["CreateOrder"] {
   const methods = {
     现金: "CASH",
@@ -215,6 +224,7 @@ export function orderRequest(
   return {
     lockId,
     extraQty,
+    ...(attendees?.length ? { attendees } : {}),
     ...(sale
       ? {
           counter: {

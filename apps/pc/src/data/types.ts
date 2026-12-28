@@ -1,5 +1,5 @@
 import type { Plan } from "@itagan/venue-engine";
-import type { CounterSale } from "../tickets/sales";
+import type { AttendeeInfo, CounterSale } from "../tickets/sales";
 import type { Binding, Stock } from "../tickets/stock";
 
 export class DataError extends Error {
@@ -28,6 +28,7 @@ export type OrderInput = {
   lockId: string;
   extraQty: number;
   counter?: CounterSale;
+  attendees?: AttendeeInfo[];
 };
 export type SeatMove = {
   orderId: string;

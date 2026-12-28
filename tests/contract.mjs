@@ -95,6 +95,13 @@ show.office = {
   end: "",
 };
 show.extra = { name: "节目单", price: 1.99 };
+show.sceneMode = "cinema";
+show.formatTag = "IMAX 3D";
+show.durationMinutes = 138;
+show.requireRealName = true;
+show.tickets[0].minPerOrder = 2;
+show.tickets[0].saleStartAt = "2027-04-20T10:00";
+show.tickets[0].saleEndAt = "2027-05-02T19:00";
 show.links["2"][show.tickets[1].id] = 0;
 show.links["2"][show.tickets[0].id] = 399.5;
 const workspace = JSON.parse(
@@ -202,3 +209,13 @@ const withIds = block("rows", "历史排块", 0, 0, "1", {
 check("Block", withIds);
 check("Block", { ...withIds, seatIds: { "0-0": "" } }, false);
 check("Block", { ...withIds, seatNamespace: "" }, false);
+
+const orderWithAttendees = orderRequest("lk-real", 0, undefined, [
+  { name: "张*明", idNo: "3101**********1234" },
+]);
+check("CreateOrder", orderWithAttendees);
+check(
+  "CreateOrder",
+  { ...orderWithAttendees, attendees: [{ name: "", idNo: "12" }] },
+  false,
+);

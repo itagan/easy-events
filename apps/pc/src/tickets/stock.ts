@@ -15,10 +15,13 @@ import {
   officeShow,
   payable,
   type CounterSale,
+  type AttendeeInfo,
   balance,
   totalCents,
   priceOptions,
   quantity,
+  checkTicketOrderRules,
+  validateRealNameAttendees,
   type Item,
   type Place,
   type Show,
@@ -39,6 +42,7 @@ export type Order = {
   extra?: { name: string; qty: number };
   guest: string;
   counter?: CounterSale;
+  attendees?: AttendeeInfo[];
 };
 export type Stock = {
   aggregate?: {
@@ -147,6 +151,8 @@ export function conflicts(
     )
       return t.name + " 余量不足，请更换票种";
   }
+  const ticketRuleIssue = checkTicketOrderRules(show, cart);
+  if (ticketRuleIssue) return ticketRuleIssue;
   return "";
 }
 /**
@@ -303,6 +309,7 @@ export function sell(
   binding: Binding,
   qty: number,
   counter?: CounterSale,
+  attendees?: AttendeeInfo[],
 ) {
   const lock = data.locks[owner];
   if (!lock || lock.expires <= Date.now())
@@ -350,11 +357,29 @@ export function sell(
     )
       throw Error("请检查现场改价金额");
   }
+  if (!counter && show.requireRealName) {
+    const totalQty = lock.items.reduce((s, it) => s + it.qty, 0);
+    const realNameIssue = validateRealNameAttendees(show, totalQty, attendees);
+    if (realNameIssue) throw Error(realNameIssue);
+    const usedIds = new Set(
+      Object.values(data.orders).flatMap(
+        (o) => o.attendees?.map((a) => a.idNo.trim().toUpperCase()) ?? [],
+      ),
+    );
+    const dup = attendees?.find((a) => usedIds.has(a.idNo.trim().toUpperCase()));
+    if (dup)
+      throw Error(
+        `证件 ${dup.idNo} 在本场已有出票记录，实名制场次每证限购 1 张`,
+      );
+  }
   data.orders[uid()] = {
     counter,
+    ...(attendees?.length ? { attendees } : {}),
     items: lock.items,
     at: Date.now(),
-    guest: "模拟观众 " + (Object.keys(data.orders).length + 1),
+    guest:
+      attendees?.[0]?.name ||
+      "模拟观众 " + (Object.keys(data.orders).length + 1),
     extra,
     cents: payable(
       totalCents(show, items) +

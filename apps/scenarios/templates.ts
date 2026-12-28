@@ -3,6 +3,8 @@ import { type Plan, type Block } from "@itagan/venue-engine";
 
 export const venueTemplates = [
   "镜框剧场",
+  "巨幕影厅",
+  "演唱会体育馆",
   "宴会厅",
   "音乐俱乐部",
   "会议厅",
@@ -11,16 +13,22 @@ export const venueTemplates = [
 ] as const;
 export type VenueTemplate = (typeof venueTemplates)[number];
 
+/**
+ * 根据模板名称创建带唯一 ID 的场馆座位图方案。
+ *
+ * @param name 预设场馆模板名称
+ * @returns 可直接加载编辑的场馆方案对象
+ */
 export function createVenueTemplate(name: VenueTemplate): Plan {
-  const bands = ["贵宾席", "标准席", "经济席"].map((name, i) => ({
+  const bands = ["贵宾席", "标准席", "经济席"].map((label, i) => ({
     id: uid(),
-    name,
+    name: label,
     color: ["#de853a", "#21877e", "#7480c2"][i],
   }));
   const [vip, regular, upper] = bands.map((b) => b.id);
   const areas: Plan["areas"] = [];
-  function floor(name: string, elevation: number, blocks: Block[]) {
-    areas.push({ id: uid(), name, elevation, blocks });
+  function floor(floorName: string, elevation: number, blocks: Block[]) {
+    areas.push({ id: uid(), name: floorName, elevation, blocks });
   }
   const stage = (y: number, w = 270, h = 54) =>
     block("stage", "主舞台", 0, y, regular, { w, h });
@@ -39,7 +47,133 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
       letters: true,
       ...options,
     });
-  if (name === "扇形看台") {
+  if (name === "巨幕影厅") {
+    const mainOverrides: Block["overrides"] = {
+      "0-0": { accessible: true },
+      "0-1": { companion: true },
+    };
+    for (let r = 4; r <= 7; r++) {
+      for (let c = 3; c <= 12; c++) {
+        mainOverrides[`${r}-${c}`] = { band: vip };
+      }
+    }
+    floor("1号巨幕厅", 0, [
+      block("stage", "IMAX 巨幕", 0, -176, regular, {
+        w: 380,
+        h: 22,
+        height: 6.5,
+        objectType: "银幕",
+        color: "#0f2f33",
+      }),
+      block("stage", "安全出口", -212, -132, regular, {
+        w: 38,
+        h: 20,
+        height: 2.4,
+        objectType: "安全出口",
+        color: "#08776d",
+      }),
+      block("stage", "安全出口", 212, -132, regular, {
+        w: 38,
+        h: 20,
+        height: 2.4,
+        objectType: "安全出口",
+        color: "#08776d",
+      }),
+      rows("观影席", 0, 6, 9, 16, {
+        layout: "arc",
+        curve: 16,
+        aisles: "3,13",
+        rise: 0.28,
+        letters: false,
+        rowMode: "number",
+        rowBands: { 0: upper, 1: upper },
+        overrides: mainOverrides,
+      }),
+      rows("情侣座区", 0, 152, 1, 12, {
+        section: "观影席",
+        band: vip,
+        gap: 24,
+        start: 10,
+        letters: false,
+        rowMode: "number",
+        aisles: "2,4,6,8,10",
+        z: 2.52,
+        rise: 0.28,
+      }),
+    ]);
+  } else if (name === "演唱会体育馆") {
+    floor("内场", 0, [
+      block("stage", "主舞台", 0, -172, regular, {
+        w: 268,
+        h: 48,
+        height: 1.5,
+        objectType: "舞台",
+      }),
+      block("stage", "T型延伸台", 0, -92, regular, {
+        w: 52,
+        h: 112,
+        height: 1.2,
+        objectType: "延伸台",
+        color: "#154b50",
+      }),
+      rows("内场左区", -118, -76, 6, 7, {
+        band: vip,
+        rise: 0.04,
+      }),
+      rows("内场右区", 118, -76, 6, 7, {
+        band: vip,
+        rise: 0.04,
+      }),
+      block("stage", "FOH 调音控台", 0, 4, regular, {
+        w: 76,
+        h: 30,
+        height: 1.9,
+        objectType: "控台",
+        color: "#2c4251",
+      }),
+      rows("内场后区", 0, 86, 5, 14, {
+        aisles: "7",
+        rise: 0.05,
+        rowBands: { 0: vip, 1: vip },
+      }),
+      block("stage", "安全出口", -214, 154, regular, {
+        w: 40,
+        h: 20,
+        height: 2.4,
+        objectType: "安全出口",
+        color: "#08776d",
+      }),
+      block("stage", "安全出口", 214, 154, regular, {
+        w: 40,
+        h: 20,
+        height: 2.4,
+        objectType: "安全出口",
+        color: "#08776d",
+      }),
+    ]);
+    floor("看台层", 4.2, [
+      rows("北看台", 0, 152, 5, 18, {
+        layout: "arc",
+        curve: 26,
+        aisles: "6,12",
+        band: regular,
+        rise: 0.38,
+        rowBands: { 3: upper, 4: upper },
+      }),
+      rows("西看台", -196, -34, 5, 12, {
+        rotation: 90,
+        band: regular,
+        rise: 0.38,
+        rowBands: { 3: upper, 4: upper },
+      }),
+      rows("东看台", 196, -34, 5, 12, {
+        rotation: -90,
+        band: regular,
+        rise: 0.38,
+        rowBands: { 3: upper, 4: upper },
+      }),
+    ]);
+  } else if (name === "扇形看台") {
     floor("露天剧场", 0, [
       stage(-154, 190, 60),
       rows("扇形区", 0, 82, 8, 12, {

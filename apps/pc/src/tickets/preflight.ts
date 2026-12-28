@@ -3,6 +3,7 @@ import { seats } from "@itagan/venue-engine/layout";
 import { findStandingOverlaps, toVenueDocument, type Plan } from "@itagan/venue-engine";
 import { checkClearance, toSpatialVolumes } from "@itagan/venue-engine/scene";
 import { groupProblems } from "@ep/scenarios/performance";
+import { analyzeFloorSightlines } from "@ep/scenarios/sightlines";
 import { priceOptions, type Show } from "./sales";
 
 const ENTITY_KIND_LABELS: Record<string, string> = {
@@ -174,6 +175,29 @@ export function inspectShow(plan: Plan, show: Show, options?: InspectShowOptions
         floor,
         ids: [issue.aId, issue.bId],
         seat: false,
+        blocking: false,
+      });
+    }
+  }
+  for (const [floorIdx, area] of plan.areas.entries()) {
+    const sightReport = analyzeFloorSightlines(plan, floorIdx);
+    if (!sightReport.occludedSeats.length) continue;
+    const noteBySeat = new Map<string, string>();
+    for (const b of area.blocks) {
+      for (const s of seats(b)) {
+        noteBySeat.set(s.id, s.note ?? "");
+      }
+    }
+    const unmarked = sightReport.occludedSeats.filter(
+      (o) => !/视线|遮挡/.test(noteBySeat.get(o.seatId) ?? ""),
+    );
+    if (unmarked.length > 0) {
+      const blockers = [...new Set(unmarked.map((u) => u.blockerName))].join("、");
+      findings.push({
+        message: `视线提示 · ${area.name} 有 ${unmarked.length} 个座位被「${blockers}」遮挡，建议标记视线受限说明或设特惠价`,
+        floor: floorIdx,
+        ids: unmarked.map((u) => u.seatId),
+        seat: true,
         blocking: false,
       });
     }

@@ -25,6 +25,10 @@ function mapShowSummary(r: RowDataPacket) {
     ...(r.city ? { city: String(r.city) } : {}),
     ...(r.venue_id ? { venueId: String(r.venue_id) } : {}),
     ...(r.venue_name ? { venueName: String(r.venue_name) } : {}),
+    ...(r.scene_mode ? { sceneMode: String(r.scene_mode) } : {}),
+    ...(r.format_tag ? { formatTag: String(r.format_tag) } : {}),
+    ...(r.duration_minutes != null ? { durationMinutes: Number(r.duration_minutes) } : {}),
+    ...(r.require_real_name ? { requireRealName: Boolean(r.require_real_name) } : {}),
     name: String(r.name),
     timeZone: String(r.time_zone),
     startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : undefined,
@@ -45,6 +49,7 @@ showsRoute.get("/series/:seriesId/shows", async (c) => {
 
   const [allRows] = await pool.query<RowDataPacket[]>(
     `SELECT show_id, plan_id, series_id, city, venue_id, venue_name,
+            scene_mode, format_tag, duration_minutes, require_real_name,
             name, time_zone, starts_at, revision
      FROM shows
      WHERE series_id = ?
@@ -80,6 +85,7 @@ showsRoute.get("/plans/:planId/shows", async (c) => {
   const planId = c.req.param("planId");
   const [rows] = await getPool().query<RowDataPacket[]>(
     `SELECT show_id, plan_id, series_id, city, venue_id, venue_name,
+            scene_mode, format_tag, duration_minutes, require_real_name,
             name, time_zone, starts_at, revision
      FROM shows
      WHERE plan_id = ?

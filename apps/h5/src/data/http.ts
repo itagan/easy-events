@@ -237,6 +237,7 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
           body: JSON.stringify({
             lockId: input.lockId,
             extraQty: input.extraQty,
+            ...(input.attendees?.length ? { attendees: input.attendees } : {}),
           }),
           signal,
         },
@@ -246,6 +247,21 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
       return request<OrderReceipt>(
         `/shows/${encodeURIComponent(showId)}/orders/${encodeURIComponent(orderId)}`,
         { signal },
+      );
+    },
+    async moveSeat(showId, orderId, input, signal) {
+      return request<OrderReceipt>(
+        `/shows/${encodeURIComponent(showId)}/orders/${encodeURIComponent(orderId)}/moves`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": input.idempotencyKey },
+          body: JSON.stringify({
+            orderVersion: input.orderVersion,
+            fromPlaceId: input.fromPlaceId,
+            toPlaceId: input.toPlaceId,
+          }),
+          signal,
+        },
       );
     },
   };

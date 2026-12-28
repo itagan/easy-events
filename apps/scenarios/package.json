@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./performance": "./performance.ts",
+    "./sightlines": "./sightlines.ts",
     "./meeting": "./meeting.ts",
     "./templates": "./templates.ts",
     "./fixtures": "./fixtures.ts"

@@ -171,14 +171,14 @@ export function createStockApi(
         delete data.locks[id];
       }, true);
     },
-    createOrder({ lockId, extraQty, counter }) {
+    createOrder({ lockId, extraQty, counter, attendees }) {
       return write((data) => {
         requireScope(issued.has(lockId));
         const lock = data.locks[lockId];
         if (lock?.channel && (lock.channel === "COUNTER") !== !!counter)
           throw Error("核单与下单渠道不一致");
         if (extraQty && !show.extra) throw Error("本场未提供附加项");
-        sell(data, lockId, binding, extraQty, counter);
+        sell(data, lockId, binding, extraQty, counter, attendees);
       });
     },
     moveSeat({ orderId, fromPlaceId, toPlaceId }) {

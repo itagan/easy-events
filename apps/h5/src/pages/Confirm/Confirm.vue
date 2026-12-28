@@ -48,6 +48,37 @@ const {
   toggleAttendee,
 } = useAttendees(requiredAttendeeCount);
 
+/** 当前场次是否强制启用一票一证实名制 */
+const isRealNameRequired = computed(() => !!store.show?.requireRealName);
+
+/** 当前已勾选的实名观演人详情列表 */
+const chosenAttendeeRecords = computed(() =>
+  selectedAttendees.value
+    .map((id) => mockAttendees.value.find((a) => a.id === id))
+    .filter((a): a is (typeof mockAttendees.value)[number] => !!a)
+    .slice(0, requiredAttendeeCount.value)
+    .map((a) => ({ name: a.name, idNo: a.idNo })),
+);
+
+/** 实名制前置校验阻塞文案（未开启实名制时为空） */
+const realNameBlockReason = computed(() => {
+  if (!isRealNameRequired.value) return "";
+  if (chosenAttendeeRecords.value.length < requiredAttendeeCount.value) {
+    return `本场实行一票一证实名制，还需选择 ${
+      requiredAttendeeCount.value - chosenAttendeeRecords.value.length
+    } 位观演人`;
+  }
+  const seen = new Set<string>();
+  for (const att of chosenAttendeeRecords.value) {
+    const key = att.idNo.trim().toUpperCase();
+    if (seen.has(key)) {
+      return `实名制场次每证限购 1 张（重复证件：${att.idNo}）`;
+    }
+    seen.add(key);
+  }
+  return "";
+});
+
 /**
  * 模拟当前锁座倒计时到期（用于 mock 演练）。
  */
@@ -171,9 +202,15 @@ async function handleBackToSeats() {
  */
 async function handleSubmit() {
   if (submitting.value || expired.value) return;
+  if (realNameBlockReason.value) {
+    showToast(realNameBlockReason.value);
+    return;
+  }
   submitting.value = true;
   try {
-    const order = await store.submitOrder();
+    const order = await store.submitOrder(
+      isRealNameRequired.value ? chosenAttendeeRecords.value : undefined,
+    );
     await router.replace(`/shows/${showIdParam.value}/orders/${order.orderId}`);
   } catch (err) {
     showToast(err instanceof Error ? err.message : "提交失败，请重试");
@@ -305,14 +342,26 @@ async function handleSubmit() {
           </button>
         </div>
         <div
-          v-if="selectedAttendees.length < requiredAttendeeCount"
+          v-if="realNameBlockReason"
+          style="margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: #fef2f2; color: #dc2626; font-size: 12px; font-weight: 600"
+          role="alert"
+          data-testid="attendee-required-alert"
+        >
+          {{ realNameBlockReason }}（请勾选或点击右上角「+ 添加观演人」）
+        </div>
+        <div
+          v-else-if="selectedAttendees.length < requiredAttendeeCount"
           style="margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: #fffbeb; color: #b45309; font-size: 12px"
           data-testid="attendee-count-hint"
         >
-          当前订单共 {{ requiredAttendeeCount }} 张票，已选 {{ selectedAttendees.length }} 位观演人（演示环境允许直接提交，正式环境需补齐实名信息）。
+          当前订单共 {{ requiredAttendeeCount }} 张票，已选 {{ selectedAttendees.length }} 位观演人（本场免实名限制，可直接提交）。
         </div>
         <div class="rule-note">
-          入场方式：凭观演人本人有效身份证件及模拟电子票二维码核验入场。演示环境默认选择 1 位联系人即可提交订单，如需模拟多人可点击「+ 添加观演人」。
+          {{
+            isRealNameRequired
+              ? "入场方式：本场实行一票一证强实名，须为每张门票选择不同实名观演人，凭本人有效身份证件及模拟电子票核验入场。"
+              : "入场方式：凭模拟电子票二维码直接核验入场；如需备注多人信息可点击「+ 添加观演人」。"
+          }}
         </div>
       </section>
 
@@ -376,7 +425,7 @@ async function handleSubmit() {
           v-else
           type="primary"
           round
-          :disabled="!agreedTerms"
+          :disabled="!agreedTerms || !!realNameBlockReason"
           :loading="submitting"
           data-testid="btn-submit-order"
           @click="handleSubmit"

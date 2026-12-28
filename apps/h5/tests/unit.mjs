@@ -376,6 +376,103 @@ async function run() {
     assert.equal(targetPlace?.status, "RESERVED");
   }
 
+  // 9. Cinema demo sweet-spot, Concert real-name 1-ticket-1-ID, and H5 atomic self-service moveSeat
+  {
+    const local = createMockBuyerApi({ now: () => fakeNow, lockTtlMs: 60_000 });
+    const cinCat = await local.getCatalog("demo-cinema");
+    const cinInv = normalizeInventory(await local.getInventory("demo-cinema"), "demo-cinema");
+    const cinInvMap = mergeInventory(new Map(), cinInv);
+    const cinPlaces = buildPlaceIndex(cinCat.document);
+    const cinRec = findBestContiguousSeats(2, cinPlaces, cinCat.show, cinInvMap);
+    assert.equal(cinRec.length, 2);
+    assert.ok(cinRec.every((p) => Number(p.rowLabel) >= 5 && Number(p.rowLabel) <= 8));
+
+    // Self-service moveSeat on demo-cinema
+    const lkCin = await local.createLock("demo-cinema", {
+      revision: cinCat.revision,
+      items: [{ placeId: cinRec[0].placeId, ticketId: "std", qty: 1 }],
+      idempotencyKey: "cin-lk-1",
+    });
+    const ordCin = await local.createOrder("demo-cinema", {
+      lockId: lkCin.lockId,
+      extraQty: 0,
+      idempotencyKey: "cin-ord-1",
+    });
+    const sameBandFree = [...cinPlaces.byId.values()].find(
+      (p) =>
+        p.kind === "seat" &&
+        p.styleId === cinRec[0].styleId &&
+        p.placeId !== cinRec[0].placeId &&
+        !cinCat.show.saleGroups?.some((g) => g.members.includes(p.placeId)) &&
+        cinInvMap.get(p.placeId)?.status === "AVAILABLE" &&
+        p.rowIndex !== cinRec[0].rowIndex,
+    );
+    assert.ok(sameBandFree, "应找到同价位区可换入空闲座位");
+    const movedOrd = await local.moveSeat("demo-cinema", ordCin.orderId, {
+      orderVersion: ordCin.version,
+      fromPlaceId: cinRec[0].placeId,
+      toPlaceId: sameBandFree.placeId,
+      idempotencyKey: "cin-move-1",
+    });
+    assert.equal(movedOrd.version, ordCin.version + 1);
+    assert.equal(movedOrd.items[0].placeId, sameBandFree.placeId);
+    const postMoveInv = await local.getInventory("demo-cinema");
+    assert.equal(
+      postMoveInv.places.find((p) => p.placeId === cinRec[0].placeId)?.status,
+      "AVAILABLE",
+    );
+    assert.equal(
+      postMoveInv.places.find((p) => p.placeId === sameBandFree.placeId)?.status,
+      "SOLD",
+    );
+
+    // Concert real-name enforcement on demo-arena
+    const arCat = await local.getCatalog("demo-arena");
+    const arInv = await local.getInventory("demo-arena");
+    const arAvail = arInv.places.filter((p) => p.status === "AVAILABLE");
+    const arSeats = arCat.document.seats
+      .filter((s) => !s.accessible && !s.companion && arAvail.some((a) => a.placeId === s.id))
+      .slice(0, 2);
+    const lkAr = await local.createLock("demo-arena", {
+      revision: arCat.revision,
+      items: arSeats.map((s) => ({ placeId: s.id, ticketId: "adult", qty: 1 })),
+      idempotencyKey: "ar-lk-1",
+    });
+    await assert.rejects(
+      () =>
+        local.createOrder("demo-arena", {
+          lockId: lkAr.lockId,
+          extraQty: 0,
+          attendees: [{ name: "张*明", idNo: "3101**********1234" }],
+          idempotencyKey: "ar-ord-fail-count",
+        }),
+      (err) => err instanceof BuyerApiError && err.code === "REAL_NAME_REQUIRED",
+    );
+    await assert.rejects(
+      () =>
+        local.createOrder("demo-arena", {
+          lockId: lkAr.lockId,
+          extraQty: 0,
+          attendees: [
+            { name: "张*明", idNo: "3101**********1234" },
+            { name: "李*华", idNo: "3101**********1234" },
+          ],
+          idempotencyKey: "ar-ord-fail-dup",
+        }),
+      (err) => err instanceof BuyerApiError && err.code === "DUPLICATE_ATTENDEE",
+    );
+    const ordAr = await local.createOrder("demo-arena", {
+      lockId: lkAr.lockId,
+      extraQty: 0,
+      attendees: [
+        { name: "张*明", idNo: "3101**********1234" },
+        { name: "李*华", idNo: "3101**********5678" },
+      ],
+      idempotencyKey: "ar-ord-ok",
+    });
+    assert.equal(ordAr.attendees?.length, 2);
+  }
+
   console.log("H5 domain rules, pricing, pairing, lock expiry & idempotency tests passed");
 }
 

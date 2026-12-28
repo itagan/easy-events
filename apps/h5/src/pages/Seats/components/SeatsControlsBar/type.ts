@@ -64,6 +64,10 @@ export interface SeatsControlsBarProps {
   recCount: number;
   /** 连座推荐最大人数上限 */
   maxRecCount: number;
+  /** 当前连座推荐锁定的票档 ID（`"all"` 为不限票档） */
+  recBandId?: string;
+  /** 当前场景推荐策略短标签（如 `"黄金观影位"` / `"近舞台优先"`） */
+  recModeLabel?: string;
 }
 
 /**
@@ -78,6 +82,8 @@ export interface SeatsControlsBarEmits {
   (event: "update:priceFilter", value: string): void;
   /** 更新自定义连座推荐人数 */
   (event: "update:recCount", value: number): void;
+  /** 更新智能推荐锁定的目标票档 */
+  (event: "update:recBandId", value: string): void;
   /** 触发指定人数的连座推荐 */
   (event: "recommend", count: number): void;
 }

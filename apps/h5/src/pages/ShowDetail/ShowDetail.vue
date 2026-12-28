@@ -237,6 +237,15 @@ function goSeats() {
         <button
           type="button"
           class="mode-pill"
+          :class="{ 'is-active': showIdParam === 'demo-cinema' }"
+          data-testid="switch-demo-cinema"
+          @click="switchDemoVenue('demo-cinema')"
+        >
+          IMAX影院
+        </button>
+        <button
+          type="button"
+          class="mode-pill"
           :class="{ 'is-active': showIdParam === 'pc-custom' }"
           data-testid="switch-pc-custom"
           @click="switchDemoVenue('pc-custom')"
@@ -276,11 +285,13 @@ function goSeats() {
                   ? "Livehouse"
                   : showIdParam === "demo-arena"
                     ? "万人体育馆"
-                    : showIdParam === "pc-custom"
-                      ? "PC 设计同步"
-                      : store.show.mode === "direct"
-                        ? "小剧院直选"
-                        : "体育场看台"
+                    : showIdParam === "demo-cinema"
+                      ? "IMAX 影院"
+                      : showIdParam === "pc-custom"
+                        ? "PC 设计同步"
+                        : store.show.mode === "direct"
+                          ? "小剧院直选"
+                          : "体育场看台"
               }}
             </span>
             <div class="poster-name">{{ store.show.title }}</div>
@@ -288,11 +299,25 @@ function goSeats() {
           <div class="hero-meta">
             <h1 class="show-title">{{ store.show.title }}</h1>
             <div class="tag-row">
+              <van-tag
+                v-if="store.show.formatTag"
+                color="#f59e0b"
+                text-color="#fff"
+              >
+                {{ store.show.formatTag }}
+              </van-tag>
               <van-tag color="rgba(255,255,255,0.18)" text-color="#fff">
                 {{ store.show.mode === "direct" ? "直接选座" : "先看台后选座" }}
               </van-tag>
+              <van-tag
+                v-if="store.show.durationMinutes"
+                color="rgba(255,255,255,0.18)"
+                text-color="#fff"
+              >
+                {{ store.show.durationMinutes }} 分钟
+              </van-tag>
               <van-tag color="rgba(255,255,255,0.18)" text-color="#fff">
-                实名电子票
+                {{ store.show.requireRealName ? "实名一票一证" : "免实名极速选座" }}
               </van-tag>
             </div>
             <div class="price-range tnum">{{ priceRangeText }}</div>
@@ -302,8 +327,10 @@ function goSeats() {
 
       <div class="service-strip">
         <span>✓ 支持在线选座</span>
-        <span>✓ 实名电子票</span>
-        <span>✓ 演出前48h条件退</span>
+        <span>{{
+          store.show.requireRealName ? "✓ 一票一证实名入场" : "✓ 免实名电子票码"
+        }}</span>
+        <span>✓ 开演前条件退换</span>
       </div>
 
       <section v-if="bandPreviews.length" class="card">

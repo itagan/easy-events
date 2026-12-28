@@ -24,6 +24,7 @@ import {
   BuyerApiError,
   type BuyerApi,
   type LockReceipt,
+  type OrderAttendee,
   type OrderReceipt,
 } from "../data/buyer-api";
 import { createMockBuyerApi } from "../data/mock";
@@ -549,9 +550,10 @@ export const useBuyerStore = defineStore("buyer", () => {
   /**
    * 提交当前有效锁座单生成订单（自动持久化幂等键防止刷新重发产生重复订单）。
    *
+   * @param attendees 可选实名观演人列表（一票一证场次必填）
    * @returns 订单回执对象
    */
-  async function submitOrder(): Promise<OrderReceipt> {
+  async function submitOrder(attendees?: OrderAttendee[]): Promise<OrderReceipt> {
     const lock = activeLock.value;
     if (!lock) throw new Error("锁座已失效，请重新选座");
 
@@ -566,6 +568,7 @@ export const useBuyerStore = defineStore("buyer", () => {
       const order = await api.createOrder(showId.value, {
         lockId: lock.lockId,
         extraQty: lockExtraQty.value,
+        ...(attendees?.length ? { attendees } : {}),
         idempotencyKey: pendingOrderIdempotencyKey.value,
       });
       writeSessionJson(
@@ -594,9 +597,47 @@ export const useBuyerStore = defineStore("buyer", () => {
         pendingOrderIdempotencyKey.value = null;
         activeLock.value = null;
         await refreshInventory();
+      } else if (err instanceof BuyerApiError && err.status === 422) {
+        pendingOrderIdempotencyKey.value = null;
       }
       throw err;
     }
+  }
+
+  /**
+   * 开演前自助更换已出票订单中的单个指定座位，并同步刷新本地票夹历史与当前场次库存。
+   *
+   * @param targetShowId 订单所属场次 ID
+   * @param orderId 订单 ID
+   * @param orderVersion 当前订单乐观锁版本号
+   * @param fromPlaceId 原座位 ID
+   * @param toPlaceId 目标空闲座位 ID
+   * @returns 更新后的订单回执
+   */
+  async function relocateOrderSeat(
+    targetShowId: string,
+    orderId: string,
+    orderVersion: number,
+    fromPlaceId: string,
+    toPlaceId: string,
+  ): Promise<OrderReceipt> {
+    const updated = await api.moveSeat(targetShowId, orderId, {
+      orderVersion,
+      fromPlaceId,
+      toPlaceId,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    if (lastOrder.value?.orderId === orderId) {
+      lastOrder.value = updated;
+    }
+    orderHistory.value = orderHistory.value.map((entry) =>
+      entry.orderId === orderId ? { ...entry, ...updated } : entry,
+    );
+    writeSessionJson(ORDERS_STORAGE_KEY, orderHistory.value);
+    if (showId.value === targetShowId) {
+      await refreshInventory();
+    }
+    return updated;
   }
 
   /**
@@ -628,7 +669,11 @@ export const useBuyerStore = defineStore("buyer", () => {
    * @param preferred 优先选用的票种 ID
    * @returns 推荐结果及首个推荐席位 ID
    */
-  function recommendContiguous(count: number, preferred?: string): {
+  function recommendContiguous(
+    count: number,
+    preferred?: string,
+    targetBandId?: string,
+  ): {
     ok: boolean;
     reason?: string;
     firstPlaceId?: string;
@@ -641,6 +686,8 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
 
     if (cart.value.length) return { ok: false, reason: "请先核对已有选择" };
+    const effectiveBand =
+      targetBandId && targetBandId !== "all" ? targetBandId : priceFilter.value;
     const candidates = findBestContiguousSeats(
       count,
       places.value,
@@ -652,7 +699,8 @@ export const useBuyerStore = defineStore("buyer", () => {
             ? undefined
             : activeFloorId.value || undefined,
         entityId: activeZoneId.value || undefined,
-        bandId: priceFilter.value,
+        bandId: effectiveBand,
+        ticketId: preferred,
       },
     );
 
@@ -745,6 +793,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     syncLock,
     cancelLock,
     submitOrder,
+    relocateOrderSeat,
     simulateClaimSelectedSeat,
     simulateExpireActiveLock,
     recommendContiguous,

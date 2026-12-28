@@ -9,6 +9,7 @@ import {
   Tag as VanTag,
 } from "vant";
 import MockQrDialog from "../../components/MockQrDialog/MockQrDialog.vue";
+import SeatMoveSheet from "../../components/SeatMoveSheet/SeatMoveSheet.vue";
 import { useBuyerStore } from "../../session/useBuyer";
 import { formatCents } from "../../domain/pricing";
 import { makeMockTicketCode } from "../../utils/qr";
@@ -18,6 +19,8 @@ const store = useBuyerStore();
 
 /** 当前正在展示电子票二维码的订单 */
 const activeOrder = ref<(typeof store.orderHistory)[number] | null>(null);
+/** 当前正在执行自助换座的订单 */
+const movingOrder = ref<(typeof store.orderHistory)[number] | null>(null);
 
 /** 当前订单对应的展示用二维码短码 */
 const activeOrderCode = computed(() =>
@@ -74,10 +77,22 @@ const formatTime = formatShortTime;
           <div class="ord-title">{{ ord.showTitle }}</div>
           <div class="ord-meta">
             {{ ord.showName }} · {{ ord.items.reduce((s, i) => s + i.qty, 0) }} 张
+            <span v-if="ord.attendees?.length">
+              · 实名 {{ ord.attendees.map((a) => a.name).join("、") }}
+            </span>
           </div>
           <div class="ord-foot">
             <span class="ord-time tnum">{{ formatTime(ord.createdAt) }}</span>
-            <div style="display: flex; align-items: center; gap: 8px">
+            <div style="display: flex; align-items: center; gap: 6px">
+              <van-button
+                size="mini"
+                round
+                plain
+                data-testid="btn-order-move-seat"
+                @click.stop="movingOrder = ord"
+              >
+                自助换座
+              </van-button>
               <van-button
                 size="mini"
                 round
@@ -101,6 +116,11 @@ const formatTime = formatShortTime;
       :subtitle="activeOrderSubtitle"
       :code="activeOrderCode"
       @update:show="(v) => { if (!v) activeOrder = null; }"
+    />
+    <SeatMoveSheet
+      :show="!!movingOrder"
+      :order="movingOrder"
+      @update:show="(v) => { if (!v) movingOrder = null; }"
     />
   </div>
 </template>

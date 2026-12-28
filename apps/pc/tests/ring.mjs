@@ -80,10 +80,10 @@ try {
   await field.blur();
   await click("选中同圈看台");
   await has("已选 12 个物体");
-  await page.mouse.move(676, 188);
+  await page.mouse.move(696, 172);
   await page.waitForTimeout(100);
   assert.match(await page.locator("canvas").getAttribute("title"), /调整排数/);
-  await drag(676, 188, 684, 158);
+  await drag(696, 172, 704, 142);
   await save();
   const resized = await saved();
   assert.ok(
@@ -155,9 +155,9 @@ try {
   await page.waitForSelector("canvas");
   assert.equal(await page.locator(".tabs button").count(), 1);
   await page.waitForTimeout(400);
-  await page.mouse.move(593, 766);
+  await page.mouse.move(611, 766);
   await page.mouse.down();
-  await page.mouse.move(576, 766, { steps: 6 });
+  await page.mouse.move(594, 766, { steps: 6 });
   await page.waitForTimeout(150);
   await page.screenshot({ path: output + "auto-join.png" });
   await has("已吸附");

@@ -27,7 +27,7 @@
     "verify": "npm run typecheck && npm run test:docs && npm test",
     "test:data": "tsx tests/data.mjs",
     "test:http": "tsx tests/http.mjs",
-    "test:scenarios": "tsx tests/meeting.mjs && tsx tests/venue-baseline.mjs"
+    "test:scenarios": "tsx tests/meeting.mjs && tsx tests/venue-baseline.mjs && tsx tests/cinema-concert.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1",

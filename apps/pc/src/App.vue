@@ -98,6 +98,8 @@ const TicketStudio = defineAsyncComponent(
 );
 import CanvasRulers from "./components/CanvasRulers/CanvasRulers.vue";
 import VenueMinimap from "./components/VenueMinimap/VenueMinimap.vue";
+import SightlinePanel from "./components/SightlinePanel/SightlinePanel.vue";
+import type { SeatOcclusionFinding } from "@ep/scenarios/sightlines";
 import { useScene } from "./scene";
 import { type Block } from "@itagan/venue-engine";
 import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan, rowCount, rowMode, rowIndex, rowText } from "@itagan/venue-engine/layout";
@@ -369,6 +371,7 @@ const fields = computed(() => {
   } else f.push(["w", "宽度", 36, 5000], ["h", "高度", 24, 5000]);
   if (b.kind === "standing") f.push(["capacity", "容量（人）", 1, 100000]);
   if (b.kind === "rows") f.push(["rise", "逐排升高 (m)", 0, 10]);
+  if (b.kind === "stage") f.push(["height", "立体高度 (m)", 0, 50]);
   f.push(
     ["rotation", "旋转角度", -360, 360],
     ["z", "相对标高 (m)", -10000, 10000],
@@ -1127,14 +1130,38 @@ function reverse() {
  * @param key 属性字段名
  * @param e 输入事件或直接传入的值
  */
+/** 场地设施语义类型的默认配色与默认物理立体高度（米） */
+const STAGE_OBJECT_DEFAULTS: Record<string, { color: string; height: number }> = {
+  舞台: { color: "#193c40", height: 1.4 },
+  银幕: { color: "#0f2f33", height: 6.0 },
+  延伸台: { color: "#154b50", height: 1.2 },
+  控台: { color: "#2c4251", height: 1.85 },
+  舞池: { color: "#193c40", height: 0.2 },
+  吧台: { color: "#193c40", height: 1.1 },
+  入口: { color: "#08776d", height: 2.4 },
+  安全出口: { color: "#08776d", height: 2.4 },
+  柱子: { color: "#193c40", height: 4.5 },
+  墙: { color: "#193c40", height: 3.2 },
+};
+const DEFAULT_STAGE_COLORS = new Set(
+  Object.values(STAGE_OBJECT_DEFAULTS).map((d) => d.color),
+);
+const DEFAULT_STAGE_HEIGHTS = new Set([
+  0,
+  ...Object.values(STAGE_OBJECT_DEFAULTS).map((d) => d.height),
+]);
+
 function fieldChange(key: string, e: Event | string) {
   const b = current.value!;
   const v = (typeof e === "string" ? e : value(e)).trim();
   edit(() => {
     if (key === "objectType") {
       if (b.name === (b.objectType || "舞台")) b.name = v;
-      if (b.color === "#193c40" || b.color === "#08776d")
-        b.color = v === "入口" ? "#08776d" : "#193c40";
+      const preset = STAGE_OBJECT_DEFAULTS[v];
+      if (preset) {
+        if (DEFAULT_STAGE_COLORS.has(b.color)) b.color = preset.color;
+        if (DEFAULT_STAGE_HEIGHTS.has(b.height)) b.height = preset.height;
+      }
     }
     Object.assign(b, {
       [key]: key === "fontSize" ? Math.max(8, Math.min(96, Number(v))) : v,
@@ -1144,6 +1171,58 @@ function fieldChange(key: string, e: Event | string) {
       if (v === "none") b.numbering = "serial";
     }
   });
+}
+
+/**
+ * 在画布中切换到选座工具并高亮聚焦检测出的受遮挡座位。
+ *
+ * @param seatIds 受遮挡座位 ID 列表
+ */
+function selectOccludedSeats(seatIds: string[]) {
+  if (!seatIds.length) return;
+  choose("seat");
+  ed.select(seatIds);
+  focusSelection();
+}
+
+/**
+ * 为检测出的受遮挡座位批量写入「视线受限（遮挡物名）」观众说明备注（单步可撤销）。
+ *
+ * @param findings 座位遮挡检测结果列表
+ */
+function markOccludedNotes(findings: SeatOcclusionFinding[]) {
+  if (!findings.length) return;
+  const byBlocker = new Map<string, string[]>();
+  for (const item of findings) {
+    const note = `视线受限（${item.blockerName}遮挡）`;
+    const list = byBlocker.get(note) ?? [];
+    list.push(item.seatId);
+    byBlocker.set(note, list);
+  }
+  choose("seat");
+  edit(() => {
+    for (const [note, targetIds] of byBlocker) {
+      ed.select(targetIds);
+      ed.patchSeats({ note });
+    }
+  });
+  ed.select(findings.map((f) => f.seatId));
+  notify(`已为 ${findings.length} 个座位标记「视线受限」说明`);
+}
+
+/**
+ * 将检测出的受遮挡座位批量划入指定特惠价位区（单步可撤销）。
+ *
+ * @param seatIds 受遮挡座位 ID 列表
+ * @param bandId 目标价位区 ID
+ */
+function assignOccludedBand(seatIds: string[], bandId: string) {
+  if (!seatIds.length || !bandId) return;
+  choose("seat");
+  ed.select(seatIds);
+  ed.applyBand(bandId);
+  const bandLabel = plan.value.bands.find((b) => b.id === bandId)?.name ?? "";
+  notify(`已将 ${seatIds.length} 个视线受限座位划入「${bandLabel}」`);
 }
 /**
  * 更新座位排的起始排号设置。
@@ -2208,7 +2287,18 @@ function restoreSeats(key?: string) {
               @change="(v: string) => fieldChange('objectType', v)"
             >
               <ElOption
-                v-for="k in ['舞台', '舞池', '吧台', '入口', '柱子', '墙']"
+                v-for="k in [
+                  '舞台',
+                  '银幕',
+                  '延伸台',
+                  '控台',
+                  '舞池',
+                  '吧台',
+                  '入口',
+                  '安全出口',
+                  '柱子',
+                  '墙',
+                ]"
                 :key="k"
                 :value="k"
                 :label="k"
@@ -2232,7 +2322,9 @@ function restoreSeats(key?: string) {
               ><ElInputNumber
                 controls-position="right"
                 :aria-label="f[1]"
-                :step="['rise', 'z', 'rotation'].includes(f[0]) ? 0.01 : 1"
+                :step="
+                  ['rise', 'z', 'rotation', 'height'].includes(f[0]) ? 0.05 : 1
+                "
                 :min="f[2]"
                 :max="f[3]"
                 :disabled="f[0] === 'first' && current.numbering === 'center-parity'"
@@ -2513,6 +2605,14 @@ function restoreSeats(key?: string) {
             ><strong>{{ stats.areas[index] }} <small>座</small></strong>
           </div>
         </section>
+        <SightlinePanel
+          :key="`sightline-${plan.id}-${index}`"
+          :plan="plan"
+          :floor-index="index"
+          @select-occluded="selectOccludedSeats"
+          @mark-restricted-notes="markOccludedNotes"
+          @assign-band="assignOccludedBand"
+        />
         <section
           class="move-area"
           v-if="selected.length && plan.areas.length > 1"

@@ -19,7 +19,7 @@ import { confirmAction } from "../../utils/confirm";
 import { useData } from "../../data";
 const remote = useData().mode === "http";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
-import { Plus, ArrowLeft, Armchair, Save } from "@lucide/vue";
+import { Plus, ArrowLeft, Armchair, Save, CalendarRange } from "@lucide/vue";
 import { type Plan } from "@itagan/venue-engine";
 import { uid } from "@itagan/venue-engine/layout";
 import { clone, validate } from "@itagan/venue-engine/core";
@@ -32,6 +32,8 @@ import PreflightCard from "./components/PreflightCard/PreflightCard.vue";
 import BoxOfficeSettings from "./components/BoxOfficeSettings/BoxOfficeSettings.vue";
 import TicketTypesSection from "./components/TicketTypesSection/TicketTypesSection.vue";
 import BandMappingList from "./components/BandMappingList/BandMappingList.vue";
+import BatchScheduleDialog from "./components/BatchScheduleDialog/BatchScheduleDialog.vue";
+import type { BatchScheduleDraftItem } from "./components/BatchScheduleDialog/type";
 import {
   officeShow,
   type Show,
@@ -61,6 +63,7 @@ const savedRecords = ref<Binding[]>(
 );
 const index = ref(0),
   preview = ref(false),
+  batchOpen = ref(false),
   message = ref("");
 const buyer = ref<InstanceType<typeof Buyer>>();
 /**
@@ -133,6 +136,7 @@ function serializeBindings(list: readonly Binding[]): string {
       show: {
         ...b.show,
         preventSingles: !!b.show.preventSingles,
+        requireRealName: !!b.show.requireRealName,
       },
     })),
   );
@@ -238,6 +242,29 @@ function addShow() {
   message.value = data.show.city
     ? `已复制「${data.show.city}站」同城加场配置，请填写开场时间与场次名称`
     : "已复制本场配置，请填写新场次名称";
+}
+/**
+ * 基于当前场次模板批量克隆生成排片或连演场次。
+ *
+ * @param drafts 批量排场草稿列表
+ */
+function applyBatchSchedule(drafts: BatchScheduleDraftItem[]) {
+  if (!drafts.length) return;
+  const firstIdx = records.value.length;
+  for (const item of drafts) {
+    const copy = clone(binding.value);
+    copy.show.id = uid();
+    copy.show.name = item.name;
+    copy.show.startsAt = item.startsAt;
+    copy.show.sceneMode = item.sceneMode;
+    copy.show.formatTag = item.formatTag;
+    copy.show.durationMinutes = item.durationMinutes ?? null;
+    copy.show.preventSingles = !!item.preventSingles;
+    copy.show.requireRealName = !!item.requireRealName;
+    records.value.push(copy);
+  }
+  index.value = firstIdx;
+  message.value = `已批量生成 ${drafts.length} 个场次，核对无误后请点击「保存图与票务」`;
 }
 /**
  * 为当前场次新增一条票种配置。
@@ -425,6 +452,13 @@ onBeforeUnmount(() => {
       <template v-if="!preview && !control">
         <button class="outline" @click="enterControl">场次售控</button>
         <button title="复制为新场次" @click="addShow"><Plus />复制场次</button>
+        <button
+          title="按影院排片或演唱会连演批量排场"
+          data-testid="btn-open-batch-schedule"
+          @click="batchOpen = true"
+        >
+          <CalendarRange />批量排场
+        </button>
         <button class="outline" :disabled="!!issue" @click="preview = true">
           <Armchair />观众试选
         </button>
@@ -533,6 +567,46 @@ onBeforeUnmount(() => {
             aria-label="场次名称"
             style="margin-top: 6px"
         /></label>
+        <div class="row">
+          <label style="flex: 1"
+            >推荐与引导模式<ElSelect
+              :model-value="show.sceneMode || 'auto'"
+              size="small"
+              aria-label="场景推荐模式"
+              data-testid="show-scene-mode"
+              style="width: 100%; margin-top: 6px"
+              @change="(v: Show['sceneMode']) => (show.sceneMode = v)"
+            >
+              <ElOption value="auto" label="自动（银幕=影院 / 舞台=演出）" />
+              <ElOption value="cinema" label="电影放映（黄金观影位优先）" />
+              <ElOption value="concert" label="演唱会（近主舞台/延伸台优先）" />
+              <ElOption value="general" label="通用剧场" />
+            </ElSelect></label
+          >
+        </div>
+        <div class="row">
+          <label style="flex: 1"
+            >制式 / 特色标签<ElInput
+              v-model="show.formatTag"
+              size="small"
+              :maxlength="32"
+              clearable
+              placeholder="如 IMAX 3D / 四面台"
+              aria-label="制式标签"
+              style="margin-top: 6px" /></label
+          ><label style="width: 120px"
+            >时长 (分钟)<ElInputNumber
+              size="small"
+              controls-position="right"
+              :min="1"
+              :max="1440"
+              placeholder="选填"
+              aria-label="演出或放映时长"
+              :model-value="show.durationMinutes ?? undefined"
+              style="width: 100%; margin-top: 6px"
+              @update:model-value="show.durationMinutes = nullableNumber($event)"
+          /></label>
+        </div>
         <label
           >所属巡演 ID（选填）<ElInput
             v-model="show.seriesId"
@@ -580,7 +654,13 @@ onBeforeUnmount(() => {
           label="避免留下单个空座"
           style="margin-top: 12px"
         />
-        <p>同区同价位仍有不留孤座的连座方案时，核单前提示调整。</p>
+        <p>同区同价位仍有不留孤座的连座方案时，核单前提示具体孤立座位并阻断。</p>
+        <ElCheckbox
+          v-model="show.requireRealName"
+          label="启用实名制观演（一票一证）"
+          data-testid="show-require-realname"
+          style="margin-top: 4px"
+        />
         <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
         <label
           >开场时间（本地时间）<ElDatePicker
@@ -651,6 +731,13 @@ onBeforeUnmount(() => {
             : "本机模拟场次 · 保存时同时保存座位图及全部场次")
       }}
     </div>
+    <BatchScheduleDialog
+      v-model="batchOpen"
+      :default-duration="show.durationMinutes"
+      :default-format-tag="show.formatTag"
+      :existing-names="records.map((r) => r.show.name)"
+      @confirm="applyBatchSchedule"
+    />
     </div>
   </ElDialog>
 </template>

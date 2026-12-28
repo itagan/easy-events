@@ -9,7 +9,10 @@ export interface WireTicket {
   name: string;
   description?: string;
   perOrder?: number | null;
+  minPerOrder?: number | null;
   quota: number | null;
+  saleStartAt?: string;
+  saleEndAt?: string;
   priceCents: number;
 }
 
@@ -24,6 +27,11 @@ export interface WireShow {
   currency: string;
   timeZone: string;
   startsAt?: string;
+  allowMove?: boolean;
+  sceneMode?: "auto" | "concert" | "cinema" | "general";
+  formatTag?: string;
+  durationMinutes?: number | null;
+  requireRealName?: boolean;
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
   extra?: { name: string; priceCents: number };
@@ -165,9 +173,10 @@ export async function syncShowSnapshot(
       `INSERT INTO shows (
         show_id, plan_id, series_id, city, venue_id, venue_name,
         name, currency, time_zone, starts_at,
+        allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
         order_limit, prevent_singles, extra_name, extra_price_cents,
         sale_groups_json, revision, layout_json, stock_version
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
       ON DUPLICATE KEY UPDATE
         series_id = VALUES(series_id),
         city = VALUES(city),
@@ -177,6 +186,11 @@ export async function syncShowSnapshot(
         currency = VALUES(currency),
         time_zone = VALUES(time_zone),
         starts_at = VALUES(starts_at),
+        allow_move = VALUES(allow_move),
+        scene_mode = VALUES(scene_mode),
+        format_tag = VALUES(format_tag),
+        duration_minutes = VALUES(duration_minutes),
+        require_real_name = VALUES(require_real_name),
         order_limit = VALUES(order_limit),
         prevent_singles = VALUES(prevent_singles),
         extra_name = VALUES(extra_name),
@@ -193,6 +207,11 @@ export async function syncShowSnapshot(
         show.currency || "CNY",
         show.timeZone || "Asia/Shanghai",
         startsAtVal,
+        show.allowMove ? 1 : 0,
+        show.sceneMode ?? null,
+        show.formatTag ?? null,
+        show.durationMinutes ?? null,
+        show.requireRealName ? 1 : 0,
         show.limit ?? null,
         show.preventSingles ? 1 : 0,
         show.extra?.name ?? null,
@@ -207,9 +226,10 @@ export async function syncShowSnapshot(
       `INSERT INTO shows (
         show_id, plan_id, series_id, city, venue_id, venue_name,
         name, currency, time_zone, starts_at,
+        allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
         order_limit, prevent_singles, extra_name, extra_price_cents,
         sale_groups_json, revision, layout_json, stock_version
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
       ON DUPLICATE KEY UPDATE
         series_id = COALESCE(VALUES(series_id), series_id),
         city = COALESCE(VALUES(city), city),
@@ -219,6 +239,11 @@ export async function syncShowSnapshot(
         currency = VALUES(currency),
         time_zone = VALUES(time_zone),
         starts_at = VALUES(starts_at),
+        allow_move = VALUES(allow_move),
+        scene_mode = VALUES(scene_mode),
+        format_tag = VALUES(format_tag),
+        duration_minutes = VALUES(duration_minutes),
+        require_real_name = VALUES(require_real_name),
         order_limit = VALUES(order_limit),
         prevent_singles = VALUES(prevent_singles),
         extra_name = VALUES(extra_name),
@@ -238,6 +263,11 @@ export async function syncShowSnapshot(
         show.currency || "CNY",
         show.timeZone || "Asia/Shanghai",
         startsAtVal,
+        show.allowMove ? 1 : 0,
+        show.sceneMode ?? null,
+        show.formatTag ?? null,
+        show.durationMinutes ?? null,
+        show.requireRealName ? 1 : 0,
         show.limit ?? null,
         show.preventSingles ? 1 : 0,
         show.extra?.name ?? null,
@@ -322,6 +352,11 @@ export async function syncShowSnapshot(
   }
 
   // 4. Tickets
+  const toDateVal = (iso?: string) => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
   const ticketRows = show.tickets.map((t, idx) => [
     showId,
     t.id,
@@ -329,14 +364,18 @@ export async function syncShowSnapshot(
     t.description ?? null,
     t.priceCents,
     t.perOrder ?? null,
+    t.minPerOrder ?? null,
     t.quota ?? null,
+    toDateVal(t.saleStartAt),
+    toDateVal(t.saleEndAt),
     idx,
   ]);
   const validTicketIds = new Set(show.tickets.map((t) => t.id));
   if (ticketRows.length > 0) {
     await conn.query(
       `INSERT INTO show_tickets (
-        show_id, ticket_id, name, description, price_cents, per_order, quota, sort_order
+        show_id, ticket_id, name, description, price_cents,
+        per_order, min_per_order, quota, sale_start_at, sale_end_at, sort_order
       ) VALUES ?`,
       [ticketRows],
     );
@@ -385,7 +424,7 @@ export async function loadShowTickets(
   showId: string,
 ): Promise<WireTicket[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT ticket_id, name, description, price_cents, per_order, quota
+    `SELECT ticket_id, name, description, price_cents, per_order, min_per_order, quota, sale_start_at, sale_end_at
      FROM show_tickets
      WHERE show_id = ?
      ORDER BY sort_order ASC, ticket_id ASC`,
@@ -396,7 +435,10 @@ export async function loadShowTickets(
     name: String(r.name),
     ...(r.description != null ? { description: String(r.description) } : {}),
     perOrder: r.per_order == null ? null : Number(r.per_order),
+    ...(r.min_per_order != null ? { minPerOrder: Number(r.min_per_order) } : {}),
     quota: r.quota == null ? null : Number(r.quota),
+    ...(r.sale_start_at ? { saleStartAt: new Date(r.sale_start_at).toISOString() } : {}),
+    ...(r.sale_end_at ? { saleEndAt: new Date(r.sale_end_at).toISOString() } : {}),
     priceCents: Number(r.price_cents),
   }));
 }
@@ -434,6 +476,7 @@ export async function loadWireShow(
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT show_id, series_id, city, venue_id, venue_name,
             name, currency, time_zone, starts_at,
+            allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
             order_limit, prevent_singles, extra_name, extra_price_cents, sale_groups_json
      FROM shows
      WHERE show_id = ?`,
@@ -443,6 +486,8 @@ export async function loadWireShow(
   const r = rows[0];
   const tickets = await loadShowTickets(db, showId);
   const linksCents = await loadShowLinksCents(db, showId);
+  const validModes = new Set(["auto", "concert", "cinema", "general"]);
+  const rawMode = r.scene_mode ? String(r.scene_mode) : undefined;
   return {
     id: String(r.show_id),
     ...(r.series_id ? { seriesId: String(r.series_id) } : {}),
@@ -454,6 +499,15 @@ export async function loadWireShow(
     currency: String(r.currency),
     timeZone: String(r.time_zone),
     ...(r.starts_at ? { startsAt: new Date(r.starts_at).toISOString() } : {}),
+    ...(r.allow_move ? { allowMove: Boolean(r.allow_move) } : {}),
+    ...(rawMode && validModes.has(rawMode)
+      ? { sceneMode: rawMode as WireShow["sceneMode"] }
+      : {}),
+    ...(r.format_tag ? { formatTag: String(r.format_tag) } : {}),
+    ...(r.duration_minutes != null
+      ? { durationMinutes: Number(r.duration_minutes) }
+      : {}),
+    ...(r.require_real_name ? { requireRealName: Boolean(r.require_real_name) } : {}),
     ...(r.sale_groups_json
       ? { saleGroups: parseJson<WireShow["saleGroups"]>(r.sale_groups_json) }
       : {}),

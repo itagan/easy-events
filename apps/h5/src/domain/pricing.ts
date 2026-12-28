@@ -1,10 +1,15 @@
+import type { SceneMode } from "@ep/scenarios/performance";
+
 export interface TicketRule {
   id: string;
   name: string;
   description?: string;
   priceCents: number;
   perOrder: number | null;
+  minPerOrder?: number | null;
   quota: number | null;
+  saleStartAt?: string;
+  saleEndAt?: string;
 }
 
 export interface PriceBand {
@@ -26,6 +31,11 @@ export interface ShowConfig {
   mode: "direct" | "zone-first";
   startsAt?: string;
   timeZone?: string;
+  allowMove?: boolean;
+  sceneMode?: SceneMode;
+  formatTag?: string;
+  durationMinutes?: number | null;
+  requireRealName?: boolean;
   limit: number | null;
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
@@ -37,6 +47,28 @@ export interface ShowConfig {
 
 export interface ResolvedTicketOption extends TicketRule {
   unitCents: number;
+}
+
+/**
+ * 判断票种在给定时刻是否处于可售时间窗内。
+ *
+ * @param ticket 票种规则
+ * @param nowMs 当前毫秒时间戳
+ * @returns `"upcoming"` | `"active"` | `"ended"`
+ */
+export function getTicketSaleStatus(
+  ticket: Pick<TicketRule, "saleStartAt" | "saleEndAt">,
+  nowMs = Date.now(),
+): "upcoming" | "active" | "ended" {
+  if (ticket.saleStartAt) {
+    const start = Date.parse(ticket.saleStartAt);
+    if (!Number.isNaN(start) && start > nowMs) return "upcoming";
+  }
+  if (ticket.saleEndAt) {
+    const end = Date.parse(ticket.saleEndAt);
+    if (!Number.isNaN(end) && end <= nowMs) return "ended";
+  }
+  return "active";
 }
 
 /**

@@ -307,13 +307,15 @@ export function createStockApi(
       delete next.locks[id];
       return publish(next);
     },
-    async createOrder({ lockId, extraQty, counter }) {
+    async createOrder({ lockId, extraQty, counter, attendees }) {
       requireWrite();
       if (!Object.hasOwn(state.locks, lockId))
         throw new DataError("LOCK_EXPIRED", "请重新核对座位");
       if (Boolean(counter) !== (scope === "COUNTER"))
         throw new DataError("FORBIDDEN", "订单渠道与锁座渠道不一致");
-      const o = await api.createOrder(orderRequest(lockId, extraQty, counter));
+      const o = await api.createOrder(
+        orderRequest(lockId, extraQty, counter, attendees),
+      );
       const next = clone(state);
       delete next.locks[lockId];
       return record(next, o);

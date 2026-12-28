@@ -18,8 +18,14 @@ export interface PcShowTicketInput {
   description?: string;
   /** 每单该票种购买上限 */
   perOrder?: number | null;
+  /** 每单该票种最低起购张数 */
+  minPerOrder?: number | null;
   /** 额外限量上限（`null` 表示不限） */
   quota: number | null;
+  /** 可选开售时间 */
+  saleStartAt?: string;
+  /** 可选停售时间 */
+  saleEndAt?: string;
 }
 
 /**
@@ -38,6 +44,16 @@ export interface PcShowInput {
   limit?: number | null;
   /** 开场时间字符串 */
   startsAt?: string;
+  /** 是否允许开场前同区换座 */
+  allowMove?: boolean;
+  /** 推荐与引导场景模式 */
+  sceneMode?: import("@ep/scenarios/performance").SceneMode;
+  /** 放映制式或演出特色标签 */
+  formatTag?: string;
+  /** 片长或演出时长（分钟） */
+  durationMinutes?: number | null;
+  /** 是否开启一票一证实名制 */
+  requireRealName?: boolean;
   /** 可选附加项（如演出节目单） */
   extra?: { name: string; price: number };
   /** 整组套票定义 */

@@ -1,6 +1,8 @@
 import { sample } from "@ep/scenarios/fixtures";
+import { createVenueTemplate } from "@ep/scenarios/templates";
+import { pairAdjacentSeats } from "@ep/scenarios/performance";
 import { toVenueDocument, type Plan } from "@itagan/venue-engine";
-import { block } from "@itagan/venue-engine/layout";
+import { block, seats } from "@itagan/venue-engine/layout";
 import type { PcShowInput } from "../data/bundle";
 import type { PlaceInventory } from "../domain/cart";
 import type { ShowConfig } from "../domain/pricing";
@@ -33,6 +35,10 @@ export interface ShowSummary {
   venueName: string;
   startsAt?: string;
   timeZone?: string;
+  sceneMode?: import("@ep/scenarios/performance").SceneMode;
+  formatTag?: string;
+  durationMinutes?: number | null;
+  requireRealName?: boolean;
   statusLabel: string;
   soldOut?: boolean;
   revision: number;
@@ -300,8 +306,13 @@ export function buildCustomCatalogFromPlan(
       (pcShow?.name ? `${plan.name || "PC 设计器场馆"}` : "PC 设计器同步预览"),
     address: `PC 座位设计器实时同步 · ${doc.seats.length.toLocaleString()} 席`,
     mode: autoMode,
-    startsAt: pcShow?.startsAt || "2026-12-28T19:30:00+08:00",
+    startsAt: pcShow?.startsAt || "2027-02-01T19:30:00+08:00",
     timeZone: "Asia/Shanghai",
+    allowMove: pcShow?.allowMove ?? true,
+    sceneMode: pcShow?.sceneMode,
+    formatTag: pcShow?.formatTag,
+    durationMinutes: pcShow?.durationMinutes ?? null,
+    requireRealName: pcShow?.requireRealName,
     limit: pcShow ? (pcShow.limit ?? null) : 6,
     saleGroups: pcShow?.saleGroups,
     preventSingles: pcShow ? !!pcShow.preventSingles : true,
@@ -315,7 +326,10 @@ export function buildCustomCatalogFromPlan(
           description: t.description,
           priceCents: toCents(t.price),
           perOrder: t.perOrder ?? null,
+          minPerOrder: t.minPerOrder ?? null,
           quota: t.quota ?? null,
+          saleStartAt: t.saleStartAt,
+          saleEndAt: t.saleEndAt,
         }))
       : [
           { id: "adult", name: "全价票", description: "标准观众入场券", priceCents: 58000, perOrder: null, quota: null },
@@ -517,8 +531,9 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     venueName: "星河剧院 · 演出厅（虚构演示）",
     address: "黄浦区茂名南路 57 号 · 约 500 席",
     mode: "direct",
-    startsAt: "2026-12-25T19:30:00+08:00",
+    startsAt: "2027-01-25T19:30:00+08:00",
     timeZone: "Asia/Shanghai",
+    allowMove: true,
     limit: 6,
     preventSingles: true,
     extra: { name: "演出精装节目册", priceCents: 3000 },
@@ -675,6 +690,11 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     mode: "zone-first",
     startsAt: "2026-12-31T19:30:00+08:00",
     timeZone: "Asia/Shanghai",
+    allowMove: true,
+    sceneMode: "concert",
+    formatTag: "四面台巡演",
+    durationMinutes: 150,
+    requireRealName: true,
     limit: 4,
     preventSingles: true,
     extra: { name: "跨年场定制应援礼包", priceCents: 16800 },
@@ -705,6 +725,63 @@ export function createDemoCatalogs(): Map<string, DemoCatalog> {
     initialStockVersion: 40,
     initialInventory: generateInventoryForPlan(arenaPlan, 23, new Set(["ar-205"])),
   });
+
+  const cinemaPlan = createVenueTemplate("巨幕影厅");
+  cinemaPlan.id = "plan-cinema";
+  cinemaPlan.name = "万象影城 · 1号 IMAX 激光巨幕厅";
+  const coupleBlock = cinemaPlan.areas[0].blocks.find((b) => b.name === "情侣座区");
+  const couplePairs = coupleBlock
+    ? pairAdjacentSeats(
+        seats(coupleBlock).map((s) => ({
+          id: s.id,
+          block: coupleBlock.id,
+          row: s.rowIndex,
+          col: s.columnIndex,
+          aisle: s.aisleBefore,
+          rowLabel: String(s.row || "10"),
+          seatLabel: String(s.num),
+        })),
+        { prefix: "情侣双人座" },
+      ).groups
+    : [];
+  const [cVip, cStd, cEco] = cinemaPlan.bands.map((b) => b.id);
+  const cinemaShow: ShowConfig = {
+    id: "demo-cinema",
+    planId: cinemaPlan.id,
+    name: "周六 14:30 · IMAX 3D",
+    title: "《星际漫游：地平线》IMAX 激光巨幕场",
+    venueName: "万象影城 · 1号 IMAX 厅（虚构演示）",
+    address: "徐汇区虹桥路 1 号 · 156 席（含后排情侣座 & 黄金观影区）",
+    mode: "direct",
+    startsAt: "2027-02-06T14:30:00+08:00",
+    timeZone: "Asia/Shanghai",
+    allowMove: true,
+    sceneMode: "cinema",
+    formatTag: "IMAX 3D",
+    durationMinutes: 138,
+    requireRealName: false,
+    limit: 6,
+    preventSingles: true,
+    saleGroups: couplePairs,
+    extra: { name: "IMAX 3D 眼镜 + 双人爆米花套餐", priceCents: 3900 },
+    tickets: [
+      { id: "std", name: "标准观影票", description: "含免费退改签", priceCents: 6900, perOrder: null, quota: null },
+      { id: "student", name: "学生特惠票", description: "凭学生证核验（限2张）", priceCents: 4900, perOrder: 2, quota: null },
+    ],
+    linksCents: {
+      [cVip]: { std: 8900 },
+      [cStd]: { std: 6900, student: 4900 },
+      [cEco]: { std: 5500, student: 3900 },
+    },
+  };
+  map.set("demo-cinema", {
+    revision: 1,
+    plan: cinemaPlan,
+    show: cinemaShow,
+    initialStockVersion: 1,
+    initialInventory: generateInventoryForPlan(cinemaPlan, 19),
+  });
+
   map.set(
     "pc-custom",
     buildCustomCatalogFromPlan(pcDesignedRaw as unknown as Plan, "pc-custom", 2),

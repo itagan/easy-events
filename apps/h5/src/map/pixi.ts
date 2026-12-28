@@ -1,6 +1,11 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { createSceneSync, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
-import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
+import type { ProjectedMarker, SeatOverlay } from "@itagan/venue-engine/profiles";
+import {
+  computeCinemaSweetSpot,
+  resolveEffectiveSceneMode,
+  type CinemaSweetSpotGuide,
+} from "@ep/scenarios/performance";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import type { PaintState, SeatMapHandle, ViewportSnapshot } from "./port";
 
@@ -33,6 +38,7 @@ export function attachMap(
   const standing = new Set(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
+  const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
   const entityIds = new Set(doc.entities.map((e) => e.id));
   const seatPitchMeters = (() => {
     let minD = Infinity;
@@ -115,6 +121,24 @@ export function attachMap(
     if (sceneSync?.markers.update(next)) {
       v.select(nextSelected);
     }
+    if (sceneSync?.seatOverlays) {
+      const overlays = new Map<string, SeatOverlay>();
+      const couples = state.coupleSeatIds;
+      for (const s of doc.seats) {
+        if (s.hasNote) {
+          overlays.set(s.id, {
+            badgeColor: "#f59e0b",
+            ringColor: "#f59e0b",
+          });
+        } else if (couples?.has(s.id)) {
+          overlays.set(s.id, {
+            ringColor: "#ec4899",
+            badgeColor: "#ec4899",
+          });
+        }
+      }
+      sceneSync.seatOverlays.update(overlays);
+    }
   }
 
   /**
@@ -141,9 +165,37 @@ export function attachMap(
    * 异步加载查看器模块、执行 Schema 迁移、挂载画布并绑定交互与压测回调。
    */
   async function start() {
-    const { createSceneViewer } = await import("@itagan/venue-engine/profiles");
+    const [{ createSceneViewer }, { Graphics }] = await Promise.all([
+      import("@itagan/venue-engine/profiles"),
+      import("pixi.js"),
+    ]);
     if (disposed) return;
     const normalized = migrateVenueDocument(doc);
+    const scaleMeters = normalized.presentation?.metersPerUnit ?? 0.03;
+    cinemaGuidesByFloor.clear();
+    for (const floor of normalized.floors) {
+      const floorObjects = normalized.entities
+        .filter((e) => e.floorId === floor.id)
+        .map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          name: e.name,
+          objectType: e.appearance?.objectType,
+          x: e.position.x,
+          z: e.position.z,
+          w: e.width,
+          h: e.depth,
+          rotation: e.rotation,
+        }));
+      if (resolveEffectiveSceneMode(state.sceneMode, floorObjects) !== "cinema") {
+        continue;
+      }
+      const pts = normalized.seats
+        .filter((s) => s.floorId === floor.id)
+        .map((s) => ({ x: s.position.x, z: s.position.z }));
+      const guide = computeCinemaSweetSpot(floorObjects, pts);
+      if (guide) cinemaGuidesByFloor.set(floor.id, guide);
+    }
     const seatNumberEnv = import.meta.env.VITE_H5_SEAT_NUMBERS;
     /**
      * 基于 RC.1 实测结果，默认采用 deferDetailDuringTransition + seatLabelPolicy: "settle"：
@@ -170,11 +222,90 @@ export function attachMap(
         labelMode: onMarkers ? "external" : "canvas",
         seatPlacement: "auto",
       },
+      overlayLabelMode: "none",
       isSelectableArea: (entity) => entity.kind === "standing",
       labels: createViewerLabels("演出选座画布"),
     });
     viewer = current;
     sceneSync = createSceneSync(current);
+
+    if (cinemaGuidesByFloor.size > 0) {
+      type PixiGraphics = InstanceType<typeof Graphics>;
+      let guideGfx: PixiGraphics | undefined;
+      const drawDashed = (
+        g: PixiGraphics,
+        pts: readonly { x: number; y: number }[],
+        dash: number,
+        gap: number,
+        close = false,
+      ) => {
+        const total = close ? pts.length : pts.length - 1;
+        for (let i = 0; i < total; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy);
+          if (len <= 1e-4) continue;
+          const ux = dx / len;
+          const uy = dy / len;
+          for (let t = 0; t < len; t += dash + gap) {
+            const end = Math.min(len, t + dash);
+            g.moveTo(a.x + ux * t, a.y + uy * t).lineTo(
+              a.x + ux * end,
+              a.y + uy * end,
+            );
+          }
+        }
+      };
+      current.registerLayer("cinema-guides", {
+        before: "venue",
+        draw(container, frame) {
+          if (!guideGfx || guideGfx.destroyed) {
+            guideGfx = new Graphics();
+            container.addChild(guideGfx);
+          }
+          guideGfx.clear();
+          const guide = cinemaGuidesByFloor.get(frame.floorId);
+          if (!guide) return;
+          const inv = 1 / Math.max(frame.scale, 1e-4);
+          const toDraw = (mx: number, mz: number) => ({
+            x: mx / scaleMeters,
+            y: mz / scaleMeters,
+          });
+          const p0 = toDraw(guide.screenCenter.x, guide.screenCenter.z);
+          const p1 = toDraw(guide.axisEnd.x, guide.axisEnd.z);
+          drawDashed(guideGfx, [p0, p1], 7 * inv, 5 * inv, false);
+          guideGfx.stroke({ color: "#0d9488", width: 1.4 * inv, alpha: 0.45 });
+
+          const [dMin, dMax] = guide.sweetDepthRange;
+          const hw = guide.sweetHalfWidth;
+          const corner = (depth: number, lat: number) =>
+            toDraw(
+              guide.screenCenter.x +
+                guide.depthAxis.x * depth +
+                guide.lateralAxis.x * lat,
+              guide.screenCenter.z +
+                guide.depthAxis.z * depth +
+                guide.lateralAxis.z * lat,
+            );
+          const rect = [
+            corner(dMin, -hw),
+            corner(dMin, hw),
+            corner(dMax, hw),
+            corner(dMax, -hw),
+          ];
+          guideGfx.moveTo(rect[0].x, rect[0].y);
+          for (let i = 1; i < rect.length; i++) {
+            guideGfx.lineTo(rect[i].x, rect[i].y);
+          }
+          guideGfx.closePath();
+          guideGfx.fill({ color: "#f59e0b", alpha: 0.06 });
+          drawDashed(guideGfx, rect, 8 * inv, 5 * inv, true);
+          guideGfx.stroke({ color: "#d97706", width: 1.5 * inv, alpha: 0.55 });
+        },
+      });
+    }
     offs.push(
       current.onContextLost(() => {
         if (disposed) return;
@@ -239,9 +370,20 @@ export function attachMap(
       const rw = (m.screen.width / sw) * ww;
       const rh = (m.screen.height / sh) * wh;
       const seatPx = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
+      const rawRail = current.projectRowRail({ minHeight: 15, maxHeight: 30 });
+      const rowRail =
+        m.zoom >= 130 || (seatPx >= 14 && rawRail.length <= 20)
+          ? rawRail.map((r) => ({
+              rowLabel: r.rowLabel,
+              screenY: r.screenY,
+              height: r.height,
+            }))
+          : [];
       onViewport({
         zoom: m.zoom,
         seatPx,
+        rowRail,
+        hasCinemaGuide: cinemaGuidesByFloor.has(current.floorId),
         visibleRect: { x: rx, z: rz, w: rw, h: rh },
         worldBounds: {
           minX: wb.minX,
@@ -345,10 +487,21 @@ export function attachMap(
           const sh = Math.max(1, sb.maxY - sb.minY);
           const ww = wb.maxX - wb.minX;
           const wh = wb.maxZ - wb.minZ;
+          const seatPxNow = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
+          const rawRail = viewer.projectRowRail({ minHeight: 15, maxHeight: 30 });
           onZoom?.(Math.round(next.zoom));
           onViewport?.({
             zoom: next.zoom,
-            seatPx: ww > 0 ? seatPitchMeters * (sw / ww) : 0,
+            seatPx: seatPxNow,
+            rowRail:
+              next.zoom >= 130 || (seatPxNow >= 14 && rawRail.length <= 20)
+                ? rawRail.map((r) => ({
+                    rowLabel: r.rowLabel,
+                    screenY: r.screenY,
+                    height: r.height,
+                  }))
+                : [],
+            hasCinemaGuide: cinemaGuidesByFloor.has(viewer.floorId),
             visibleRect: {
               x: wb.minX + ((0 - sb.minX) / sw) * ww,
               z: wb.minZ + ((0 - sb.minY) / sh) * wh,

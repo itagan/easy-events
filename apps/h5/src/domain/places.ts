@@ -1,4 +1,9 @@
-import { stageMetric } from "@ep/scenarios/performance";
+import {
+  createSceneSeatScorer,
+  resolveEffectiveSceneMode,
+  stageMetric,
+  type SceneFocalObject,
+} from "@ep/scenarios/performance";
 import {
   summarizeVenueEntities,
   type VenueDocument,
@@ -27,6 +32,10 @@ export interface PlaceRecord {
   columnIndex?: number;
   rowIndex?: number;
   stageDistance?: number;
+  cinemaScore?: number;
+  concertScore?: number;
+  autoSceneMode?: "cinema" | "concert" | "general";
+  hasNote?: boolean;
   capacity: number;
   position: { x: number; y: number; z: number };
 }
@@ -52,10 +61,7 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
   const standingEntities: VenueEntity[] = [];
   const floorNames = new Map(doc.floors.map((f) => [f.id, f.name]));
 
-  const targets = new Map<
-    string,
-    Parameters<typeof stageMetric>[0][number][]
-  >();
+  const targets = new Map<string, SceneFocalObject[]>();
   for (const entity of doc.entities) {
     if (entity.kind === "stage") {
       const list = targets.get(entity.floorId) ?? [];
@@ -66,6 +72,9 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
         objectType: entity.appearance?.objectType,
         x: entity.position.x,
         z: entity.position.z,
+        w: entity.width,
+        h: entity.depth,
+        rotation: entity.rotation,
       });
       targets.set(entity.floorId, list);
     }
@@ -95,12 +104,55 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
   const metrics = new Map(
     doc.floors.map((f) => [f.id, stageMetric(targets.get(f.id) ?? [])]),
   );
+  const seatPtsByFloor = new Map<string, { x: number; z: number }[]>();
+  for (const s of doc.seats) {
+    const list = seatPtsByFloor.get(s.floorId) ?? [];
+    list.push({ x: s.position.x, z: s.position.z });
+    seatPtsByFloor.set(s.floorId, list);
+  }
+  const autoModes = new Map(
+    doc.floors.map((f) => [
+      f.id,
+      resolveEffectiveSceneMode("auto", targets.get(f.id) ?? []),
+    ]),
+  );
+  const cinemaScorers = new Map(
+    doc.floors.map((f) => [
+      f.id,
+      createSceneSeatScorer(
+        targets.get(f.id) ?? [],
+        seatPtsByFloor.get(f.id) ?? [],
+        "cinema",
+      ),
+    ]),
+  );
+  const concertScorers = new Map(
+    doc.floors.map((f) => [
+      f.id,
+      createSceneSeatScorer(
+        targets.get(f.id) ?? [],
+        seatPtsByFloor.get(f.id) ?? [],
+        "concert",
+      ),
+    ]),
+  );
   for (const seat of doc.seats) {
     const entity = entitiesById.get(seat.entityId);
     const sectionName = entity?.section || entity?.name || "看台";
     const list = seatsByEntity.get(seat.entityId) ?? [];
     list.push(seat);
     seatsByEntity.set(seat.entityId, list);
+
+    const dist = metrics.get(seat.floorId)?.(
+      seat.position.x,
+      seat.position.z,
+      seat.localX ?? seat.position.x,
+      seat.localX === undefined
+        ? seat.position.z
+        : (seat.rowIndex ?? 0) * (entity?.rowSpacing ?? 0),
+    );
+    const fallbackDist =
+      dist ?? Math.hypot(seat.position.x, seat.position.z);
 
     byId.set(seat.id, {
       placeId: seat.id,
@@ -117,14 +169,19 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
       aisleBefore: seat.aisleBefore,
       columnIndex: seat.columnIndex,
       rowIndex: seat.rowIndex,
-      stageDistance: metrics.get(seat.floorId)?.(
+      stageDistance: dist,
+      cinemaScore: cinemaScorers.get(seat.floorId)?.(
         seat.position.x,
         seat.position.z,
-        seat.localX ?? seat.position.x,
-        seat.localX === undefined
-          ? seat.position.z
-          : (seat.rowIndex ?? 0) * (entity?.rowSpacing ?? 0),
+        fallbackDist,
       ),
+      concertScore: concertScorers.get(seat.floorId)?.(
+        seat.position.x,
+        seat.position.z,
+        fallbackDist,
+      ),
+      autoSceneMode: autoModes.get(seat.floorId) ?? "general",
+      hasNote: seat.hasNote,
       capacity: 1,
       position: seat.position,
     });
