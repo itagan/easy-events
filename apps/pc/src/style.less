@@ -621,6 +621,21 @@ button:where(:not([class^="el-"])):disabled {
   display: inline-flex;
   align-items: center;
 }
+.area-menu-trigger,
+.area-menu-trigger.active,
+.area-menu-trigger:hover {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.area-menu-trigger:hover {
+  background: #f1f5f9;
+}
 .area-menu-trigger.active {
   background: #e1f2ed;
   color: #0e6f63;
