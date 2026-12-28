@@ -1,0 +1,322 @@
+{
+  "version": "0.41.0-rc.1",
+  "timestamp": "2026-12-28T06:46:02.919Z",
+  "scaleDiag": [
+    {
+      "chunkBudget": 4,
+      "targetScale": 1.64,
+      "zoom": 1357,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "hidden",
+        "cpuFrameMs": 1.299999713897705,
+        "cpuDetailMs": 0.9000000953674316,
+        "paintedChunks": 4,
+        "pendingChunks": 0,
+        "rowRasterChunks": 27,
+        "vectorChunks": 0,
+        "rowTextureBytes": 4048704,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 4,
+        "rowTextureWritePixels": 149952
+      }
+    },
+    {
+      "chunkBudget": 4,
+      "targetScale": 1.65,
+      "zoom": 1365,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 4.599999904632568,
+        "cpuDetailMs": 3.0999999046325684,
+        "paintedChunks": 5,
+        "pendingChunks": 0,
+        "rowRasterChunks": 24,
+        "vectorChunks": 0,
+        "rowTextureBytes": 3598848,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 5,
+        "rowTextureWritePixels": 187440
+      }
+    },
+    {
+      "chunkBudget": 4,
+      "targetScale": 1.7,
+      "zoom": 1407,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 3.5999999046325684,
+        "cpuDetailMs": 1.6999998092651367,
+        "paintedChunks": 3,
+        "pendingChunks": 0,
+        "rowRasterChunks": 23,
+        "vectorChunks": 0,
+        "rowTextureBytes": 3448896,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 3,
+        "rowTextureWritePixels": 112464
+      }
+    },
+    {
+      "chunkBudget": 4,
+      "targetScale": 3,
+      "zoom": 2482,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 5.400000095367432,
+        "cpuDetailMs": 3.200000286102295,
+        "paintedChunks": 5,
+        "pendingChunks": 0,
+        "rowRasterChunks": 15,
+        "vectorChunks": 0,
+        "rowTextureBytes": 5060880,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 5,
+        "rowTextureWritePixels": 421740
+      }
+    },
+    {
+      "chunkBudget": 2,
+      "targetScale": 1.64,
+      "zoom": 1357,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "hidden",
+        "cpuFrameMs": 2.0999999046325684,
+        "cpuDetailMs": 1.5999999046325684,
+        "paintedChunks": 6,
+        "pendingChunks": 0,
+        "rowRasterChunks": 27,
+        "vectorChunks": 0,
+        "rowTextureBytes": 4048704,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 6,
+        "rowTextureWritePixels": 224928
+      }
+    },
+    {
+      "chunkBudget": 2,
+      "targetScale": 1.65,
+      "zoom": 1365,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 3.5,
+        "cpuDetailMs": 2.0999999046325684,
+        "paintedChunks": 4,
+        "pendingChunks": 0,
+        "rowRasterChunks": 24,
+        "vectorChunks": 0,
+        "rowTextureBytes": 3598848,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 4,
+        "rowTextureWritePixels": 149952
+      }
+    },
+    {
+      "chunkBudget": 2,
+      "targetScale": 1.7,
+      "zoom": 1407,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 1.8000001907348633,
+        "cpuDetailMs": 0.9000000953674316,
+        "paintedChunks": 2,
+        "pendingChunks": 0,
+        "rowRasterChunks": 23,
+        "vectorChunks": 0,
+        "rowTextureBytes": 3448896,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 2,
+        "rowTextureWritePixels": 74976
+      }
+    },
+    {
+      "chunkBudget": 2,
+      "targetScale": 3,
+      "zoom": 2482,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 2.200000286102295,
+        "cpuDetailMs": 1.0999999046325684,
+        "paintedChunks": 3,
+        "pendingChunks": 0,
+        "rowRasterChunks": 15,
+        "vectorChunks": 0,
+        "rowTextureBytes": 5060880,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 3,
+        "rowTextureWritePixels": 253044
+      }
+    }
+  ],
+  "pitchDiag": [
+    {
+      "targetScale": 1,
+      "zoom": 827,
+      "diag": {
+        "detailMode": "mixed",
+        "seatLabels": "hidden",
+        "cpuFrameMs": 1.9000000953674316,
+        "cpuDetailMs": 1.0999999046325684,
+        "paintedChunks": 5,
+        "pendingChunks": 0,
+        "rowRasterChunks": 38,
+        "vectorChunks": 2,
+        "rowTextureBytes": 1424544,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {
+          "labels": 2
+        },
+        "rowTextureWrites": 4,
+        "rowTextureWritePixels": 37488
+      }
+    },
+    {
+      "targetScale": 1.3,
+      "zoom": 1076,
+      "diag": {
+        "detailMode": "mixed",
+        "seatLabels": "hidden",
+        "cpuFrameMs": 1.200000286102295,
+        "cpuDetailMs": 0.9000000953674316,
+        "paintedChunks": 3,
+        "pendingChunks": 0,
+        "rowRasterChunks": 30,
+        "vectorChunks": 1,
+        "rowTextureBytes": 4498560,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {
+          "labels": 1
+        },
+        "rowTextureWrites": 3,
+        "rowTextureWritePixels": 112464
+      }
+    },
+    {
+      "targetScale": 1.5,
+      "zoom": 1241,
+      "diag": {
+        "detailMode": "mixed",
+        "seatLabels": "hidden",
+        "cpuFrameMs": 1.799999713897705,
+        "cpuDetailMs": 1.299999713897705,
+        "paintedChunks": 5,
+        "pendingChunks": 0,
+        "rowRasterChunks": 29,
+        "vectorChunks": 1,
+        "rowTextureBytes": 4348608,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {
+          "labels": 1
+        },
+        "rowTextureWrites": 5,
+        "rowTextureWritePixels": 187440
+      }
+    },
+    {
+      "targetScale": 1.6,
+      "zoom": 1324,
+      "diag": {
+        "detailMode": "mixed",
+        "seatLabels": "visible",
+        "cpuFrameMs": 2.6000003814697266,
+        "cpuDetailMs": 1.3000001907348633,
+        "paintedChunks": 3,
+        "pendingChunks": 0,
+        "rowRasterChunks": 27,
+        "vectorChunks": 1,
+        "rowTextureBytes": 4048704,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {
+          "labels": 1
+        },
+        "rowTextureWrites": 3,
+        "rowTextureWritePixels": 112464
+      }
+    },
+    {
+      "targetScale": 1.7,
+      "zoom": 1407,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 2.8000001907348633,
+        "cpuDetailMs": 1.5,
+        "paintedChunks": 3,
+        "pendingChunks": 0,
+        "rowRasterChunks": 23,
+        "vectorChunks": 0,
+        "rowTextureBytes": 3448896,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 3,
+        "rowTextureWritePixels": 112464
+      }
+    },
+    {
+      "targetScale": 2,
+      "zoom": 1655,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 3.3000001907348633,
+        "cpuDetailMs": 1.8000001907348633,
+        "paintedChunks": 5,
+        "pendingChunks": 0,
+        "rowRasterChunks": 20,
+        "vectorChunks": 0,
+        "rowTextureBytes": 2999040,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 5,
+        "rowTextureWritePixels": 187440
+      }
+    },
+    {
+      "targetScale": 2.5,
+      "zoom": 2069,
+      "diag": {
+        "detailMode": "rowRaster",
+        "seatLabels": "visible",
+        "cpuFrameMs": 1.8999996185302734,
+        "cpuDetailMs": 0.7999997138977051,
+        "paintedChunks": 1,
+        "pendingChunks": 0,
+        "rowRasterChunks": 16,
+        "vectorChunks": 0,
+        "rowTextureBytes": 5398272,
+        "rowTextureLimitBytes": 12582912,
+        "rowCacheSkippedReasons": {},
+        "rowTextureWrites": 1,
+        "rowTextureWritePixels": 84348
+      }
+    }
+  ],
+  "pixelReadback": {
+    "inkNever": {
+      "policy": "never",
+      "darkPixels": 25600,
+      "highContrastPixels": 25600
+    },
+    "inkSettle": {
+      "policy": "settle",
+      "darkPixels": 25600,
+      "highContrastPixels": 25600
+    },
+    "labelInkDelta": 0
+  }
+}

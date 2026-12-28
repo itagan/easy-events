@@ -1,0 +1,49 @@
+{
+  "timestamp": "2026-12-28T06:42:55.209Z",
+  "passed": 4,
+  "failed": 0,
+  "results": [
+    {
+      "name": "createPlanProjection rejects Vue reactive Proxy directly",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "message": "投影需要可克隆数据，请先解包 Proxy"
+      }
+    },
+    {
+      "name": "createEditorProjection matches full projection across edits, undo/redo, arc, cross-floor, no-namespace",
+      "pass": true,
+      "detail": {
+        "seatCount": 39,
+        "floors": 2,
+        "staleSaveMarked": false,
+        "editBaseChangedOnReopen": true
+      }
+    },
+    {
+      "name": "createEditorProjection dispose stops tracking and returns clean read-only doc",
+      "pass": true,
+      "detail": {
+        "initialCount": 39,
+        "doubleDisposeSafe": true
+      }
+    },
+    {
+      "name": "createVisualFeed handles delta, dup-ID, stale, gap, onResync, and recovery",
+      "pass": true,
+      "detail": {
+        "appliedCount": 3,
+        "resyncCalls": [
+          {
+            "scope": "show-A",
+            "lastRevision": 2,
+            "requiredSnapshotRevision": 5
+          }
+        ],
+        "finalRevision": 6,
+        "wrongScopeThrew": true
+      }
+    }
+  ]
+}

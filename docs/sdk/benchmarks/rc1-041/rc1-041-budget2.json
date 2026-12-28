@@ -1,0 +1,690 @@
+{
+  "version": "0.41.0-rc.1",
+  "tag": "rc1-budget2",
+  "chunkBudget": 2,
+  "timestamp": "2026-12-28T06:45:11.691Z",
+  "env": {
+    "viewport": "390x844",
+    "canvas": "390x620",
+    "dpr": 2,
+    "hasTouch": true,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "scaleRows": [
+    {
+      "seats": 10000,
+      "targetScale": 3,
+      "repeats": 5,
+      "cold": {
+        "mountToFirstHitMs": 87.5,
+        "firstHitOk": true,
+        "zoomP95Ms": 16.8,
+        "dragP95Ms": 17.7,
+        "dragZoomP95MaxMs": 17.7,
+        "zoomMaxMs": 16.8,
+        "postMaxMs": 18.2,
+        "postGt33": 0,
+        "postCallsMaxPerFrame": 5,
+        "postActiveFrames": 4,
+        "animCalls": 16,
+        "dragCalls": 1,
+        "centerDigitReadyMs": 17.1,
+        "fullRestoreMs": 68.3,
+        "overviewKB": 2256,
+        "rowKB": 5272,
+        "heapMb": 20.31,
+        "centerPatchAfter": null
+      },
+      "warmMed": {
+        "mountToFirstHitMs": 58,
+        "dragZoomP95MaxMs": 17.55,
+        "centerDigitReadyMs": 16.9,
+        "fullRestoreMs": 68.05
+      },
+      "allMed": {
+        "mountToFirstHitMs": 58.4,
+        "zoomP95Ms": 16.8,
+        "dragP95Ms": 17.6,
+        "dragZoomP95MaxMs": 17.6,
+        "centerDigitReadyMs": 16.9,
+        "fullRestoreMs": 68.1,
+        "postMaxMs": 18.2,
+        "postCallsMaxPerFrame": 5,
+        "postActiveFrames": 4,
+        "rowKB": 5272,
+        "overviewKB": 2256
+      },
+      "allHitOk": true,
+      "rounds": [
+        {
+          "mountToFirstHitMs": 87.5,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 17.7,
+          "dragZoomP95MaxMs": 17.7,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 4,
+          "animCalls": 16,
+          "dragCalls": 1,
+          "centerDigitReadyMs": 17.1,
+          "fullRestoreMs": 68.3,
+          "overviewKB": 2256,
+          "rowKB": 5272,
+          "heapMb": 20.31,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 51,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 17.7,
+          "dragZoomP95MaxMs": 17.7,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.5,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 4,
+          "animCalls": 16,
+          "dragCalls": 1,
+          "centerDigitReadyMs": 16.9,
+          "fullRestoreMs": 68.1,
+          "overviewKB": 2256,
+          "rowKB": 5272,
+          "heapMb": 17.67,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 57.6,
+          "firstHitOk": true,
+          "zoomP95Ms": 17,
+          "dragP95Ms": 17.6,
+          "dragZoomP95MaxMs": 17.6,
+          "zoomMaxMs": 17,
+          "postMaxMs": 18.5,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 4,
+          "animCalls": 16,
+          "dragCalls": 1,
+          "centerDigitReadyMs": 16.9,
+          "fullRestoreMs": 68.1,
+          "overviewKB": 2256,
+          "rowKB": 5272,
+          "heapMb": 23.95,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 58.4,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 17.5,
+          "dragZoomP95MaxMs": 17.5,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 4,
+          "animCalls": 16,
+          "dragCalls": 1,
+          "centerDigitReadyMs": 16.9,
+          "fullRestoreMs": 68,
+          "overviewKB": 2256,
+          "rowKB": 5272,
+          "heapMb": 33.82,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 59.5,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 17.5,
+          "dragZoomP95MaxMs": 17.5,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 4,
+          "animCalls": 16,
+          "dragCalls": 1,
+          "centerDigitReadyMs": 16.8,
+          "fullRestoreMs": 68,
+          "overviewKB": 2256,
+          "rowKB": 5272,
+          "heapMb": 33.95,
+          "centerPatchAfter": null
+        }
+      ]
+    }
+  ],
+  "thresholdRows": [
+    {
+      "seats": 10000,
+      "direction": "up",
+      "targetScale": 1.64,
+      "allMed": {
+        "dragZoomP95MaxMs": 16.9,
+        "centerDigitReadyMs": 17,
+        "fullRestoreMs": 67.7,
+        "postMaxMs": 18.2,
+        "postActiveFrames": 4,
+        "postCallsMaxPerFrame": 12
+      },
+      "rounds": [
+        {
+          "mountToFirstHitMs": 72.5,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 16.9,
+          "dragZoomP95MaxMs": 16.9,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.1,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 12,
+          "postActiveFrames": 4,
+          "animCalls": 27,
+          "dragCalls": 0,
+          "centerDigitReadyMs": 17.1,
+          "fullRestoreMs": 67.7,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 20.88,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 58.7,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.9,
+          "dragP95Ms": 16.8,
+          "dragZoomP95MaxMs": 16.9,
+          "zoomMaxMs": 16.9,
+          "postMaxMs": 18.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 12,
+          "postActiveFrames": 4,
+          "animCalls": 27,
+          "dragCalls": 0,
+          "centerDigitReadyMs": 17,
+          "fullRestoreMs": 67.7,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 38.64,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 60.9,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 16.8,
+          "dragZoomP95MaxMs": 16.8,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 12,
+          "postActiveFrames": 4,
+          "animCalls": 27,
+          "dragCalls": 0,
+          "centerDigitReadyMs": 17,
+          "fullRestoreMs": 67.6,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 28.95,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 62,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.9,
+          "dragP95Ms": 16.8,
+          "dragZoomP95MaxMs": 16.9,
+          "zoomMaxMs": 16.9,
+          "postMaxMs": 18.3,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 12,
+          "postActiveFrames": 4,
+          "animCalls": 27,
+          "dragCalls": 0,
+          "centerDigitReadyMs": 17.1,
+          "fullRestoreMs": 67.7,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 44.91,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 59.9,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.9,
+          "dragP95Ms": 16.8,
+          "dragZoomP95MaxMs": 16.9,
+          "zoomMaxMs": 16.9,
+          "postMaxMs": 18.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 12,
+          "postActiveFrames": 4,
+          "animCalls": 27,
+          "dragCalls": 0,
+          "centerDigitReadyMs": 16.9,
+          "fullRestoreMs": 67.6,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 26.49,
+          "centerPatchAfter": null
+        }
+      ]
+    },
+    {
+      "seats": 10000,
+      "direction": "up",
+      "targetScale": 1.65,
+      "allMed": {
+        "dragZoomP95MaxMs": 18.6,
+        "centerDigitReadyMs": 16.3,
+        "fullRestoreMs": 101.2,
+        "postMaxMs": 18.5,
+        "postActiveFrames": 6,
+        "postCallsMaxPerFrame": 5
+      },
+      "rounds": [
+        {
+          "mountToFirstHitMs": 59.8,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 17.2,
+          "dragZoomP95MaxMs": 17.2,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.4,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 27,
+          "dragCalls": 3,
+          "centerDigitReadyMs": 16.9,
+          "fullRestoreMs": 101,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 29.86,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 60.2,
+          "firstHitOk": true,
+          "zoomP95Ms": 16.8,
+          "dragP95Ms": 18.6,
+          "dragZoomP95MaxMs": 18.6,
+          "zoomMaxMs": 16.8,
+          "postMaxMs": 18.1,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 27,
+          "dragCalls": 3,
+          "centerDigitReadyMs": 17,
+          "fullRestoreMs": 101.2,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 36.31,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 59.4,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.6,
+          "dragP95Ms": 18.2,
+          "dragZoomP95MaxMs": 18.6,
+          "zoomMaxMs": 18.6,
+          "postMaxMs": 19.9,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 27,
+          "dragCalls": 3,
+          "centerDigitReadyMs": 16.3,
+          "fullRestoreMs": 104.1,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 23.33,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 59.5,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.6,
+          "dragP95Ms": 19,
+          "dragZoomP95MaxMs": 19,
+          "zoomMaxMs": 18.6,
+          "postMaxMs": 18.5,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 27,
+          "dragCalls": 3,
+          "centerDigitReadyMs": 15.9,
+          "fullRestoreMs": 101.9,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 46.95,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 60.8,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.7,
+          "dragP95Ms": 18.6,
+          "dragZoomP95MaxMs": 18.7,
+          "zoomMaxMs": 18.7,
+          "postMaxMs": 18.8,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 27,
+          "dragCalls": 3,
+          "centerDigitReadyMs": 16.2,
+          "fullRestoreMs": 99.6,
+          "overviewKB": 2256,
+          "rowKB": 3954,
+          "heapMb": 41.8,
+          "centerPatchAfter": null
+        }
+      ]
+    },
+    {
+      "seats": 10000,
+      "direction": "up",
+      "targetScale": 1.7,
+      "allMed": {
+        "dragZoomP95MaxMs": 18.7,
+        "centerDigitReadyMs": 17,
+        "fullRestoreMs": 103.1,
+        "postMaxMs": 19.2,
+        "postActiveFrames": 6,
+        "postCallsMaxPerFrame": 5
+      },
+      "rounds": [
+        {
+          "mountToFirstHitMs": 60.4,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.3,
+          "dragP95Ms": 19,
+          "dragZoomP95MaxMs": 19,
+          "zoomMaxMs": 18.3,
+          "postMaxMs": 18.7,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 25,
+          "dragCalls": 2,
+          "centerDigitReadyMs": 17,
+          "fullRestoreMs": 101.2,
+          "overviewKB": 2256,
+          "rowKB": 3661,
+          "heapMb": 45.22,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 61.7,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.7,
+          "dragP95Ms": 17.8,
+          "dragZoomP95MaxMs": 18.7,
+          "zoomMaxMs": 18.7,
+          "postMaxMs": 18.7,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 25,
+          "dragCalls": 2,
+          "centerDigitReadyMs": 16.8,
+          "fullRestoreMs": 100,
+          "overviewKB": 2256,
+          "rowKB": 3661,
+          "heapMb": 28.79,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 61.6,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.5,
+          "dragP95Ms": 18.5,
+          "dragZoomP95MaxMs": 18.5,
+          "zoomMaxMs": 18.5,
+          "postMaxMs": 19.2,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 25,
+          "dragCalls": 2,
+          "centerDigitReadyMs": 17.3,
+          "fullRestoreMs": 103.1,
+          "overviewKB": 2256,
+          "rowKB": 3661,
+          "heapMb": 31.72,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 60.7,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.5,
+          "dragP95Ms": 18.3,
+          "dragZoomP95MaxMs": 18.5,
+          "zoomMaxMs": 18.5,
+          "postMaxMs": 19.6,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 7,
+          "animCalls": 25,
+          "dragCalls": 2,
+          "centerDigitReadyMs": 16.5,
+          "fullRestoreMs": 117.7,
+          "overviewKB": 2256,
+          "rowKB": 3661,
+          "heapMb": 37.31,
+          "centerPatchAfter": null
+        },
+        {
+          "mountToFirstHitMs": 58.6,
+          "firstHitOk": true,
+          "zoomP95Ms": 18.7,
+          "dragP95Ms": 18,
+          "dragZoomP95MaxMs": 18.7,
+          "zoomMaxMs": 18.7,
+          "postMaxMs": 19.4,
+          "postGt33": 0,
+          "postCallsMaxPerFrame": 5,
+          "postActiveFrames": 6,
+          "animCalls": 25,
+          "dragCalls": 2,
+          "centerDigitReadyMs": 18.9,
+          "fullRestoreMs": 105.7,
+          "overviewKB": 2256,
+          "rowKB": 3661,
+          "heapMb": 22.79,
+          "centerPatchAfter": null
+        }
+      ]
+    }
+  ],
+  "downwardProbes": [
+    {
+      "scale": 3,
+      "zoom": 2482,
+      "budget": {
+        "compact": true,
+        "status": "ready",
+        "draws": 13,
+        "losses": 0,
+        "restores": 0,
+        "peakBytes": 7370568,
+        "warningBytes": 25165824,
+        "canvasBytes": 967200,
+        "limits": {
+          "overviewBytes": 4194304,
+          "rowBytes": 12582912,
+          "stampBytes": 2097152,
+          "releaseInactive": false
+        },
+        "overviewBytes": 2309688,
+        "rowBytes": 5060880,
+        "staticCanvasBytes": 0
+      }
+    },
+    {
+      "scale": 1.7,
+      "zoom": 2482,
+      "budget": {
+        "compact": true,
+        "status": "ready",
+        "draws": 22,
+        "losses": 0,
+        "restores": 0,
+        "peakBytes": 7370568,
+        "warningBytes": 25165824,
+        "canvasBytes": 967200,
+        "limits": {
+          "overviewBytes": 4194304,
+          "rowBytes": 12582912,
+          "stampBytes": 2097152,
+          "releaseInactive": false
+        },
+        "overviewBytes": 2309688,
+        "rowBytes": 5060880,
+        "staticCanvasBytes": 0
+      }
+    },
+    {
+      "scale": 1.65,
+      "zoom": 2482,
+      "budget": {
+        "compact": true,
+        "status": "ready",
+        "draws": 31,
+        "losses": 0,
+        "restores": 0,
+        "peakBytes": 7370568,
+        "warningBytes": 25165824,
+        "canvasBytes": 967200,
+        "limits": {
+          "overviewBytes": 4194304,
+          "rowBytes": 12582912,
+          "stampBytes": 2097152,
+          "releaseInactive": false
+        },
+        "overviewBytes": 2309688,
+        "rowBytes": 5060880,
+        "staticCanvasBytes": 0
+      }
+    },
+    {
+      "scale": 1.64,
+      "zoom": 2482,
+      "budget": {
+        "compact": true,
+        "status": "ready",
+        "draws": 40,
+        "losses": 0,
+        "restores": 0,
+        "peakBytes": 7370568,
+        "warningBytes": 25165824,
+        "canvasBytes": 967200,
+        "limits": {
+          "overviewBytes": 4194304,
+          "rowBytes": 12582912,
+          "stampBytes": 2097152,
+          "releaseInactive": false
+        },
+        "overviewBytes": 2309688,
+        "rowBytes": 5060880,
+        "staticCanvasBytes": 0
+      }
+    },
+    {
+      "scale": 1.65,
+      "zoom": 2482,
+      "budget": {
+        "compact": true,
+        "status": "ready",
+        "draws": 49,
+        "losses": 0,
+        "restores": 0,
+        "peakBytes": 7370568,
+        "warningBytes": 25165824,
+        "canvasBytes": 967200,
+        "limits": {
+          "overviewBytes": 4194304,
+          "rowBytes": 12582912,
+          "stampBytes": 2097152,
+          "releaseInactive": false
+        },
+        "overviewBytes": 2309688,
+        "rowBytes": 5060880,
+        "staticCanvasBytes": 0
+      }
+    },
+    {
+      "scale": 1.7,
+      "zoom": 2482,
+      "budget": {
+        "compact": true,
+        "status": "ready",
+        "draws": 58,
+        "losses": 0,
+        "restores": 0,
+        "peakBytes": 7370568,
+        "warningBytes": 25165824,
+        "canvasBytes": 967200,
+        "limits": {
+          "overviewBytes": 4194304,
+          "rowBytes": 12582912,
+          "stampBytes": 2097152,
+          "releaseInactive": false
+        },
+        "overviewBytes": 2309688,
+        "rowBytes": 5060880,
+        "staticCanvasBytes": 0
+      }
+    }
+  ],
+  "pitchProbes": {
+    "config": {
+      "showPx": 32,
+      "hidePx": 28,
+      "chunkBudget": 2
+    },
+    "steps": [
+      {
+        "requestedScale": 1.2,
+        "actualZoom": 790
+      },
+      {
+        "requestedScale": 1.4,
+        "actualZoom": 922
+      },
+      {
+        "requestedScale": 1.5,
+        "actualZoom": 988
+      },
+      {
+        "requestedScale": 1.6,
+        "actualZoom": 1054
+      },
+      {
+        "requestedScale": 1.7,
+        "actualZoom": 1120
+      },
+      {
+        "requestedScale": 1.5,
+        "actualZoom": 1120
+      },
+      {
+        "requestedScale": 1.35,
+        "actualZoom": 1120
+      },
+      {
+        "requestedScale": 1.2,
+        "actualZoom": 1120
+      }
+    ]
+  }
+}
