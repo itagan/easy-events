@@ -12,10 +12,39 @@ import { inspectShow, type Finding } from "../tickets/preflight";
 import { newShow, type Show } from "../tickets/sales";
 import type { DataApi } from "../data/types";
 import type { Binding } from "../tickets/stock";
+import { H5_DEV_PORT } from "../../../../config/h5-preview";
 import {
   readStoredH5Origin,
   saveStoredH5Origin,
 } from "../data/preferences";
+
+/** Vite 开发态注入的局域网 H5 默认预览地址（生产构建为空字符串） */
+declare const __EP_DEV_H5_ORIGIN__: string;
+
+/** 判断 URL 是否为仅本机可达的回环地址 */
+function isLoopbackOrigin(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 解析默认 H5 预览源地址：优先环境变量 → 当前非回环主机名 → 开发机局域网 IP → 兜底默认。
+ */
+function resolveDefaultH5Origin(): string {
+  const fromEnv = (import.meta.env.VITE_H5_ORIGIN as string | undefined)?.trim();
+  if (fromEnv) return fromEnv;
+  if (typeof window !== "undefined" && !isLoopbackOrigin(window.location.origin)) {
+    return `${window.location.protocol}//${window.location.hostname}:${H5_DEV_PORT}`;
+  }
+  if (typeof __EP_DEV_H5_ORIGIN__ === "string" && __EP_DEV_H5_ORIGIN__) {
+    return __EP_DEV_H5_ORIGIN__;
+  }
+  return DEFAULT_H5_ORIGIN;
+}
 
 /**
  * H5 导出组合式逻辑的依赖参数。
@@ -46,12 +75,16 @@ export function useH5Export(options: UseH5ExportOptions) {
   let h5Bindings: Binding[] = [];
   /** 当前选中的场次索引 */
   const h5ShowIndex = ref(0);
-  /** 环境变量配置的默认 H5 预览源地址 */
-  const envH5Origin =
-    (import.meta.env.VITE_H5_ORIGIN as string | undefined)?.trim() ||
-    DEFAULT_H5_ORIGIN;
-  /** 当前 H5 预览源地址（从本地偏好恢复） */
-  const h5Origin = ref(readStoredH5Origin(envH5Origin));
+  /** 智能解析的默认 H5 预览源地址（优先局域网可达地址，避免 127.0.0.1） */
+  const defaultH5Origin = resolveDefaultH5Origin();
+  const storedH5Origin = readStoredH5Origin(defaultH5Origin);
+  /** 若本地缓存仍是仅本机可达的回环地址，而当前已有真实局域网地址，则自动升级 */
+  const initialH5Origin =
+    isLoopbackOrigin(storedH5Origin) && !isLoopbackOrigin(defaultH5Origin)
+      ? defaultH5Origin
+      : storedH5Origin;
+  /** 当前 H5 预览源地址 */
+  const h5Origin = ref(initialH5Origin);
   /** 预览链接跳转目标页面 */
   const h5Target = ref<"seats" | "detail">("seats");
   /** 导出的完整 JSON 字符串 */
@@ -129,10 +162,10 @@ export function useH5Export(options: UseH5ExportOptions) {
       ...(holds ? { holds } : {}),
     };
     if (findings.value.some((f) => f.blocking)) return;
-    const origin = h5Origin.value.trim() || envH5Origin;
+    const origin = h5Origin.value.trim() || defaultH5Origin;
     const url = await buildH5PreviewUrl(bundle, origin, h5Target.value);
     if (request !== exportRequest) return;
-    saveStoredH5Origin(origin === envH5Origin ? "" : origin);
+    saveStoredH5Origin(origin === defaultH5Origin ? "" : origin);
     h5Json.value = JSON.stringify(bundle, null, 2);
     h5Url.value = url;
     const rawKb = (new TextEncoder().encode(h5Json.value).length / 1024).toFixed(1);
