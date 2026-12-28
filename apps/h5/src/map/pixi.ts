@@ -39,65 +39,61 @@ export function attachMap(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
   const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
-  /** 每个楼层按排号预计算的“最左侧座位”世界坐标，用于在倾斜/弧形影厅精准对齐左侧排号条 */
-  const leftmostSeatByFloor = new Map<
+  /** 按楼层缓存带排号的座位列表，供影院模式按视口左边缘实时对齐排号 */
+  const cinemaSeatsByFloor = new Map<
     string,
     Array<{ rowLabel: string; x: number; z: number }>
   >();
-  {
-    const byFloorRow = new Map<
-      string,
-      Map<string, { rowLabel: string; x: number; z: number }>
-    >();
-    for (const seat of doc.seats) {
-      if (!seat.rowLabel) continue;
-      let rows = byFloorRow.get(seat.floorId);
-      if (!rows) {
-        rows = new Map();
-        byFloorRow.set(seat.floorId, rows);
-      }
-      const prev = rows.get(seat.rowLabel);
-      if (!prev || seat.position.x < prev.x) {
-        rows.set(seat.rowLabel, {
-          rowLabel: seat.rowLabel,
-          x: seat.position.x,
-          z: seat.position.z,
-        });
-      }
+  for (const seat of doc.seats) {
+    if (!seat.rowLabel) continue;
+    let list = cinemaSeatsByFloor.get(seat.floorId);
+    if (!list) {
+      list = [];
+      cinemaSeatsByFloor.set(seat.floorId, list);
     }
-    for (const [floorId, rows] of byFloorRow) {
-      leftmostSeatByFloor.set(
-        floorId,
-        [...rows.values()].sort((a, b) => a.z - b.z),
-      );
-    }
+    list.push({ rowLabel: seat.rowLabel, x: seat.position.x, z: seat.position.z });
   }
 
   /**
-   * 按楼层各排“最左侧座位”的世界坐标精准投影左侧排号条纵坐标。
+   * 影院模式：按每一排在当前视口内“最贴近左边缘的可见座位”精准计算左侧排号条 Y 坐标。
+   * 即使场馆为弧形/倾斜布局，在横向拖动或放大时排号也能始终贴合当前左边缘实际看到的座位行。
    */
   function computeCinemaRowRail(
     floorId: string,
     sb: { minX: number; maxX: number; minY: number; maxY: number },
     wb: { minX: number; maxX: number; minZ: number; maxZ: number },
+    viewW: number,
     viewH: number,
     seatPxVal: number,
   ) {
     if (state.sceneMode !== "cinema" && !cinemaGuidesByFloor.has(floorId)) {
       return [];
     }
-    const anchors = leftmostSeatByFloor.get(floorId);
-    if (!anchors?.length) return [];
+    const seats = cinemaSeatsByFloor.get(floorId);
+    if (!seats?.length) return [];
+    const ww = Math.max(1e-6, wb.maxX - wb.minX);
     const wh = Math.max(1e-6, wb.maxZ - wb.minZ);
+    const sw = Math.max(1, sb.maxX - sb.minX);
     const sh = Math.max(1, sb.maxY - sb.minY);
     const chipH = Math.max(14, Math.min(48, seatPxVal || 16));
-    const out = [];
-    for (const a of anchors) {
-      const sy = sb.minY + ((a.z - wb.minZ) / wh) * sh;
+    /** 左侧排号条自身占据约 0..24px，优先对齐紧贴排号条右侧的第一个可见座位 */
+    const edgeX = 18;
+    const bestByRow = new Map<string, { sx: number; sy: number }>();
+
+    for (const s of seats) {
+      const sx = sb.minX + ((s.x - wb.minX) / ww) * sw;
+      if (sx < edgeX - chipH * 0.5 || sx > viewW + chipH) continue;
+      const sy = sb.minY + ((s.z - wb.minZ) / wh) * sh;
       if (sy < -chipH || sy > viewH + chipH) continue;
-      out.push({ rowLabel: a.rowLabel, screenY: sy, height: chipH });
+      const prev = bestByRow.get(s.rowLabel);
+      if (!prev || sx < prev.sx) {
+        bestByRow.set(s.rowLabel, { sx, sy });
+      }
     }
-    return out;
+
+    return [...bestByRow.entries()]
+      .map(([rowLabel, pt]) => ({ rowLabel, screenY: pt.sy, height: chipH }))
+      .sort((a, b) => a.screenY - b.screenY);
   }
   const entityIds = new Set(doc.entities.map((e) => e.id));
   const seatPitchMeters = (() => {
@@ -435,6 +431,7 @@ export function attachMap(
         current.floorId,
         sb,
         wb,
+        m.screen.width,
         m.screen.height,
         seatPx,
       );
@@ -551,6 +548,7 @@ export function attachMap(
             viewer.floorId,
             sb,
             wb,
+            next.screen.width,
             next.screen.height,
             seatPxNow,
           );
