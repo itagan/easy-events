@@ -72,13 +72,6 @@ const coupleSeatIds = computed<ReadonlySet<string>>(
     ),
 );
 
-const recBandId = ref("all");
-watch(
-  () => store.priceFilter,
-  (next) => {
-    recBandId.value = next;
-  },
-);
 const recModeLabel = computed(() => {
   const explicit = store.show?.sceneMode;
   if (explicit === "cinema") return "黄金观影推荐";
@@ -490,7 +483,7 @@ function handleRecommend(count: number) {
   const res = store.recommendContiguous(
     count,
     lastTicketId.value,
-    recBandId.value,
+    store.priceFilter,
   );
   if (!res.ok) {
     showToast(res.reason || "暂无合适连座");
@@ -560,7 +553,6 @@ async function handleSimClaim() {
           (store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode)
         "
         v-model:rec-count="recCount"
-        v-model:rec-band-id="recBandId"
         :rec-mode-label="recModeLabel"
         :max-rec-count="maxRecCount"
         @select-overview="

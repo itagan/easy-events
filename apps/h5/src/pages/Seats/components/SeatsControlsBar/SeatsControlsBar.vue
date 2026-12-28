@@ -102,21 +102,6 @@ function triggerCustomRecommend(): void {
       data-testid="recommend-row"
     >
       <span class="rec-label">{{ recModeLabel || "智能连座" }}</span>
-      <select
-        v-if="bands.length > 1"
-        class="rec-band-select"
-        aria-label="推荐票档"
-        data-testid="rec-band-select"
-        :value="recBandId || priceFilter"
-        @change="
-          emit('update:recBandId', ($event.target as HTMLSelectElement).value)
-        "
-      >
-        <option value="all">不限票档</option>
-        <option v-for="b in bands" :key="b.id" :value="b.id">
-          {{ b.name }}{{ b.minCents !== null ? ` ${formatCents(b.minCents)}` : "" }}
-        </option>
-      </select>
       <button
         v-for="n in QUICK_RECOMMEND_COUNTS"
         :key="n"
@@ -256,18 +241,6 @@ function triggerCustomRecommend(): void {
   color: #6b7280;
   font-weight: 600;
   flex-shrink: 0;
-}
-
-.rec-band-select {
-  height: 22px;
-  max-width: 108px;
-  padding: 0 6px;
-  border-radius: 999px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #334155;
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .rec-btn {
