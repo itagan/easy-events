@@ -1,0 +1,43 @@
+{
+  "timestamp": "2026-12-28T16:41:54.876Z",
+  "visualFeed": {
+    "s1": "applied",
+    "d2": "applied",
+    "dup": "stale",
+    "gap": "resync",
+    "crossScopeCode": "INVALID_ARGUMENT",
+    "rec": "applied",
+    "resyncCount": 1,
+    "preservedFlagsOnS1": true,
+    "preservedOverlayOnS1": true,
+    "replayedStateCount": 3,
+    "pass": true
+  },
+  "inventoryBench": {
+    "seats10k": {
+      "seatCount": 10000,
+      "snapshotDiff20PlusFullMs": 23.36,
+      "knownIdPatch20PlusFullMs": 0.38,
+      "batch100PatchMs": 0.06,
+      "speedupRatio": 61.47,
+      "parityOk": true
+    },
+    "seats60k": {
+      "seatCount": 60000,
+      "snapshotDiff20PlusFullMs": 105.5,
+      "knownIdPatch20PlusFullMs": 5.09,
+      "batch100PatchMs": 0.08,
+      "speedupRatio": 20.73,
+      "parityOk": true
+    }
+  },
+  "migrationAndSightlines": {
+    "docSchemaBefore": 1,
+    "docSchemaAfter": 2,
+    "seatCountBefore": 50,
+    "seatCountAfter": 50,
+    "idsMatch": true,
+    "sightlinesChecked": true,
+    "sightlineCount": 0
+  }
+}

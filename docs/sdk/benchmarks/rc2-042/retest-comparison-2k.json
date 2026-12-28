@@ -1,0 +1,106 @@
+{
+  "baselineVersion": "0.41.0",
+  "rcVersion": "0.42.0-rc.2",
+  "timestamp": "2026-12-28T16:46:30.366Z",
+  "scaleComparisons": [
+    {
+      "seats": 2000,
+      "targetScale": 3,
+      "mountToFirstHitMs": {
+        "base": 62.2,
+        "rc": 61.7,
+        "deltaPct": -0.8,
+        "regressedOver10Pct": false
+      },
+      "dragZoomP95MaxMs": {
+        "base": 22.9,
+        "rc": 22.6,
+        "deltaPct": -1.3,
+        "regressedOver10Pct": false
+      },
+      "centerDigitReadyMs": {
+        "base": 17.3,
+        "rc": 16.7,
+        "deltaPct": -3.5,
+        "regressedOver10Pct": false
+      },
+      "fullRestoreMs": {
+        "base": 84.3,
+        "rc": 83.7,
+        "deltaPct": -0.7,
+        "regressedOver10Pct": false
+      }
+    }
+  ],
+  "thresholdComparisons": [
+    {
+      "seats": 2000,
+      "direction": "up",
+      "targetScale": 1.64,
+      "dragZoomP95MaxMs": {
+        "base": 17.7,
+        "rc": 17.5,
+        "deltaPct": -1.1,
+        "regressedOver10Pct": false
+      },
+      "centerDigitReadyMs": {
+        "base": 17,
+        "rc": 16.8,
+        "deltaPct": -1.2,
+        "regressedOver10Pct": false
+      },
+      "fullRestoreMs": {
+        "base": 84.4,
+        "rc": 83.9,
+        "deltaPct": -0.6,
+        "regressedOver10Pct": false
+      }
+    },
+    {
+      "seats": 2000,
+      "direction": "up",
+      "targetScale": 1.65,
+      "dragZoomP95MaxMs": {
+        "base": 17.7,
+        "rc": 17.7,
+        "deltaPct": 0,
+        "regressedOver10Pct": false
+      },
+      "centerDigitReadyMs": {
+        "base": 16.7,
+        "rc": 17.1,
+        "deltaPct": 2.4,
+        "regressedOver10Pct": false
+      },
+      "fullRestoreMs": {
+        "base": 167.9,
+        "rc": 151.3,
+        "deltaPct": -9.9,
+        "regressedOver10Pct": false
+      }
+    },
+    {
+      "seats": 2000,
+      "direction": "up",
+      "targetScale": 1.7,
+      "dragZoomP95MaxMs": {
+        "base": 17.4,
+        "rc": 17.7,
+        "deltaPct": 1.7,
+        "regressedOver10Pct": false
+      },
+      "centerDigitReadyMs": {
+        "base": 17,
+        "rc": 17,
+        "deltaPct": 0,
+        "regressedOver10Pct": false
+      },
+      "fullRestoreMs": {
+        "base": 167.4,
+        "rc": 151.2,
+        "deltaPct": -9.7,
+        "regressedOver10Pct": false
+      }
+    }
+  ]
+}
