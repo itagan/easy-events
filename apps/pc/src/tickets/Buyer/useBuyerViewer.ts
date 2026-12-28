@@ -2,9 +2,9 @@ import { Graphics } from "pixi.js";
 import { ref, type ComputedRef, type Ref } from "vue";
 import {
   createSceneViewer,
+  type ProjectedRowRailItem,
   type SeatOverlay,
 } from "@itagan/venue-engine/profiles";
-import type { ProjectedRowRailItem } from "@itagan/venue-engine/viewer";
 import { createSeatOverlaySync, createSeatStateSync } from "@itagan/venue-engine/scene";
 import {
   toVenueDocument,
