@@ -92,27 +92,12 @@ function buildRichPlan() {
   };
 }
 
-// 1. 保存请求映射（必/推字段、座位展开一致性、价格带统计）
+// 1. 保存请求映射（设计器字段、座位展开一致性、价格带统计）
 const plan = buildRichPlan();
-const meta = {
-  organizerId: "org-1001",
-  projectId: "proj-2002",
-  mapStatus: 1,
-  isTemplate: 0,
-  mapVersion: 3,
-  sourceMapId: "tpl-9",
-  remark: "首轮联调测试图",
-};
-
-const payload = toSeatMapSavePayload(plan, meta);
-assert.equal(payload.organizerId, "org-1001");
-assert.equal(payload.projectId, "proj-2002");
+const payload = toSeatMapSavePayload(plan, 3);
+assert.equal(payload.id, "plan-map-1");
 assert.equal(payload.mapName, "测试剧场母图");
-assert.equal(payload.mapStatus, 1);
-assert.equal(payload.isTemplate, 0);
 assert.equal(payload.mapVersion, 3);
-assert.equal(payload.sourceMapId, "tpl-9");
-assert.equal(payload.remark, "首轮联调测试图");
 assert.equal(payload.metersPerUnit, 0.04);
 
 assert.equal(payload.areas.length, 1);
@@ -192,7 +177,8 @@ const restored = fromSeatMapDetail({
   id: 9001,
 });
 assert.equal(restored.warnings.length, 0);
-assert.equal(restored.meta.id, 9001);
+assert.equal(restored.plan.id, "9001");
+assert.equal(restored.mapVersion, 3);
 assert.equal(restored.plan.metersPerUnit, 0.04);
 const restoredDoc = toVenueDocument(restored.plan);
 assert.equal(restoredDoc.seats.length, sdkDoc.seats.length);

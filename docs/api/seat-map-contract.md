@@ -11,8 +11,8 @@
 
 | 函数 | 用途 |
 |---|---|
-| `toSeatMapSavePayload(plan, meta)` | 将 `Plan` 与业务元数据（`organizerId`、`projectId`、`mapStatus`、`isTemplate`、`mapVersion`、`sourceMapId`、`remark`）编码为保存请求体；物理座位通过 SDK `toVenueDocument(plan)` 展开，确保坐标与渲染一致。 |
-| `fromSeatMapDetail(detail)` | 将回显响应还原为 `Plan`（`version: 1`）、元数据与降级警告；缺少 `metersPerUnit` 时默认按 `0.03` 还原并写入 `warnings`。 |
+| `toSeatMapSavePayload(plan, mapVersion)` | 将 `Plan` 与并发版本号（`mapVersion`）编码为保存请求体（仅含座位设计器相关字段，不含 `mapStatus` 等业务字段）；物理座位通过 SDK `toVenueDocument(plan)` 展开，确保坐标与渲染一致。 |
+| `fromSeatMapDetail(detail)` | 将回显响应还原为 `Plan`（`version: 1`）、`mapVersion` 与降级警告；缺少 `metersPerUnit` 时默认按 `0.03` 还原并写入 `warnings`。 |
 | `inspectSeatMapCompatibility(plan)` | 保存前扫描需后端补列的字段，区分 `risk`（影响座位身份/订单引用：`seatNamespace`、`seatIds`、`Override.removed`）与 `loss`（影响无损回显：`metersPerUnit`、`boundary`、`rowBands`、`path`、`mirrored`、`rowOffsets`）。 |
 
 ## 验证命令

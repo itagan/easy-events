@@ -15,28 +15,6 @@ type BlockKind = Block["kind"];
 type SeatOverride = Block["overrides"][string];
 
 /**
- * 座位图保存与回显接口的图主体业务元数据。
- */
-export interface SeatMapMeta {
-  /** 座位图主键（编辑或回显时存在） */
-  id?: string | number;
-  /** 主办方 ID（必填，用于归属与权限校验） */
-  organizerId: string | number;
-  /** 项目 ID（必填，用于归属与权限校验） */
-  projectId: string | number;
-  /** 座位图状态（如 0 草稿 / 1 启用） */
-  mapStatus: number;
-  /** 是否为模板（0 否 / 1 是） */
-  isTemplate: number;
-  /** 并发乐观锁版本号 */
-  mapVersion: number;
-  /** 复制来源座位图 ID（推荐） */
-  sourceMapId?: string | number | null;
-  /** 备注（推荐） */
-  remark?: string | null;
-}
-
-/**
  * 价格带保存/回显 DTO。
  */
 export interface SeatMapBandDto {
@@ -190,11 +168,15 @@ export interface SeatMapSeatDto {
 }
 
 /**
- * 座位图保存请求体。
+ * 座位图保存请求体（仅含座位设计器相关字段）。
  */
-export interface SeatMapSavePayload extends SeatMapMeta {
+export interface SeatMapSavePayload {
+  /** 座位图主键（编辑时存在） */
+  id?: string | number;
   /** 座位图名称 */
   mapName: string;
+  /** 并发乐观锁版本号 */
+  mapVersion: number;
   /** 单位换算（米/画布单位；后端建议补列，缺省回显按 0.03） */
   metersPerUnit?: number;
   /** 区域列表（含嵌套元素） */
@@ -381,12 +363,12 @@ function parseSeatNumber(label: string): number | null {
  * 使用 SDK `toVenueDocument(plan)` 展开物理座位，保证保存坐标与渲染一致。
  *
  * @param plan 座位图方案
- * @param meta 图主体业务元数据
+ * @param mapVersion 当前乐观锁版本号（对应 `Workspace.revision`）
  * @returns 保存请求 DTO
  */
 export function toSeatMapSavePayload(
   plan: Plan,
-  meta: SeatMapMeta,
+  mapVersion = 1,
 ): SeatMapSavePayload {
   const mpu = plan.metersPerUnit ?? DEFAULT_METERS_PER_UNIT;
   const doc = toVenueDocument(plan);
@@ -504,8 +486,9 @@ export function toSeatMapSavePayload(
   }));
 
   return {
-    ...meta,
+    id: plan.id,
     mapName: plan.name,
+    mapVersion,
     metersPerUnit: mpu,
     areas,
     seats,
@@ -514,15 +497,15 @@ export function toSeatMapSavePayload(
 }
 
 /**
- * 将座位图回显响应体还原为 EasyEvents `Plan` 与元数据。
+ * 将座位图回显响应体还原为 EasyEvents `Plan` 与版本号。
  * 缺失可选字段（如 `metersPerUnit`）时采用安全默认值并写入 `warnings`。
  *
  * @param detail 后端回显响应
- * @returns 还原后的 `Plan`、元数据与降级提示列表
+ * @returns 还原后的 `Plan`、`mapVersion` 与降级提示列表
  */
 export function fromSeatMapDetail(detail: SeatMapDetailPayload): {
   plan: Plan;
-  meta: SeatMapMeta;
+  mapVersion: number;
   warnings: string[];
 } {
   const warnings: string[] = [];
@@ -613,19 +596,6 @@ export function fromSeatMapDetail(detail: SeatMapDetailPayload): {
       }),
     }));
 
-  const meta: SeatMapMeta = {
-    id: detail.id,
-    organizerId: detail.organizerId,
-    projectId: detail.projectId,
-    mapStatus: detail.mapStatus,
-    isTemplate: detail.isTemplate,
-    mapVersion: detail.mapVersion,
-    ...(detail.sourceMapId !== undefined
-      ? { sourceMapId: detail.sourceMapId }
-      : {}),
-    ...(detail.remark !== undefined ? { remark: detail.remark } : {}),
-  };
-
   return {
     plan: {
       id: String(detail.id),
@@ -635,7 +605,7 @@ export function fromSeatMapDetail(detail: SeatMapDetailPayload): {
       bands,
       areas,
     },
-    meta,
+    mapVersion: detail.mapVersion,
     warnings,
   };
 }
