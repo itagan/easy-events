@@ -211,6 +211,7 @@ export function attachMap(
     const current: Viewer = createSceneViewer(normalized, {
       profile: "compact",
       renderProfile: "auto",
+      maxResolution: Math.min(2, Math.max(1, window.devicePixelRatio || 1)),
       minHitRadiusPx: 12,
       lod: {
         deferDetailDuringTransition: true,
