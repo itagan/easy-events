@@ -1,8 +1,14 @@
+<script setup lang="ts">
+defineProps<{
+  cinema?: boolean;
+}>();
+</script>
+
 <template>
-  <div class="legend-strip">
-    <span class="leg"><i class="swatch-open" />价位色=可选</span>
-    <span class="leg"><i class="swatch-selected" />描边=已选</span>
+  <div class="legend-strip" :class="{ 'is-cinema': cinema }">
     <span class="leg"><i class="swatch-sold" />已售</span>
+    <span class="leg"><i class="swatch-open" />{{ cinema ? "可选" : "价位色=可选" }}</span>
+    <span class="leg"><i class="swatch-selected" />{{ cinema ? "已选" : "描边=已选" }}</span>
     <span class="leg"><i class="swatch-disabled" />不可售</span>
     <span class="leg"><i class="swatch-access" />无障碍/陪同</span>
   </div>
@@ -56,5 +62,32 @@
 .swatch-access {
   background: transparent;
   border: 1.5px solid #248d86;
+}
+
+.legend-strip.is-cinema {
+  background: #f5f6f8;
+  border-top: none;
+  border-bottom: 1px solid #eceef2;
+  color: #64748b;
+}
+
+.legend-strip.is-cinema .swatch-open {
+  background: #ffffff;
+  border: 1.5px solid #f59e0b;
+}
+
+.legend-strip.is-cinema .swatch-selected {
+  background: #07c160;
+  border: 1.5px solid #07c160;
+  box-shadow: none;
+}
+
+.legend-strip.is-cinema .swatch-sold {
+  background: #f87171;
+}
+
+.legend-strip.is-cinema .swatch-disabled {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
 }
 </style>

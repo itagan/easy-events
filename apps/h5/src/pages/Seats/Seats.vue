@@ -72,6 +72,7 @@ const coupleSeatIds = computed<ReadonlySet<string>>(
     ),
 );
 
+const isCinema = computed(() => store.show?.sceneMode === "cinema");
 const recModeLabel = computed(() => {
   const explicit = store.show?.sceneMode;
   if (explicit === "cinema") return "黄金观影推荐";
@@ -637,7 +638,30 @@ async function handleSimClaim() {
           />
 
           <div
-            v-if="mapZoomPct < 150"
+            v-if="isCinema && mapZoomPct < 165"
+            class="cinema-screen-banner"
+            data-testid="stage-floating"
+          >
+            <svg viewBox="0 0 220 16" class="cinema-screen-arc" aria-hidden="true">
+              <defs>
+                <linearGradient id="cinemaScreenGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#cbd5e1" stop-opacity="0.2" />
+                  <stop offset="50%" stop-color="#94a3b8" stop-opacity="0.9" />
+                  <stop offset="100%" stop-color="#cbd5e1" stop-opacity="0.2" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M12 13 Q110 1 208 13"
+                fill="none"
+                stroke="url(#cinemaScreenGrad)"
+                stroke-width="4"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span class="cinema-screen-text">{{ store.show.name || "IMAX 银幕" }} · 银幕</span>
+          </div>
+          <div
+            v-else-if="!isCinema && mapZoomPct < 150"
             class="stage-floating"
             :class="{ 'is-with-back': store.show.mode === 'zone-first' && store.activeZoneId }"
             data-testid="stage-floating"
@@ -666,7 +690,7 @@ async function handleSimClaim() {
         </template>
       </div>
 
-      <LegendStrip v-if="!store.fallbackListMode" />
+      <LegendStrip v-if="!store.fallbackListMode" :cinema="isCinema" />
 
       <CartBar
         :cart="store.cart"
@@ -677,6 +701,7 @@ async function handleSimClaim() {
         :has-conflicts="store.hasConflicts"
         :orphan-warning="orphanWarning"
         :submitting="checkingOut"
+        :cinema="isCinema"
         @locate="handleLocateSeat"
         @remove="(id, tId) => store.removeItem(id, tId)"
         @clear-all="store.cart = []"
@@ -769,6 +794,34 @@ async function handleSimClaim() {
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   cursor: pointer;
+}
+
+.cinema-screen-banner {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  width: 220px;
+}
+
+.cinema-screen-arc {
+  width: 100%;
+  height: 14px;
+  display: block;
+}
+
+.cinema-screen-text {
+  margin-top: -1px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #64748b;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .stage-floating {

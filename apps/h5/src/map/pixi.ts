@@ -276,8 +276,8 @@ export function attachMap(
           });
           const p0 = toDraw(guide.screenCenter.x, guide.screenCenter.z);
           const p1 = toDraw(guide.axisEnd.x, guide.axisEnd.z);
-          drawDashed(guideGfx, [p0, p1], 7 * inv, 5 * inv, false);
-          guideGfx.stroke({ color: "#0d9488", width: 1.4 * inv, alpha: 0.45 });
+          drawDashed(guideGfx, [p0, p1], 6 * inv, 5 * inv, false);
+          guideGfx.stroke({ color: "#94a3b8", width: 1.2 * inv, alpha: 0.55 });
 
           const [dMin, dMax] = guide.sweetDepthRange;
           const hw = guide.sweetHalfWidth;
@@ -301,9 +301,9 @@ export function attachMap(
             guideGfx.lineTo(rect[i].x, rect[i].y);
           }
           guideGfx.closePath();
-          guideGfx.fill({ color: "#f59e0b", alpha: 0.06 });
-          drawDashed(guideGfx, rect, 8 * inv, 5 * inv, true);
-          guideGfx.stroke({ color: "#d97706", width: 1.5 * inv, alpha: 0.55 });
+          guideGfx.fill({ color: "#f43f5e", alpha: 0.035 });
+          drawDashed(guideGfx, rect, 7 * inv, 5 * inv, true);
+          guideGfx.stroke({ color: "#f43f5e", width: 1.4 * inv, alpha: 0.62 });
         },
       });
     }
@@ -371,9 +371,19 @@ export function attachMap(
       const rw = (m.screen.width / sw) * ww;
       const rh = (m.screen.height / sh) * wh;
       const seatPx = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
+      const isCinemaFloor =
+        state.sceneMode === "cinema" || cinemaGuidesByFloor.has(current.floorId);
+      const rowRail = isCinemaFloor
+        ? current.projectRowRail({ minHeight: 14, maxHeight: 60 }).map((r) => ({
+            rowLabel: r.rowLabel,
+            screenY: r.screenY,
+            height: r.height,
+          }))
+        : [];
       onViewport({
         zoom: m.zoom,
         seatPx,
+        rowRail,
         hasCinemaGuide: cinemaGuidesByFloor.has(current.floorId),
         visibleRect: { x: rx, z: rz, w: rw, h: rh },
         worldBounds: {
@@ -479,10 +489,20 @@ export function attachMap(
           const ww = wb.maxX - wb.minX;
           const wh = wb.maxZ - wb.minZ;
           const seatPxNow = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
+          const isCinemaFloor =
+            state.sceneMode === "cinema" || cinemaGuidesByFloor.has(viewer.floorId);
+          const rowRail = isCinemaFloor
+            ? viewer.projectRowRail({ minHeight: 14, maxHeight: 60 }).map((r) => ({
+                rowLabel: r.rowLabel,
+                screenY: r.screenY,
+                height: r.height,
+              }))
+            : [];
           onZoom?.(Math.round(next.zoom));
           onViewport?.({
             zoom: next.zoom,
             seatPx: seatPxNow,
+            rowRail,
             hasCinemaGuide: cinemaGuidesByFloor.has(viewer.floorId),
             visibleRect: {
               x: wb.minX + ((0 - sb.minX) / sw) * ww,

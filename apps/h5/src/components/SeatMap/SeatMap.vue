@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import type { SceneMode } from "@ep/scenarios/performance";
 import { attachMap } from "../../map/pixi";
-import type { PaintState, SeatMapHandle, ViewportSnapshot } from "../../map/port";
+import type { PaintState, RowRailChip, SeatMapHandle, ViewportSnapshot } from "../../map/port";
 
 const props = defineProps<{
   document: VenueDocument;
@@ -33,6 +33,24 @@ const emit = defineEmits<{
  */
 const cursor = ref<{ x: number; y: number; label: string }>();
 const markers = ref<ProjectedMarker[]>([]);
+const rowRail = ref<readonly RowRailChip[]>([]);
+const isCinema = computed(() => props.sceneMode === "cinema");
+/** 计算影院连续灰色排号条胶囊的顶边与高度 */
+const railCapsuleStyle = computed(() => {
+  const list = rowRail.value;
+  if (!list.length) return null;
+  let minTop = Infinity;
+  let maxBottom = -Infinity;
+  for (const r of list) {
+    const half = Math.max(10, Math.min(26, r.height * 0.55));
+    minTop = Math.min(minTop, r.screenY - half);
+    maxBottom = Math.max(maxBottom, r.screenY + half);
+  }
+  return {
+    top: `${Math.max(4, minTop - 6)}px`,
+    height: `${Math.max(24, maxBottom - minTop + 12)}px`,
+  };
+});
 const hostEl = ref<HTMLElement | null>(null);
 let handle: SeatMapHandle | undefined;
 let mounted = false;
@@ -75,6 +93,7 @@ async function mountViewer() {
     (items) => { markers.value = items; },
     (point) => { cursor.value = point; },
     (snapshot) => {
+      rowRail.value = snapshot.rowRail ?? [];
       emit("viewport", snapshot);
     },
     (point) => emit("canvasTap", point),
@@ -157,10 +176,27 @@ defineExpose({
 <template>
   <div
     class="seat-map-host"
+    :class="{ 'is-cinema': isCinema }"
     data-testid="seat-map-host"
     @contextmenu.prevent
   >
     <div ref="hostEl" class="seat-map-surface"></div>
+    <div
+      v-if="isCinema && rowRail.length && railCapsuleStyle"
+      class="cinema-row-rail"
+      aria-hidden="true"
+      data-testid="cinema-row-rail"
+    >
+      <div class="cinema-rail-capsule" :style="railCapsuleStyle" />
+      <span
+        v-for="r in rowRail"
+        :key="`${r.rowLabel}-${Math.round(r.screenY)}`"
+        class="cinema-rail-num tnum"
+        :style="{ top: `${r.screenY}px` }"
+      >
+        {{ r.rowLabel }}
+      </span>
+    </div>
     <span
       v-for="marker in markers"
       :key="marker.id"
@@ -212,6 +248,38 @@ defineExpose({
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+.seat-map-host.is-cinema {
+  background: #f5f6f8;
+}
+.cinema-row-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 18px;
+  pointer-events: none;
+  z-index: 4;
+}
+.cinema-rail-capsule {
+  position: absolute;
+  left: 0;
+  width: 18px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.42);
+  backdrop-filter: blur(4px);
+}
+.cinema-rail-num {
+  position: absolute;
+  left: 0;
+  width: 18px;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
 }
 .selection-marker {
   position: absolute;

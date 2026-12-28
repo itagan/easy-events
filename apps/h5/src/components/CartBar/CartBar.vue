@@ -14,6 +14,7 @@ const props = defineProps<{
   hasConflicts: boolean;
   orphanWarning?: string | null;
   submitting: boolean;
+  cinema?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -114,8 +115,9 @@ function canSwitchTicket(item: CartItem): boolean {
       </div>
     </div>
 
-    <div class="cart-bar-inner">
+    <div class="cart-bar-inner" :class="{ 'is-cinema': cinema }">
       <button
+        v-if="!cinema"
         type="button"
         class="cart-summary-trigger"
         data-testid="cart-drawer-trigger"
@@ -131,12 +133,19 @@ function canSwitchTicket(item: CartItem): boolean {
         type="primary"
         round
         class="checkout-btn"
+        :class="{ 'is-cinema-cta': cinema }"
         :disabled="totalQty === 0 || hasConflicts || !!orphanWarning"
         :loading="submitting"
         data-testid="btn-checkout"
         @click="emit('checkout')"
       >
-        确认选座
+        {{
+          cinema
+            ? totalQty > 0
+              ? `${formatCents(subtotalCents)} 确认选座`
+              : "请先选座"
+            : "确认选座"
+        }}
       </van-button>
     </div>
 
@@ -345,6 +354,21 @@ function canSwitchTicket(item: CartItem): boolean {
   font-size: 15px;
 }
 
+.cart-bar-inner.is-cinema .checkout-btn.is-cinema-cta {
+  width: 100%;
+  height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  border: none;
+  background: linear-gradient(90deg, #ff6473 0%, #ff3850 100%);
+  box-shadow: 0 4px 12px rgba(255, 56, 80, 0.28);
+}
+.cart-bar-inner.is-cinema .checkout-btn.is-cinema-cta:disabled {
+  background: #e2e8f0;
+  color: #94a3b8;
+  box-shadow: none;
+  opacity: 1;
+}
 .drawer-header {
   display: flex;
   align-items: center;
