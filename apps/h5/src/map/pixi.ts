@@ -39,62 +39,6 @@ export function attachMap(
     doc.entities.filter((e) => e.kind === "standing").map((e) => e.id),
   );
   const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
-  /** 按楼层缓存带排号的座位列表，供影院模式按视口左边缘实时对齐排号 */
-  const cinemaSeatsByFloor = new Map<
-    string,
-    Array<{ rowLabel: string; x: number; z: number }>
-  >();
-  for (const seat of doc.seats) {
-    if (!seat.rowLabel) continue;
-    let list = cinemaSeatsByFloor.get(seat.floorId);
-    if (!list) {
-      list = [];
-      cinemaSeatsByFloor.set(seat.floorId, list);
-    }
-    list.push({ rowLabel: seat.rowLabel, x: seat.position.x, z: seat.position.z });
-  }
-
-  /**
-   * 影院模式：按每一排在当前视口内“最贴近左边缘的可见座位”精准计算左侧排号条 Y 坐标。
-   * 即使场馆为弧形/倾斜布局，在横向拖动或放大时排号也能始终贴合当前左边缘实际看到的座位行。
-   */
-  function computeCinemaRowRail(
-    floorId: string,
-    sb: { minX: number; maxX: number; minY: number; maxY: number },
-    wb: { minX: number; maxX: number; minZ: number; maxZ: number },
-    viewW: number,
-    viewH: number,
-    seatPxVal: number,
-  ) {
-    if (state.sceneMode !== "cinema" && !cinemaGuidesByFloor.has(floorId)) {
-      return [];
-    }
-    const seats = cinemaSeatsByFloor.get(floorId);
-    if (!seats?.length) return [];
-    const ww = Math.max(1e-6, wb.maxX - wb.minX);
-    const wh = Math.max(1e-6, wb.maxZ - wb.minZ);
-    const sw = Math.max(1, sb.maxX - sb.minX);
-    const sh = Math.max(1, sb.maxY - sb.minY);
-    const chipH = Math.max(14, Math.min(48, seatPxVal || 16));
-    /** 左侧排号条自身占据约 0..24px，优先对齐紧贴排号条右侧的第一个可见座位 */
-    const edgeX = 18;
-    const bestByRow = new Map<string, { sx: number; sy: number }>();
-
-    for (const s of seats) {
-      const sx = sb.minX + ((s.x - wb.minX) / ww) * sw;
-      if (sx < edgeX - chipH * 0.5 || sx > viewW + chipH) continue;
-      const sy = sb.minY + ((s.z - wb.minZ) / wh) * sh;
-      if (sy < -chipH || sy > viewH + chipH) continue;
-      const prev = bestByRow.get(s.rowLabel);
-      if (!prev || sx < prev.sx) {
-        bestByRow.set(s.rowLabel, { sx, sy });
-      }
-    }
-
-    return [...bestByRow.entries()]
-      .map(([rowLabel, pt]) => ({ rowLabel, screenY: pt.sy, height: chipH }))
-      .sort((a, b) => a.screenY - b.screenY);
-  }
   const entityIds = new Set(doc.entities.map((e) => e.id));
   const seatPitchMeters = (() => {
     let minD = Infinity;
@@ -264,6 +208,8 @@ export function attachMap(
         : seatNumberEnv === "never" || seatNumberEnv === "off"
           ? "never"
           : "settle";
+    const isCinemaVenue =
+      state.sceneMode === "cinema" || cinemaGuidesByFloor.size > 0;
     const current: Viewer = createSceneViewer(normalized, {
       profile: "compact",
       renderProfile: "auto",
@@ -273,6 +219,8 @@ export function attachMap(
         deferDetailDuringTransition: true,
         seatLabelPolicy,
         detailLabelMinScale: 1.65,
+        /** 影院模式使用外部 DOM 排号条，通过 SDK 原生开关隐藏画布内自动排号避免重复 */
+        showRowLabels: !isCinemaVenue,
       },
       input: { focusable: t => t.kind !== "entity" || standing.has(t.id) },
       markers: {
@@ -427,14 +375,16 @@ export function attachMap(
       const rw = (m.screen.width / sw) * ww;
       const rh = (m.screen.height / sh) * wh;
       const seatPx = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
-      const rowRail = computeCinemaRowRail(
-        current.floorId,
-        sb,
-        wb,
-        m.screen.width,
-        m.screen.height,
-        seatPx,
-      );
+      const rowRail =
+        state.sceneMode === "cinema" || cinemaGuidesByFloor.has(current.floorId)
+          ? current.projectRowRail({
+              anchor: "viewport-left",
+              floorId: current.floorId,
+              seatPitchMeters,
+              minHeight: 14,
+              maxHeight: 48,
+            })
+          : [];
       onViewport({
         zoom: m.zoom,
         seatPx,
@@ -544,14 +494,16 @@ export function attachMap(
           const ww = wb.maxX - wb.minX;
           const wh = wb.maxZ - wb.minZ;
           const seatPxNow = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
-          const rowRail = computeCinemaRowRail(
-            viewer.floorId,
-            sb,
-            wb,
-            next.screen.width,
-            next.screen.height,
-            seatPxNow,
-          );
+          const rowRail =
+            state.sceneMode === "cinema" || cinemaGuidesByFloor.has(viewer.floorId)
+              ? viewer.projectRowRail({
+                  anchor: "viewport-left",
+                  floorId: viewer.floorId,
+                  seatPitchMeters,
+                  minHeight: 14,
+                  maxHeight: 48,
+                })
+              : [];
           onZoom?.(Math.round(next.zoom));
           onViewport?.({
             zoom: next.zoom,

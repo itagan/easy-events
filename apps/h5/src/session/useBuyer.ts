@@ -33,6 +33,23 @@ import { mergeInventory } from "../data/normalize";
 import { decodeH5BundleParam } from "../data/bundle";
 import type { SeriesSummary, ShowSummary } from "../fixtures/demos";
 
+/**
+ * 生成 UUID v4（安全上下文优先使用原生 crypto.randomUUID，非 HTTPS 局域网回退至 crypto.getRandomValues，不修改全局对象）。
+ *
+ * @returns UUID v4 字符串
+ */
+function generateUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export const INVENTORY_STYLE_PALETTE = [
   { id: "__sold", color: "#d1d5db" },
   { id: "__locked", color: "#fca5a5" },
@@ -488,7 +505,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     if (pairingErr) throw new Error(pairingErr);
 
     if (!pendingLockIdempotencyKey.value) {
-      pendingLockIdempotencyKey.value = crypto.randomUUID();
+      pendingLockIdempotencyKey.value = generateUuid();
     }
 
     try {
@@ -560,7 +577,7 @@ export const useBuyerStore = defineStore("buyer", () => {
     if (!pendingOrderIdempotencyKey.value) {
       const storageKey = `${IDEM_STORAGE_PREFIX}order:${showId.value}:${lock.lockId}`;
       const existing = readSessionJson<string | null>(storageKey, null);
-      pendingOrderIdempotencyKey.value = existing || crypto.randomUUID();
+      pendingOrderIdempotencyKey.value = existing || generateUuid();
       writeSessionJson(storageKey, pendingOrderIdempotencyKey.value);
     }
 
@@ -625,7 +642,7 @@ export const useBuyerStore = defineStore("buyer", () => {
       orderVersion,
       fromPlaceId,
       toPlaceId,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: generateUuid(),
     });
     if (lastOrder.value?.orderId === orderId) {
       lastOrder.value = updated;
