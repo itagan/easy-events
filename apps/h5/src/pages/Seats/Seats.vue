@@ -638,30 +638,7 @@ async function handleSimClaim() {
           />
 
           <div
-            v-if="isCinema && mapZoomPct < 165"
-            class="cinema-screen-banner"
-            data-testid="stage-floating"
-          >
-            <svg viewBox="0 0 220 16" class="cinema-screen-arc" aria-hidden="true">
-              <defs>
-                <linearGradient id="cinemaScreenGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#cbd5e1" stop-opacity="0.2" />
-                  <stop offset="50%" stop-color="#94a3b8" stop-opacity="0.9" />
-                  <stop offset="100%" stop-color="#cbd5e1" stop-opacity="0.2" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M12 13 Q110 1 208 13"
-                fill="none"
-                stroke="url(#cinemaScreenGrad)"
-                stroke-width="4"
-                stroke-linecap="round"
-              />
-            </svg>
-            <span class="cinema-screen-text">{{ store.show.name || "IMAX 银幕" }} · 银幕</span>
-          </div>
-          <div
-            v-else-if="!isCinema && mapZoomPct < 150"
+            v-if="!isCinema && mapZoomPct < 150"
             class="stage-floating"
             :class="{ 'is-with-back': store.show.mode === 'zone-first' && store.activeZoneId }"
             data-testid="stage-floating"
