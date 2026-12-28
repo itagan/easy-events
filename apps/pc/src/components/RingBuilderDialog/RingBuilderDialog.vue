@@ -5,7 +5,7 @@ import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input-number/style/css";
 import { X } from "@lucide/vue";
 import { capacity, seats } from "@itagan/venue-engine/layout";
-import { world, type Point as PointXY } from "@itagan/venue-engine/geometry";
+import { world, type PointXY } from "@itagan/venue-engine/geometry";
 import { stadiumLayers, type StadiumOptions } from "@itagan/venue-engine/core";
 import { createDefaultRingOptions } from "./config";
 import {

@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from "vue";
-import { samplePath, world, local, type Point as PointXY } from "@itagan/venue-engine/geometry";
+import { samplePath, world, local, type PointXY } from "@itagan/venue-engine/geometry";
 import { type Block } from "@itagan/venue-engine";
 import type { createEditor } from "@itagan/venue-engine/core";
 
