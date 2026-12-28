@@ -1,6 +1,6 @@
 # 后端接口草案 v0.1
 
-[开发手册](../README.md) · [OpenAPI 3.1](openapi.yaml) · [转换代码](mapping.ts) · [示例报文](flow.json) · [现有本地流程](../flows.md)
+[开发手册](../README.md) · [OpenAPI 3.1](openapi.yaml) · [设计器字段说明](seat-designer-field-guide.md) · [转换代码](mapping.ts) · [示例报文](flow.json) · [现有本地流程](../flows.md)
 
 **评审稿，尚未部署。** 路由、角色、版本策略与错误码均为建议。PC 默认使用 Mock，已提供[可切换的 HTTP 实现](../data-access.md)。将 openapi.yaml 导入支持 OpenAPI 3.1 的工具可查看请求体、响应体和必填字段。接口仅覆盖当前场馆和指定座业务。在线支付、退款与验票需要独立设计。
 
