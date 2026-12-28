@@ -41,7 +41,7 @@ import {
   Minus,
   Plus,
   Maximize,
-  ChevronDown,
+  MoreHorizontal,
   Trash2,
   Layers,
   Palette,
@@ -1460,9 +1460,47 @@ function restoreSeats(key?: string) {
           {{ a.name }} <small>{{ stats.areas[i] }}</small>
         </button>
       </div>
-      <button v-if="!preview" title="区域选项" @click.stop="menu = !menu">
-        <ChevronDown />
-      </button>
+      <div v-if="!preview" class="area-menu-anchor">
+        <button
+          class="area-menu-trigger"
+          :class="{ active: menu }"
+          title="区域选项"
+          :aria-expanded="menu"
+          @click.stop="menu = !menu"
+        >
+          <MoreHorizontal />
+        </button>
+        <div v-if="menu" class="menu" @click.stop>
+          <div class="menu-header">当前：{{ area.name }}</div>
+          <button
+            :disabled="!index"
+            @click="ed.reorder('areas', index, index - 1); menu = false"
+          >
+            <ArrowLeft />区域左移
+          </button>
+          <button
+            :disabled="index === plan.areas.length - 1"
+            @click="ed.reorder('areas', index, index + 1); menu = false"
+          >
+            <ArrowRight />区域右移
+          </button>
+          <div class="menu-divider" />
+          <button @click="ed.newArea(); menu = false">
+            <Plus />添加区域
+          </button>
+          <button @click="ed.newArea(true); menu = false">
+            <Copy />复制当前区域
+          </button>
+          <div class="menu-divider" />
+          <button
+            class="danger"
+            :disabled="plan.areas.length < 2"
+            @click="ed.dropArea(); menu = false"
+          >
+            <Trash2 />删除当前区域
+          </button>
+        </div>
+      </div>
       <div class="space" />
       <template v-if="!preview">
         <button
@@ -1521,26 +1559,6 @@ function restoreSeats(key?: string) {
         ></span
       >
     </nav>
-    <div v-if="menu" class="menu">
-      <button :disabled="!index" @click="ed.reorder('areas', index, index - 1)">
-        <ArrowLeft />区域左移
-      </button>
-      <button
-        :disabled="index === plan.areas.length - 1"
-        @click="ed.reorder('areas', index, index + 1)"
-      >
-        <ArrowRight />区域右移
-      </button>
-      <button @click="ed.newArea()"><Plus />添加区域</button
-      ><button @click="ed.newArea(true)"><Copy />复制当前区域</button
-      ><button
-        class="danger"
-        :disabled="plan.areas.length < 2"
-        @click="ed.dropArea"
-      >
-        <Trash2 />删除当前区域
-      </button>
-    </div>
     <RingBuilderDialog
       v-if="ringOpen"
       :ed="ed"
