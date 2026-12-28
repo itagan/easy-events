@@ -1,0 +1,385 @@
+{
+  "timestamp": "2026-12-28T17:27:41.182Z",
+  "req001": {
+    "vectorOmittedRed": {
+      "shot": "screenshots/req001-vector-omitted-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 373,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "vectorTrueRed": {
+      "shot": "screenshots/req001-vector-true-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 373,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "vectorFalseRed": {
+      "shot": "screenshots/req001-vector-false-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 0,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "compactFalseRed": {
+      "shot": "screenshots/req001-compact-false-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 0,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "compactTrueRed": {
+      "shot": "screenshots/req001-compact-true-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 208,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    }
+  },
+  "req002": {
+    "vectorRedToBlue": {
+      "shot": "screenshots/req002-vector-red-to-blue.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 0,
+        "blue": 331,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "compactRedToBlue": {
+      "shot": "screenshots/req002-compact-red-to-blue.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 0,
+        "blue": 83,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-main-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "curvedRed": {
+      "shot": "screenshots/req002-curved-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 352,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-arc-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "curvedRedToBlue": {
+      "shot": "screenshots/req002-curved-red-to-blue.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 0,
+        "blue": 314,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-arc-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    },
+    "rotatedRed": {
+      "shot": "screenshots/req002-rotated-red.png",
+      "stats": {
+        "width": 1040,
+        "height": 920,
+        "red": 337,
+        "blue": 0,
+        "darkGray": 0
+      },
+      "hitCheck": {
+        "railCount": 6,
+        "hitPlaceId": "blk-tilt-r0-c0",
+        "hitRowLabel": "1",
+        "expectedRowLabel": "1",
+        "hitOk": true
+      }
+    }
+  },
+  "req008": {
+    "modes": {
+      "straight": {
+        "mode": "straight",
+        "totalChecks": 96,
+        "hitMatches": 96,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "curved": {
+        "mode": "curved",
+        "totalChecks": 102,
+        "hitMatches": 102,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "tilted": {
+        "mode": "tilted",
+        "totalChecks": 105,
+        "hitMatches": 105,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "staggered": {
+        "mode": "staggered",
+        "totalChecks": 96,
+        "hitMatches": 96,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "aisle": {
+        "mode": "aisle",
+        "totalChecks": 96,
+        "hitMatches": 96,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "broken": {
+        "mode": "broken",
+        "totalChecks": 96,
+        "hitMatches": 96,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "multi-block": {
+        "mode": "multi-block",
+        "totalChecks": 0,
+        "hitMatches": 0,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "sparse-front": {
+        "mode": "sparse-front",
+        "totalChecks": 96,
+        "hitMatches": 96,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      },
+      "multi-floor": {
+        "mode": "multi-floor",
+        "totalChecks": 72,
+        "hitMatches": 72,
+        "hitRate": 100,
+        "maxErrPx": 0,
+        "samples": []
+      }
+    },
+    "viewports": {
+      "w360": {
+        "width": 360,
+        "baseScale": 0.537,
+        "perScale": [
+          {
+            "scale": 1,
+            "visibleRows": 12,
+            "ms": 0.1
+          },
+          {
+            "scale": 1.64,
+            "visibleRows": 11,
+            "ms": 0.2
+          },
+          {
+            "scale": 1.65,
+            "visibleRows": 11,
+            "ms": 0.1
+          },
+          {
+            "scale": 1.7,
+            "visibleRows": 11,
+            "ms": 0
+          },
+          {
+            "scale": 2,
+            "visibleRows": 10,
+            "ms": 0.1
+          },
+          {
+            "scale": 3,
+            "visibleRows": 6,
+            "ms": 0.1
+          },
+          {
+            "scale": 4,
+            "visibleRows": 4,
+            "ms": 0.1
+          }
+        ],
+        "p50Ms": 0,
+        "p95Ms": 0.1
+      },
+      "w390": {
+        "width": 390,
+        "baseScale": 0.584,
+        "perScale": [
+          {
+            "scale": 1,
+            "visibleRows": 12,
+            "ms": 0.2
+          },
+          {
+            "scale": 1.64,
+            "visibleRows": 11,
+            "ms": 0.2
+          },
+          {
+            "scale": 1.65,
+            "visibleRows": 11,
+            "ms": 0.1
+          },
+          {
+            "scale": 1.7,
+            "visibleRows": 11,
+            "ms": 0
+          },
+          {
+            "scale": 2,
+            "visibleRows": 10,
+            "ms": 0.1
+          },
+          {
+            "scale": 3,
+            "visibleRows": 6,
+            "ms": 0.1
+          },
+          {
+            "scale": 4,
+            "visibleRows": 4,
+            "ms": 0.1
+          }
+        ],
+        "p50Ms": 0,
+        "p95Ms": 0.1
+      },
+      "w430": {
+        "width": 430,
+        "baseScale": 0.646,
+        "perScale": [
+          {
+            "scale": 1,
+            "visibleRows": 12,
+            "ms": 0.1
+          },
+          {
+            "scale": 1.64,
+            "visibleRows": 11,
+            "ms": 0.1
+          },
+          {
+            "scale": 1.65,
+            "visibleRows": 11,
+            "ms": 0
+          },
+          {
+            "scale": 1.7,
+            "visibleRows": 11,
+            "ms": 0.1
+          },
+          {
+            "scale": 2,
+            "visibleRows": 10,
+            "ms": 0
+          },
+          {
+            "scale": 3,
+            "visibleRows": 6,
+            "ms": 0
+          },
+          {
+            "scale": 4,
+            "visibleRows": 4,
+            "ms": 0
+          }
+        ],
+        "p50Ms": 0,
+        "p95Ms": 0.1
+      }
+    },
+    "latency": {}
+  }
+}

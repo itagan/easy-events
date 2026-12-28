@@ -1,0 +1,83 @@
+{
+  "timestamp": "2026-12-28T17:28:19.454Z",
+  "lanIp": "192.168.0.101",
+  "pcNonSecure": {
+    "url": "http://192.168.0.101:60124",
+    "usedRealLanIp": true,
+    "env": {
+      "isSecureContext": false,
+      "hasRandomUUID": false,
+      "hasGetRandomValues": true,
+      "cryptoDescriptor": null,
+      "title": "座位图编辑器 · 演出场馆",
+      "bodyTextLen": 216
+    },
+    "errorCount": 0,
+    "errors": [],
+    "hasRandomUuidError": false,
+    "pass": true
+  },
+  "h5NonSecure": {
+    "url": "http://192.168.0.101:60125",
+    "usedRealLanIp": true,
+    "env": {
+      "isSecureContext": false,
+      "hasRandomUUID": false,
+      "hasGetRandomValues": true,
+      "bodyTextLen": 408
+    },
+    "errorCount": 0,
+    "errors": [],
+    "hasRandomUuidError": false,
+    "pass": true
+  },
+  "pcLocalhostSecure": {
+    "url": "http://127.0.0.1:60124",
+    "env": {
+      "isSecureContext": true,
+      "hasRandomUUID": true,
+      "hasGetRandomValues": true,
+      "sampleUuid": "5df26d2a-8207-4cac-b64b-eaf72afcd7f5"
+    },
+    "errorCount": 0,
+    "pass": true
+  },
+  "sdkCoreStress": {
+    "envBefore": {
+      "isSecureContext": false,
+      "hasRandomUUID": false,
+      "hasGetRandomValues": true
+    },
+    "envAfter": {
+      "hasRandomUUID": false,
+      "hasGetRandomValues": true
+    },
+    "cryptoMutated": false,
+    "createdCount": 500,
+    "uniqueNamespaces": 500,
+    "allUniqueIds": true,
+    "allUniqueNamespaces": true,
+    "uuidFormatValid": true,
+    "sampleIds": [
+      "676811a9-6977-4f68-a9b7-5d52b2d7a579",
+      "af1c1aea-f232-4df2-a042-b038140db021",
+      "83d0076d-1c93-4cc9-b87d-3936c0bf93e1",
+      "631c410b-7390-489f-aa5a-a59d44425a03",
+      "997f5c54-b104-4793-8fc9-61a6c61e1906"
+    ],
+    "split": {
+      "parts": 2,
+      "srcSeatsBefore": 8,
+      "preservedCount": 8,
+      "splitIdsUnique": true,
+      "splitNsUnique": true
+    },
+    "editorWorkflow": {
+      "afterDup": 502,
+      "afterUndo": 501,
+      "afterRedo": 502,
+      "reloadedBlockCount": 502,
+      "undoRedoOk": true
+    }
+  }
+}

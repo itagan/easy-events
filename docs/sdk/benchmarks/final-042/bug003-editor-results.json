@@ -1,0 +1,444 @@
+{
+  "timestamp": "2026-12-28T17:27:30.236Z",
+  "sdkVersion": "0.42.0",
+  "viewport": {
+    "width": 640,
+    "height": 480,
+    "deviceScaleFactor": 1
+  },
+  "matrix": [
+    {
+      "variant": "rect",
+      "mode": "omitted",
+      "pixels": {
+        "red": 281,
+        "blue": 18609,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 24
+          },
+          "areas": [
+            24
+          ],
+          "total": 24,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-rect"
+        ],
+        "seatCount": 24,
+        "firstSeatId": "ns-b-rect/0-0"
+      },
+      "shot": "bug003-rect-omitted.png"
+    },
+    {
+      "variant": "rect",
+      "mode": "true",
+      "pixels": {
+        "red": 281,
+        "blue": 18609,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 24
+          },
+          "areas": [
+            24
+          ],
+          "total": 24,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-rect"
+        ],
+        "seatCount": 24,
+        "firstSeatId": "ns-b-rect/0-0"
+      },
+      "shot": "bug003-rect-true.png"
+    },
+    {
+      "variant": "rect",
+      "mode": "false",
+      "pixels": {
+        "red": 0,
+        "blue": 18609,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 24
+          },
+          "areas": [
+            24
+          ],
+          "total": 24,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-rect"
+        ],
+        "seatCount": 24,
+        "firstSeatId": "ns-b-rect/0-0"
+      },
+      "shot": "bug003-rect-false.png"
+    },
+    {
+      "variant": "curved",
+      "mode": "omitted",
+      "pixels": {
+        "red": 267,
+        "blue": 23604,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 32
+          },
+          "areas": [
+            32
+          ],
+          "total": 32,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-curved"
+        ],
+        "seatCount": 32,
+        "firstSeatId": "ns-b-curved/0-0"
+      },
+      "shot": "bug003-curved-omitted.png"
+    },
+    {
+      "variant": "curved",
+      "mode": "true",
+      "pixels": {
+        "red": 267,
+        "blue": 23604,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 32
+          },
+          "areas": [
+            32
+          ],
+          "total": 32,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-curved"
+        ],
+        "seatCount": 32,
+        "firstSeatId": "ns-b-curved/0-0"
+      },
+      "shot": "bug003-curved-true.png"
+    },
+    {
+      "variant": "curved",
+      "mode": "false",
+      "pixels": {
+        "red": 0,
+        "blue": 23604,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 32
+          },
+          "areas": [
+            32
+          ],
+          "total": 32,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-curved"
+        ],
+        "seatCount": 32,
+        "firstSeatId": "ns-b-curved/0-0"
+      },
+      "shot": "bug003-curved-false.png"
+    },
+    {
+      "variant": "mirrored-rotated",
+      "mode": "omitted",
+      "pixels": {
+        "red": 261,
+        "blue": 18482,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 24
+          },
+          "areas": [
+            24
+          ],
+          "total": 24,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-mr"
+        ],
+        "seatCount": 24,
+        "firstSeatId": "ns-b-mr/0-0"
+      },
+      "shot": "bug003-mirrored-rotated-omitted.png"
+    },
+    {
+      "variant": "mirrored-rotated",
+      "mode": "true",
+      "pixels": {
+        "red": 261,
+        "blue": 18482,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 24
+          },
+          "areas": [
+            24
+          ],
+          "total": 24,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-mr"
+        ],
+        "seatCount": 24,
+        "firstSeatId": "ns-b-mr/0-0"
+      },
+      "shot": "bug003-mirrored-rotated-true.png"
+    },
+    {
+      "variant": "mirrored-rotated",
+      "mode": "false",
+      "pixels": {
+        "red": 0,
+        "blue": 18482,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 24
+          },
+          "areas": [
+            24
+          ],
+          "total": 24,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-mr"
+        ],
+        "seatCount": 24,
+        "firstSeatId": "ns-b-mr/0-0"
+      },
+      "shot": "bug003-mirrored-rotated-false.png"
+    },
+    {
+      "variant": "multi-block",
+      "mode": "omitted",
+      "pixels": {
+        "red": 284,
+        "blue": 24606,
+        "green": 1751,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 40
+          },
+          "areas": [
+            40
+          ],
+          "total": 40,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-left",
+          "b-right",
+          "t-manual"
+        ],
+        "seatCount": 40,
+        "firstSeatId": "ns-b-left/0-0"
+      },
+      "shot": "bug003-multi-block-omitted.png"
+    },
+    {
+      "variant": "multi-block",
+      "mode": "true",
+      "pixels": {
+        "red": 284,
+        "blue": 24606,
+        "green": 1751,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 40
+          },
+          "areas": [
+            40
+          ],
+          "total": 40,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-left",
+          "b-right",
+          "t-manual"
+        ],
+        "seatCount": 40,
+        "firstSeatId": "ns-b-left/0-0"
+      },
+      "shot": "bug003-multi-block-true.png"
+    },
+    {
+      "variant": "multi-block",
+      "mode": "false",
+      "pixels": {
+        "red": 0,
+        "blue": 24606,
+        "green": 1751,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "stats": {
+          "counts": {
+            "vip": 40
+          },
+          "areas": [
+            40
+          ],
+          "total": 40,
+          "standing": 0
+        },
+        "zoom": 160,
+        "planHasPref": false,
+        "blockIds": [
+          "b-left",
+          "b-right",
+          "t-manual"
+        ],
+        "seatCount": 40,
+        "firstSeatId": "ns-b-left/0-0"
+      },
+      "shot": "bug003-multi-block-false.png"
+    }
+  ],
+  "interactions": {
+    "previewFalse": {
+      "pixels": {
+        "red": 0,
+        "blue": 21124,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      }
+    },
+    "afterCreate": {
+      "pixels": {
+        "red": 0,
+        "blue": 21583,
+        "green": 0,
+        "width": 640,
+        "height": 480
+      },
+      "meta": {
+        "totalSeats": 72,
+        "blockCount": 2
+      }
+    },
+    "undo": {
+      "totalSeats": 24,
+      "blockCount": 1
+    },
+    "redo": {
+      "totalSeats": 72,
+      "blockCount": 2
+    },
+    "savedReload": {
+      "dirtyAfterSave": false,
+      "idsMatch": true,
+      "seatCount": 72,
+      "planHasShowRowLabels": false
+    },
+    "afterReloadPixels": {
+      "red": 0,
+      "blue": 21595,
+      "green": 0,
+      "width": 640,
+      "height": 480
+    },
+    "afterZoomPixels": {
+      "red": 0,
+      "blue": 65730,
+      "green": 0,
+      "width": 640,
+      "height": 480
+    }
+  },
+  "errors": [
+    "console.error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

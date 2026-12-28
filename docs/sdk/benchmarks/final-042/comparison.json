@@ -1,0 +1,793 @@
+{
+  "baseVersion": "0.41.0",
+  "candVersion": "0.42.0",
+  "timestamp": "2026-12-28T17:36:53.839Z",
+  "scales": [
+    {
+      "seats": 500,
+      "mountToFirstHitMs": {
+        "v041": 72.5,
+        "v042": 89.2,
+        "pct": 23
+      },
+      "zoomP95Ms": {
+        "v041": 18.5,
+        "v042": 17.5,
+        "pct": -5.4
+      },
+      "dragP95Ms": {
+        "v041": 19.5,
+        "v042": 19.9,
+        "pct": 2.1
+      },
+      "dragZoomP95MaxMs": {
+        "v041": 19.5,
+        "v042": 19.9,
+        "pct": 2.1
+      },
+      "zoomMaxMs": {
+        "v041": 18.5,
+        "v042": 17.5,
+        "pct": -5.4
+      },
+      "postMaxMs": {
+        "v041": 21.1,
+        "v042": 20.8,
+        "pct": -1.4
+      },
+      "postGt33": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 4,
+        "v042": 4,
+        "pct": 0
+      },
+      "animCalls": {
+        "v041": 18,
+        "v042": 18,
+        "pct": 0
+      },
+      "dragCalls": {
+        "v041": 1,
+        "v042": 1,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 32.5,
+        "v042": 33.4,
+        "pct": 2.8
+      },
+      "fullRestoreMs": {
+        "v041": 81.2,
+        "v042": 84,
+        "pct": 3.4
+      },
+      "overviewKB": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "rowKB": {
+        "v041": 5931,
+        "v042": 5931,
+        "pct": 0
+      },
+      "heapMb": {
+        "v041": 12.33,
+        "v042": 12.64,
+        "pct": 2.5
+      }
+    },
+    {
+      "seats": 2000,
+      "mountToFirstHitMs": {
+        "v041": 51.7,
+        "v042": 57.1,
+        "pct": 10.4
+      },
+      "zoomP95Ms": {
+        "v041": 18.5,
+        "v042": 18.3,
+        "pct": -1.1
+      },
+      "dragP95Ms": {
+        "v041": 32.7,
+        "v042": 31.7,
+        "pct": -3.1
+      },
+      "dragZoomP95MaxMs": {
+        "v041": 32.7,
+        "v042": 31.7,
+        "pct": -3.1
+      },
+      "zoomMaxMs": {
+        "v041": 18.5,
+        "v042": 18.3,
+        "pct": -1.1
+      },
+      "postMaxMs": {
+        "v041": 21.5,
+        "v042": 21.1,
+        "pct": -1.9
+      },
+      "postGt33": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "animCalls": {
+        "v041": 27,
+        "v042": 27,
+        "pct": 0
+      },
+      "dragCalls": {
+        "v041": 9,
+        "v042": 9,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 19,
+        "v042": 18.4,
+        "pct": -3.2
+      },
+      "fullRestoreMs": {
+        "v041": 84.7,
+        "v042": 85,
+        "pct": 0.4
+      },
+      "overviewKB": {
+        "v041": 1200,
+        "v042": 1200,
+        "pct": 0
+      },
+      "rowKB": {
+        "v041": 6641,
+        "v042": 6641,
+        "pct": 0
+      },
+      "heapMb": {
+        "v041": 20.49,
+        "v042": 20.71,
+        "pct": 1.1
+      }
+    },
+    {
+      "seats": 5000,
+      "mountToFirstHitMs": {
+        "v041": 52.6,
+        "v042": 55.7,
+        "pct": 5.9
+      },
+      "zoomP95Ms": {
+        "v041": 18.5,
+        "v042": 18.5,
+        "pct": 0
+      },
+      "dragP95Ms": {
+        "v041": 17.9,
+        "v042": 21,
+        "pct": 17.3
+      },
+      "dragZoomP95MaxMs": {
+        "v041": 18.5,
+        "v042": 21,
+        "pct": 13.5
+      },
+      "zoomMaxMs": {
+        "v041": 18.5,
+        "v042": 18.5,
+        "pct": 0
+      },
+      "postMaxMs": {
+        "v041": 21.9,
+        "v042": 19.7,
+        "pct": -10
+      },
+      "postGt33": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 4,
+        "v042": 4,
+        "pct": 0
+      },
+      "animCalls": {
+        "v041": 15,
+        "v042": 15,
+        "pct": 0
+      },
+      "dragCalls": {
+        "v041": 1,
+        "v042": 1,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 19.5,
+        "v042": 17.4,
+        "pct": -10.8
+      },
+      "fullRestoreMs": {
+        "v041": 68.7,
+        "v042": 69.1,
+        "pct": 0.6
+      },
+      "overviewKB": {
+        "v041": 1696,
+        "v042": 1696,
+        "pct": 0
+      },
+      "rowKB": {
+        "v041": 4942,
+        "v042": 4942,
+        "pct": 0
+      },
+      "heapMb": {
+        "v041": 20.32,
+        "v042": 20.18,
+        "pct": -0.7
+      }
+    },
+    {
+      "seats": 10000,
+      "mountToFirstHitMs": {
+        "v041": 56.3,
+        "v042": 55.2,
+        "pct": -2
+      },
+      "zoomP95Ms": {
+        "v041": 18.8,
+        "v042": 18.6,
+        "pct": -1.1
+      },
+      "dragP95Ms": {
+        "v041": 18.7,
+        "v042": 17.5,
+        "pct": -6.4
+      },
+      "dragZoomP95MaxMs": {
+        "v041": 18.8,
+        "v042": 18.6,
+        "pct": -1.1
+      },
+      "zoomMaxMs": {
+        "v041": 18.8,
+        "v042": 18.6,
+        "pct": -1.1
+      },
+      "postMaxMs": {
+        "v041": 21.2,
+        "v042": 21.8,
+        "pct": 2.8
+      },
+      "postGt33": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 4,
+        "v042": 4,
+        "pct": 0
+      },
+      "animCalls": {
+        "v041": 16,
+        "v042": 16,
+        "pct": 0
+      },
+      "dragCalls": {
+        "v041": 1,
+        "v042": 1,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 17.8,
+        "v042": 19.4,
+        "pct": 9
+      },
+      "fullRestoreMs": {
+        "v041": 71.1,
+        "v042": 66.8,
+        "pct": -6
+      },
+      "overviewKB": {
+        "v041": 2256,
+        "v042": 2256,
+        "pct": 0
+      },
+      "rowKB": {
+        "v041": 5272,
+        "v042": 5272,
+        "pct": 0
+      },
+      "heapMb": {
+        "v041": 32.27,
+        "v042": 24.34,
+        "pct": -24.6
+      }
+    },
+    {
+      "seats": 30000,
+      "mountToFirstHitMs": {
+        "v041": 67.7,
+        "v042": 52.4,
+        "pct": -22.6
+      },
+      "zoomP95Ms": {
+        "v041": 18.6,
+        "v042": 18.1,
+        "pct": -2.7
+      },
+      "dragP95Ms": {
+        "v041": 18.3,
+        "v042": 18.4,
+        "pct": 0.5
+      },
+      "dragZoomP95MaxMs": {
+        "v041": 18.6,
+        "v042": 18.4,
+        "pct": -1.1
+      },
+      "zoomMaxMs": {
+        "v041": 18.6,
+        "v042": 18.1,
+        "pct": -2.7
+      },
+      "postMaxMs": {
+        "v041": 19.2,
+        "v042": 23.4,
+        "pct": 21.9
+      },
+      "postGt33": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 4,
+        "v042": 4,
+        "pct": 0
+      },
+      "animCalls": {
+        "v041": 16,
+        "v042": 16,
+        "pct": 0
+      },
+      "dragCalls": {
+        "v041": 1,
+        "v042": 1,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 17.2,
+        "v042": 17.1,
+        "pct": -0.6
+      },
+      "fullRestoreMs": {
+        "v041": 70.9,
+        "v042": 68.5,
+        "pct": -3.4
+      },
+      "overviewKB": {
+        "v041": 1876,
+        "v042": 1876,
+        "pct": 0
+      },
+      "rowKB": {
+        "v041": 5272,
+        "v042": 5272,
+        "pct": 0
+      },
+      "heapMb": {
+        "v041": 36.44,
+        "v042": 43.37,
+        "pct": 19
+      }
+    },
+    {
+      "seats": 60000,
+      "mountToFirstHitMs": {
+        "v041": 55.4,
+        "v042": 66.4,
+        "pct": 19.9
+      },
+      "zoomP95Ms": {
+        "v041": 18.5,
+        "v042": 18.5,
+        "pct": 0
+      },
+      "dragP95Ms": {
+        "v041": 21,
+        "v042": 21.4,
+        "pct": 1.9
+      },
+      "dragZoomP95MaxMs": {
+        "v041": 21,
+        "v042": 21.4,
+        "pct": 1.9
+      },
+      "zoomMaxMs": {
+        "v041": 18.5,
+        "v042": 18.5,
+        "pct": 0
+      },
+      "postMaxMs": {
+        "v041": 21.7,
+        "v042": 21,
+        "pct": -3.2
+      },
+      "postGt33": {
+        "v041": 0,
+        "v042": 0,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 4,
+        "v042": 4,
+        "pct": 0
+      },
+      "animCalls": {
+        "v041": 15,
+        "v042": 15,
+        "pct": 0
+      },
+      "dragCalls": {
+        "v041": 2,
+        "v042": 2,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 19.7,
+        "v042": 15.1,
+        "pct": -23.4
+      },
+      "fullRestoreMs": {
+        "v041": 69.3,
+        "v042": 66.2,
+        "pct": -4.5
+      },
+      "overviewKB": {
+        "v041": 952,
+        "v042": 952,
+        "pct": 0
+      },
+      "rowKB": {
+        "v041": 4942,
+        "v042": 4942,
+        "pct": 0
+      },
+      "heapMb": {
+        "v041": 75.97,
+        "v042": 59.68,
+        "pct": -21.4
+      }
+    }
+  ],
+  "retest60k": {
+    "mountToFirstHitMs": {
+      "v041": 76.6,
+      "v042": 91.1,
+      "pct": 18.9
+    },
+    "zoomP95Ms": {
+      "v041": 17.5,
+      "v042": 18.3,
+      "pct": 4.6
+    },
+    "dragP95Ms": {
+      "v041": 22.4,
+      "v042": 20.7,
+      "pct": -7.6
+    },
+    "dragZoomP95MaxMs": {
+      "v041": 22.4,
+      "v042": 20.7,
+      "pct": -7.6
+    },
+    "zoomMaxMs": {
+      "v041": 17.5,
+      "v042": 18.3,
+      "pct": 4.6
+    },
+    "postMaxMs": {
+      "v041": 23,
+      "v042": 21.1,
+      "pct": -8.3
+    },
+    "postGt33": {
+      "v041": 0,
+      "v042": 0,
+      "pct": 0
+    },
+    "postCallsMaxPerFrame": {
+      "v041": 5,
+      "v042": 5,
+      "pct": 0
+    },
+    "postActiveFrames": {
+      "v041": 4,
+      "v042": 5,
+      "pct": 25
+    },
+    "animCalls": {
+      "v041": 15,
+      "v042": 15,
+      "pct": 0
+    },
+    "dragCalls": {
+      "v041": 2,
+      "v042": 2,
+      "pct": 0
+    },
+    "centerDigitReadyMs": {
+      "v041": 18.8,
+      "v042": 16.7,
+      "pct": -11.2
+    },
+    "fullRestoreMs": {
+      "v041": 67.5,
+      "v042": 82.9,
+      "pct": 22.8
+    },
+    "overviewKB": {
+      "v041": 952,
+      "v042": 952,
+      "pct": 0
+    },
+    "rowKB": {
+      "v041": 4942,
+      "v042": 4942,
+      "pct": 0
+    },
+    "heapMb": {
+      "v041": 44.98,
+      "v042": 45.18,
+      "pct": 0.4
+    }
+  },
+  "thresholds": [
+    {
+      "seats": 2000,
+      "z": 1.64,
+      "dragZoomP95MaxMs": {
+        "v041": 18.6,
+        "v042": 18.6,
+        "pct": 0
+      },
+      "centerDigitReadyMs": {
+        "v041": 17.9,
+        "v042": 17.2,
+        "pct": -3.9
+      },
+      "fullRestoreMs": {
+        "v041": 84.3,
+        "v042": 85.1,
+        "pct": 0.9
+      },
+      "postMaxMs": {
+        "v041": 19.5,
+        "v042": 20.5,
+        "pct": 5.1
+      },
+      "postActiveFrames": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 13,
+        "v042": 13,
+        "pct": 0
+      }
+    },
+    {
+      "seats": 2000,
+      "z": 1.65,
+      "dragZoomP95MaxMs": {
+        "v041": 18.4,
+        "v042": 18.7,
+        "pct": 1.6
+      },
+      "centerDigitReadyMs": {
+        "v041": 17,
+        "v042": 17.1,
+        "pct": 0.6
+      },
+      "fullRestoreMs": {
+        "v041": 166.6,
+        "v042": 151.4,
+        "pct": -9.1
+      },
+      "postMaxMs": {
+        "v041": 19.9,
+        "v042": 20.7,
+        "pct": 4
+      },
+      "postActiveFrames": {
+        "v041": 10,
+        "v042": 9,
+        "pct": -10
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      }
+    },
+    {
+      "seats": 2000,
+      "z": 1.7,
+      "dragZoomP95MaxMs": {
+        "v041": 18.6,
+        "v042": 18.7,
+        "pct": 0.5
+      },
+      "centerDigitReadyMs": {
+        "v041": 17.7,
+        "v042": 18.1,
+        "pct": 2.3
+      },
+      "fullRestoreMs": {
+        "v041": 166.2,
+        "v042": 151.3,
+        "pct": -9
+      },
+      "postMaxMs": {
+        "v041": 20.3,
+        "v042": 20.6,
+        "pct": 1.5
+      },
+      "postActiveFrames": {
+        "v041": 10,
+        "v042": 9,
+        "pct": -10
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      }
+    },
+    {
+      "seats": 10000,
+      "z": 1.64,
+      "dragZoomP95MaxMs": {
+        "v041": 18.6,
+        "v042": 18.3,
+        "pct": -1.6
+      },
+      "centerDigitReadyMs": {
+        "v041": 18.1,
+        "v042": 17.4,
+        "pct": -3.9
+      },
+      "fullRestoreMs": {
+        "v041": 69.1,
+        "v042": 69.6,
+        "pct": 0.7
+      },
+      "postMaxMs": {
+        "v041": 20.5,
+        "v042": 20.5,
+        "pct": 0
+      },
+      "postActiveFrames": {
+        "v041": 4,
+        "v042": 4,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 10,
+        "v042": 10,
+        "pct": 0
+      }
+    },
+    {
+      "seats": 10000,
+      "z": 1.65,
+      "dragZoomP95MaxMs": {
+        "v041": 18.5,
+        "v042": 18.6,
+        "pct": 0.5
+      },
+      "centerDigitReadyMs": {
+        "v041": 17.5,
+        "v042": 18.2,
+        "pct": 4
+      },
+      "fullRestoreMs": {
+        "v041": 100.9,
+        "v042": 101.6,
+        "pct": 0.7
+      },
+      "postMaxMs": {
+        "v041": 20.1,
+        "v042": 21.3,
+        "pct": 6
+      },
+      "postActiveFrames": {
+        "v041": 6,
+        "v042": 6,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      }
+    },
+    {
+      "seats": 10000,
+      "z": 1.7,
+      "dragZoomP95MaxMs": {
+        "v041": 18.8,
+        "v042": 20.4,
+        "pct": 8.5
+      },
+      "centerDigitReadyMs": {
+        "v041": 17.4,
+        "v042": 17.6,
+        "pct": 1.1
+      },
+      "fullRestoreMs": {
+        "v041": 101.2,
+        "v042": 100.4,
+        "pct": -0.8
+      },
+      "postMaxMs": {
+        "v041": 20.9,
+        "v042": 21.6,
+        "pct": 3.3
+      },
+      "postActiveFrames": {
+        "v041": 6,
+        "v042": 6,
+        "pct": 0
+      },
+      "postCallsMaxPerFrame": {
+        "v041": 5,
+        "v042": 5,
+        "pct": 0
+      }
+    }
+  ]
+}
