@@ -2,7 +2,6 @@ import { Graphics } from "pixi.js";
 import { ref, type ComputedRef, type Ref } from "vue";
 import {
   createSceneViewer,
-  type ProjectedRowRailItem,
   type SeatOverlay,
 } from "@itagan/venue-engine/profiles";
 import { createSeatOverlaySync, createSeatStateSync } from "@itagan/venue-engine/scene";
@@ -121,12 +120,14 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   const scene = createSceneViewer(doc, {
     profile: "high-density",
     renderProfile: "auto",
+    lod: {
+      deferDetailDuringTransition: true,
+      seatLabelPolicy: "settle",
+    },
     overlayLabelMode: "none",
     labels: createViewerLabels("购票试选场馆画布"),
   });
 
-  /** 左侧悬浮固定排号条投影列表 */
-  const rowRail = ref<ProjectedRowRailItem[]>([]);
   /** 当前楼层是否处于影院黄金观影区引导模式 */
   const hasCinemaGuide = ref(cinemaGuidesByFloor.has(scene.floorId));
 
@@ -199,17 +200,8 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   /** 席位覆盖层（情侣双人座 & 视线受限角标）增量同步器 */
   const overlaySync = createSeatOverlaySync(scene);
 
-  /**
-   * 同步更新左侧悬浮固定排号条投影。
-   */
-  function syncRowRail(): void {
-    const items = scene.projectRowRail({ minHeight: 15, maxHeight: 34 });
-    rowRail.value = scene.zoom >= 115 || items.length <= 18 ? items : [];
-  }
-
   scene.onViewportChange(() => {
     hasCinemaGuide.value = cinemaGuidesByFloor.has(scene.floorId);
-    syncRowRail();
   });
 
   /**
@@ -293,12 +285,10 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
     syncOverlays();
     syncSelection();
     hasCinemaGuide.value = cinemaGuidesByFloor.has(scene.floorId);
-    syncRowRail();
   }
 
   return {
     scene,
-    rowRail,
     hasCinemaGuide,
     refresh,
     syncSelection,

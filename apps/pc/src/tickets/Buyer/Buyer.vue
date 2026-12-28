@@ -241,7 +241,7 @@ const available = (id: string) => Number.isFinite(lowest.value.get(id));
 const bandName = (id: string) =>
   props.plan.bands.find((b) => b.id === id)?.name;
 /** 购票试选查看器实例与增量着色/选区同步方法 */
-const { scene, rowRail, hasCinemaGuide, refresh, syncSelection } = useBuyerViewer({
+const { scene, hasCinemaGuide, refresh, syncSelection } = useBuyerViewer({
   plan: props.plan,
   show: props.show,
   byId,
@@ -680,24 +680,6 @@ onBeforeUnmount(() => {
       </div>
       <div class="mapFrame" v-show="!list">
         <div class="mapHost" ref="host" />
-        <div
-          v-if="rowRail.length"
-          class="rowRail"
-          aria-hidden="true"
-          data-testid="buyer-row-rail"
-        >
-          <span
-            v-for="r in rowRail"
-            :key="r.rowLabel + '-' + Math.round(r.screenY)"
-            class="railItem"
-            :style="{
-              top: `${r.screenY}px`,
-              height: `${Math.max(16, Math.min(28, r.height))}px`,
-            }"
-          >
-            {{ r.rowLabel }}
-          </span>
-        </div>
         <div class="zoom">
           <button title="缩小选座图" @click="scene.scale(1 / 1.2)">
             <Minus /></button
@@ -968,31 +950,6 @@ td {
   position: absolute;
   inset: 0;
   touch-action: none;
-}
-.rowRail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 8px;
-  width: 26px;
-  pointer-events: none;
-  z-index: 2;
-}
-.railItem {
-  position: absolute;
-  left: 0;
-  width: 24px;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(25, 60, 64, 0.72);
-  color: #ffffff;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(4px);
 }
 .metaBadge {
   display: inline-flex;

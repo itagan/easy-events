@@ -370,19 +370,9 @@ export function attachMap(
       const rw = (m.screen.width / sw) * ww;
       const rh = (m.screen.height / sh) * wh;
       const seatPx = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
-      const rawRail = current.projectRowRail({ minHeight: 15, maxHeight: 30 });
-      const rowRail =
-        m.zoom >= 130 || (seatPx >= 14 && rawRail.length <= 20)
-          ? rawRail.map((r) => ({
-              rowLabel: r.rowLabel,
-              screenY: r.screenY,
-              height: r.height,
-            }))
-          : [];
       onViewport({
         zoom: m.zoom,
         seatPx,
-        rowRail,
         hasCinemaGuide: cinemaGuidesByFloor.has(current.floorId),
         visibleRect: { x: rx, z: rz, w: rw, h: rh },
         worldBounds: {
@@ -488,19 +478,10 @@ export function attachMap(
           const ww = wb.maxX - wb.minX;
           const wh = wb.maxZ - wb.minZ;
           const seatPxNow = ww > 0 ? seatPitchMeters * (sw / ww) : 0;
-          const rawRail = viewer.projectRowRail({ minHeight: 15, maxHeight: 30 });
           onZoom?.(Math.round(next.zoom));
           onViewport?.({
             zoom: next.zoom,
             seatPx: seatPxNow,
-            rowRail:
-              next.zoom >= 130 || (seatPxNow >= 14 && rawRail.length <= 20)
-                ? rawRail.map((r) => ({
-                    rowLabel: r.rowLabel,
-                    screenY: r.screenY,
-                    height: r.height,
-                  }))
-                : [],
             hasCinemaGuide: cinemaGuidesByFloor.has(viewer.floorId),
             visibleRect: {
               x: wb.minX + ((0 - sb.minX) / sw) * ww,

@@ -4,7 +4,7 @@ import type { VenueDocument } from "@itagan/venue-engine";
 import type { ProjectedMarker } from "@itagan/venue-engine/profiles";
 import type { SceneMode } from "@ep/scenarios/performance";
 import { attachMap } from "../../map/pixi";
-import type { PaintState, RowRailChip, SeatMapHandle, ViewportSnapshot } from "../../map/port";
+import type { PaintState, SeatMapHandle, ViewportSnapshot } from "../../map/port";
 
 const props = defineProps<{
   document: VenueDocument;
@@ -33,7 +33,6 @@ const emit = defineEmits<{
  */
 const cursor = ref<{ x: number; y: number; label: string }>();
 const markers = ref<ProjectedMarker[]>([]);
-const rowRail = ref<readonly RowRailChip[]>([]);
 const hostEl = ref<HTMLElement | null>(null);
 let handle: SeatMapHandle | undefined;
 let mounted = false;
@@ -76,7 +75,6 @@ async function mountViewer() {
     (items) => { markers.value = items; },
     (point) => { cursor.value = point; },
     (snapshot) => {
-      rowRail.value = snapshot.rowRail ?? [];
       emit("viewport", snapshot);
     },
     (point) => emit("canvasTap", point),
@@ -159,24 +157,6 @@ defineExpose({
 <template>
   <div class="seat-map-host" data-testid="seat-map-host">
     <div ref="hostEl" class="seat-map-surface"></div>
-    <div
-      v-if="rowRail.length"
-      class="h5-row-rail"
-      aria-hidden="true"
-      data-testid="h5-row-rail"
-    >
-      <span
-        v-for="r in rowRail"
-        :key="`${r.rowLabel}-${Math.round(r.screenY)}`"
-        class="h5-rail-pill"
-        :style="{
-          top: `${r.screenY}px`,
-          height: `${Math.max(15, Math.min(26, r.height))}px`,
-        }"
-      >
-        {{ r.rowLabel }}
-      </span>
-    </div>
     <span
       v-for="marker in markers"
       :key="marker.id"
@@ -222,31 +202,6 @@ defineExpose({
 .seat-map-surface {
   position: absolute;
   inset: 0;
-}
-.h5-row-rail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 6px;
-  width: 22px;
-  pointer-events: none;
-  z-index: 4;
-}
-.h5-rail-pill {
-  position: absolute;
-  left: 0;
-  width: 22px;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: rgba(17, 24, 39, 0.66);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(4px);
 }
 .selection-marker {
   position: absolute;
