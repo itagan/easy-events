@@ -14,6 +14,8 @@ import { geometry } from "@itagan/venue-engine/layout";
 import { world, polygonPoints } from "@itagan/venue-engine/geometry";
 import { type Binding, type Stock, usage } from "../stock";
 import { inventory } from "../sales";
+import { resolveDisabledSeatColor } from "../../../../../config/seat-status";
+import type { Plan } from "@itagan/venue-engine";
 const props = defineProps<Binding & { stock: Stock }>();
 const emit = defineEmits(["close"]);
 const paper = ref("A4"),
@@ -25,6 +27,10 @@ const paper = ref("A4"),
 const time = new Date().toLocaleString();
 const used = computed(() => usage(props.stock));
 const places = inventory(props.map).filter((p) => !p.standing);
+const disabledIds = new Set(places.filter((p) => p.disabled).map((p) => p.id));
+const disabledSeatColor = resolveDisabledSeatColor(
+  (props.map as Plan & { disabledSeatColor?: string }).disabledSeatColor,
+);
 const pages = props.map.areas.map((area, index) => {
   const shapes = area.blocks.map(geometry);
   const corners = shapes.flatMap(({ b, w, h, cy }) =>
@@ -66,6 +72,7 @@ const colors = new Map(props.map.bands.map((b) => [b.id, b.color]));
  * @returns 席位编码
  */
 function code(id: string) {
+  if (disabledIds.has(id)) return "禁";
   if (!sales.value) return "";
   return used.value.sold.has(id)
     ? "售"
@@ -84,6 +91,7 @@ function code(id: string) {
  */
 function fill(id: string, band: string) {
   if (eco.value) return "white";
+  if (disabledIds.has(id)) return disabledSeatColor;
   return (
     (code(id) === "售"
       ? "#385071"
@@ -241,6 +249,7 @@ onBeforeUnmount(() =>
             · 已售 {{ page.rows.filter((p) => code(p.id) === "售").length }} ·
             预留 {{ page.rows.filter((p) => code(p.id) === "留").length }} ·
             锁座 {{ page.rows.filter((p) => code(p.id) === "锁").length }} ·
+            禁用 {{ page.rows.filter((p) => code(p.id) === "禁").length }} ·
             空闲 {{ page.rows.filter((p) => !code(p.id)).length }}</template
           >
         </div>

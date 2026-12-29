@@ -23,6 +23,9 @@ const emit = defineEmits<PreflightCardEmits>();
       <span>预估最高票房</span>
       <strong>¥{{ preflight.maxRevenue.toLocaleString("zh-CN") }}</strong>
     </div>
+    <p v-if="preflight.disabled && preflight.disabled > 0" class="preflight-tip is-muted">
+      含 {{ preflight.disabled }} 个物理禁用席位，已从可售席位与预估票房中扣除。
+    </p>
     <p v-if="preflight.unlinked > 0" class="preflight-tip">
       有 {{ preflight.unlinked }} 个席位未关联票种，观众端将显示为不可选。
     </p>
@@ -124,6 +127,10 @@ const emit = defineEmits<PreflightCardEmits>();
   margin: 6px 0 0;
   font-size: 12px;
   color: #b45309;
+
+  &.is-muted {
+    color: #536966;
+  }
 }
 
 .preflight-findings {

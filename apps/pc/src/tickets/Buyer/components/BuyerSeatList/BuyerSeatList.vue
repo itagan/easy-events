@@ -23,6 +23,7 @@ const openGroups = ref<string[]>([]);
  * @returns 状态文案
  */
 function rowActionLabel(p: Place): string {
+  if (p.disabled) return "已禁用";
   if (props.isBlocked(p)) {
     if (props.soldIds.has(p.id)) return "已售";
     if (props.holds[p.id]) return "已预留";

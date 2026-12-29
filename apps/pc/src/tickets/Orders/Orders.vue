@@ -42,6 +42,7 @@ const options = computed(() =>
     return (
       p &&
       !q.standing &&
+      !q.disabled &&
       q.band === p.band &&
       q.accessible === p.accessible &&
       q.companion === p.companion &&

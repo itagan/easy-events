@@ -14,6 +14,8 @@ export interface PreflightFindingItem {
 export interface PreflightSummary {
   /** 场馆总容量（座位数 + 站立区容量） */
   total: number;
+  /** 物理禁用席位数（不可售） */
+  disabled?: number;
   /** 当前已关联票种的可售席位数 */
   sellable: number;
   /** 未关联票种的席位数 */

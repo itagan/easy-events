@@ -70,24 +70,4 @@ defineProps<{
   border-bottom: 1px solid #eceef2;
   color: #64748b;
 }
-
-.legend-strip.is-cinema .swatch-open {
-  background: #ffffff;
-  border: 1.5px solid #f59e0b;
-}
-
-.legend-strip.is-cinema .swatch-selected {
-  background: #07c160;
-  border: 1.5px solid #07c160;
-  box-shadow: none;
-}
-
-.legend-strip.is-cinema .swatch-sold {
-  background: #f87171;
-}
-
-.legend-strip.is-cinema .swatch-disabled {
-  background: #ffffff;
-  border: 1.5px solid #cbd5e1;
-}
 </style>

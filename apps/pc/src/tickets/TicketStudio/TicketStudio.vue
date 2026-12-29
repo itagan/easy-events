@@ -163,14 +163,23 @@ const stale = computed(
   () => JSON.stringify(props.plan) !== JSON.stringify(map.value),
 );
 
+/**
+ * 统计物理席位与站区容量（同时分离物理禁用席位数量，避免高估可售席位与预估票房）。
+ */
 const stats = computed(() => {
   const counts: Record<string, number> = {},
-    standing: Record<string, number> = {};
+    standing: Record<string, number> = {},
+    disabledCounts: Record<string, number> = {};
+  let disabledTotal = 0;
   for (const p of inventory(map.value)) {
     const group = p.standing ? standing : counts;
     group[p.band] = (group[p.band] || 0) + p.capacity;
+    if (p.disabled) {
+      disabledCounts[p.band] = (disabledCounts[p.band] || 0) + p.capacity;
+      disabledTotal += p.capacity;
+    }
   }
-  return { counts, standing };
+  return { counts, standing, disabledCounts, disabledTotal };
 });
 const unlinked = computed(() =>
   map.value.bands.reduce(
@@ -178,7 +187,12 @@ const unlinked = computed(() =>
       sum +
       (priceOptions(show.value, b.id).length
         ? 0
-        : (stats.value.counts[b.id] || 0) + (stats.value.standing[b.id] || 0)),
+        : Math.max(
+            0,
+            (stats.value.counts[b.id] || 0) +
+              (stats.value.standing[b.id] || 0) -
+              (stats.value.disabledCounts[b.id] || 0),
+          )),
     0,
   ),
 );
@@ -188,11 +202,15 @@ const preflight = computed(() => {
   for (const b of map.value.bands) {
     const cap =
       (stats.value.counts[b.id] || 0) + (stats.value.standing[b.id] || 0);
+    const sellableCap = Math.max(
+      0,
+      cap - (stats.value.disabledCounts[b.id] || 0),
+    );
     total += cap;
     const opts = priceOptions(show.value, b.id);
     if (opts.length) {
       const top = Math.max(...opts.map((o) => o.price));
-      maxRevenue += cap * top;
+      maxRevenue += sellableCap * top;
     }
   }
   const findings = inspectShow(map.value, show.value, {
@@ -203,7 +221,8 @@ const preflight = computed(() => {
   const allFindings = [...blockingFindings, ...warningFindings];
   return {
     total,
-    sellable: Math.max(0, total - unlinked.value),
+    disabled: stats.value.disabledTotal,
+    sellable: Math.max(0, total - stats.value.disabledTotal - unlinked.value),
     unlinked: unlinked.value,
     maxRevenue,
     blockingCount: blockingFindings.length,
@@ -219,6 +238,32 @@ const issue = computed(
   () => validateShow(show.value, map.value) || mapError.value,
 );
 
+/** 记录本次工作台会话已定版的最新草稿快照，防止预检定版后再点同步重复跳号（如 v2 -> v3） */
+const lastPublishedPlanJson = ref<string | null>(
+  planState.value.latestVersionNo > 0 &&
+    planState.value.latestVersionNo === binding.value.planVersion
+    ? JSON.stringify(map.value)
+    : null,
+);
+
+/**
+ * 确保当前编辑器草稿已定版为不可变版本；若与最近一次定版内容完全一致则直接复用原版本号。
+ */
+async function ensureLatestVersion(label: string): Promise<number> {
+  const currentDraftJson = JSON.stringify(props.plan);
+  let targetVersionNo = planState.value.latestVersionNo;
+  const needsPublish =
+    targetVersionNo === 0 ||
+    (stale.value && currentDraftJson !== lastPublishedPlanJson.value);
+  if (needsPublish) {
+    const published = await props.publishVersion(label);
+    planState.value = published.state;
+    targetVersionNo = published.version.versionNo;
+    lastPublishedPlanJson.value = currentDraftJson;
+  }
+  return targetVersionNo;
+}
+
 /**
  * 将设计器当前草稿定版为新版本（若与最新版本不同）并应用到当前场次（含服务端/Mock 占用门禁校验）。
  */
@@ -228,13 +273,8 @@ async function sync() {
   saveError.value = "";
   dryRunReport.value = null;
   try {
-    // 1. 若尚未定版或当前编辑器草稿有新改动，先在设计域生成不可变新版本
-    let targetVersionNo = planState.value.latestVersionNo;
-    if (targetVersionNo === 0 || stale.value) {
-      const published = await props.publishVersion("场次同步定版");
-      planState.value = published.state;
-      targetVersionNo = published.version.versionNo;
-    }
+    // 1. 若尚未定版或当前编辑器草稿有新改动，先在设计域生成不可变新版本（复用预检已定版版本）
+    const targetVersionNo = await ensureLatestVersion("场次同步定版");
 
     const current = records.value[index.value];
     if (!current.persisted) {
@@ -285,12 +325,7 @@ async function previewVersionImpact() {
   saving.value = true;
   saveError.value = "";
   try {
-    let targetVersionNo = planState.value.latestVersionNo;
-    if (targetVersionNo === 0 || stale.value) {
-      const published = await props.publishVersion("预检自动定版");
-      planState.value = published.state;
-      targetVersionNo = published.version.versionNo;
-    }
+    const targetVersionNo = await ensureLatestVersion("预检自动定版");
     const res = await api.applyVersionToShow(props.plan.id, current.show.id, {
       planVersion: targetVersionNo,
       expectedShowRevision: current.showRevision,
@@ -698,7 +733,7 @@ onBeforeUnmount(() => {
                 size="small"
                 :maxlength="32"
                 clearable
-                placeholder="如 IMAX 3D / 四面台"
+                placeholder="IMAX / 四面台"
                 aria-label="制式标签"
                 style="margin-top: 6px" /></label
             ><label style="width: 120px"

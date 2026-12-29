@@ -88,7 +88,11 @@ const sheetOptions = ref<ResolvedTicketOption[]>([]);
 const sheetInitialQty = ref(1);
 const sheetInitialTicketId = ref<string | undefined>(undefined);
 const lastTicketId = ref<string | undefined>(undefined);
-watch(showIdParam, () => { lastTicketId.value = undefined; });
+watch(showIdParam, () => {
+  lastTicketId.value = undefined;
+  sheetOpen.value = false;
+  sheetPlace.value = null;
+});
 const recCount = ref(2);
 const maxRecCount = computed(() => Math.min(8, Math.max(1, store.show?.limit ?? 8)));
 

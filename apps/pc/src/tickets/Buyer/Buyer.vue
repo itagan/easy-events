@@ -152,7 +152,7 @@ function left(rows: Place[]) {
   return rows.reduce(
     (n, p) =>
       n +
-      (available(p.band)
+      (!p.disabled && available(p.band)
         ? Math.max(0, p.capacity - (used.value.seats.get(p.id) || 0))
         : 0),
     0,
@@ -164,7 +164,7 @@ const bandLeft = computed(() => {
     counts.set(
       p.band,
       (counts.get(p.band) ?? 0) +
-        (available(p.band)
+        (!p.disabled && available(p.band)
           ? Math.max(0, p.capacity - (used.value.seats.get(p.id) ?? 0))
           : 0),
     );
