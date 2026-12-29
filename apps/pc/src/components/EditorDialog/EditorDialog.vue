@@ -25,6 +25,7 @@ const emit = defineEmits<EditorModalEmits>();
 const title = computed(() => {
   if (props.mode === "gallery") return "座位图库";
   if (props.mode === "manage") return "管理价位区";
+  if (props.mode === "settings") return "全局设置";
   return "编辑器快捷键";
 });
 /** 当前生效的禁用座位显示颜色 */
@@ -106,6 +107,15 @@ const effectiveDisabledColor = computed(() =>
           <Trash2 />
         </button>
       </div>
+      <p v-if="message">{{ message }}</p>
+      <div class="actions">
+        <ElButton @click="emit('addBand')"><Plus />添加价位区</ElButton>
+        <ElButton type="primary" @click="emit('close')">完成</ElButton>
+      </div>
+    </template>
+
+    <template v-else-if="mode === 'settings'">
+      <p>配置当前座位图在编辑器、试选、售控与 H5 端共享的全局显示选项。</p>
       <div class="entry disabled-color-row">
         <EditorColor
           label="禁用座位颜色"
@@ -124,9 +134,7 @@ const effectiveDisabledColor = computed(() =>
           恢复默认
         </button>
       </div>
-      <p v-if="message">{{ message }}</p>
       <div class="actions">
-        <ElButton @click="emit('addBand')"><Plus />添加价位区</ElButton>
         <ElButton type="primary" @click="emit('close')">完成</ElButton>
       </div>
     </template>

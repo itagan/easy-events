@@ -313,7 +313,8 @@ function selectRing(b: Block) {
   ed.select(area.value.blocks.filter((o) => sameRing(o, b)).map((o) => o.id));
 }
 const help = ref(false),
-  manage = ref(false);
+  manage = ref(false),
+  settings = ref(false);
 const context = computed(
   () =>
     ({
@@ -1710,6 +1711,7 @@ function restoreSeats(key?: string) {
         :space-pressed="space"
         @choose="(t) => choose(t as Parameters<typeof choose>[0])"
         @open-ring="ringOpen = true"
+        @open-settings="settings = true"
         @open-help="help = true"
       />
       <div key="board" class="board" :class="{ ruled: rulers && !preview }">
@@ -2988,7 +2990,17 @@ function restoreSeats(key?: string) {
       </aside>
     </main>
     <EditorDialog
-      :mode="gallery ? 'gallery' : manage ? 'manage' : help ? 'help' : null"
+      :mode="
+        gallery
+          ? 'gallery'
+          : manage
+            ? 'manage'
+            : settings
+              ? 'settings'
+              : help
+                ? 'help'
+                : null
+      "
       :library="library"
       :bands="plan.bands"
       :band-counts="stats.counts"
@@ -2999,6 +3011,7 @@ function restoreSeats(key?: string) {
       @close="
         help = false;
         manage = false;
+        settings = false;
         gallery = false;
       "
       @open-plan="(p, isTpl) => ed.open(p, isTpl)"

@@ -4,7 +4,7 @@ import type { VenueTemplate } from "@ep/scenarios/templates";
 /**
  * 编辑器通用弹窗模式类型。
  */
-export type EditorModalMode = "gallery" | "manage" | "help" | null;
+export type EditorModalMode = "gallery" | "manage" | "settings" | "help" | null;
 
 /**
  * 价位区数据条目类型。

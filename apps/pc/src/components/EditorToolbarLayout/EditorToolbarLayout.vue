@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Keyboard, Orbit, Scan } from "@lucide/vue";
+import { Keyboard, Orbit, Scan, Settings } from "@lucide/vue";
 import type { EditorToolbarEmits, EditorToolbarProps } from "./type";
 
 /** 组件外部传入属性 */
@@ -38,6 +38,14 @@ const emit = defineEmits<EditorToolbarEmits>();
       <Scan />边界
     </button>
     <div class="space" />
+    <button
+      title="全局设置"
+      aria-label="全局设置"
+      data-testid="btn-global-settings"
+      @click="emit('openSettings')"
+    >
+      <Settings />
+    </button>
     <button title="快捷键" @click="emit('openHelp')"><Keyboard /></button>
   </div>
 </template>

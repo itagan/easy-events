@@ -36,4 +36,6 @@ export interface EditorToolbarEmits {
   (event: "openRing"): void;
   /** 打开快捷键说明弹窗 */
   (event: "openHelp"): void;
+  /** 打开全局设置弹窗 */
+  (event: "openSettings"): void;
 }
