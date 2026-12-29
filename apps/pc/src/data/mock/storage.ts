@@ -1,6 +1,7 @@
 import { syncGallery } from "./gallery-sync";
 import { DataError } from "../types";
 export const plansKey = "ep.plans.v1";
+export const versionsKey = (id: string) => "ep.versions.v1." + id;
 export const showKey = (id: string) => "ep.shows.v1." + id;
 export const stockKey = (id: string) => "ep.stock.v1." + id;
 

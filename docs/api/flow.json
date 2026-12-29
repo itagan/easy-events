@@ -46,11 +46,47 @@
     "status": "CONFIRMED"
   },
   "Move": { "orderVersion": 1, "fromPlaceId": "b1/0-0", "toPlaceId": "b1/0-1" },
+  "RefundOrder": { "orderVersion": 1, "reason": "行程变更退票" },
   "HoldChange": {
     "revision": 7,
     "action": "HOLD",
     "placeIds": ["b1/0-2"],
     "reason": "摄像机位"
+  },
+  "PublishPlanVersion": {
+    "draftRevision": 3,
+    "label": "修复二楼挑台损坏座"
+  },
+  "PlanVersionSummary": {
+    "planId": "p1",
+    "versionNo": 2,
+    "label": "修复二楼挑台损坏座",
+    "seatCount": 481,
+    "standingCapacity": 0,
+    "disabledCount": 1,
+    "createdAt": "2027-05-02T17:30:00+08:00"
+  },
+  "ApplyVersion": {
+    "planVersion": 2,
+    "expectedShowRevision": 7,
+    "dryRun": false,
+    "bandSyncMode": "keep_overrides"
+  },
+  "ApplyVersionResult": {
+    "canApply": true,
+    "applied": true,
+    "showId": "s1",
+    "planId": "p1",
+    "planVersion": 2,
+    "showRevision": 8,
+    "summary": {
+      "added": 0,
+      "removed": 0,
+      "disabled": 1,
+      "relabelled": 0,
+      "bandChanged": 0
+    },
+    "conflicts": []
   },
   "Error": {
     "code": "SEAT_UNAVAILABLE",

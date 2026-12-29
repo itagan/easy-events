@@ -216,10 +216,10 @@ export function useH5Export(options: UseH5ExportOptions) {
       return;
     }
     try {
-      const ws = await options.api.getWorkspace(draft);
-      h5Bindings = ws.bindings;
-      h5Shows.value = ws.bindings.length
-        ? ws.bindings.map((b) => b.show)
+      const ws = await options.api.getShowWorkspace(draft);
+      h5Bindings = ws.shows;
+      h5Shows.value = ws.shows.length
+        ? ws.shows.map((b) => b.show)
         : [newShow(draft, 0)];
     } catch (error) {
       options.notify(error instanceof Error ? error.message : "读取场次失败，请重试");

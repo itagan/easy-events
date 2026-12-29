@@ -28,7 +28,11 @@ const show = toShow(
     links: { 0: { full: null } },
     saleGroups: [{ name: "桌一", mode: "whole", members }],
   },
-  { zone: "Asia/Shanghai" },
+  {
+    zone: "Asia/Shanghai",
+    encode: (t) => new Date(t).toISOString(),
+    decode: (t) => t,
+  },
 );
 const server = serve({
   fetch: createApp().fetch,
@@ -37,20 +41,37 @@ const server = serve({
 });
 await once(server, "listening");
 const baseUrl = "http://127.0.0.1:" + server.address().port + "/api/v1";
-try {
-  const res = await fetch(baseUrl + "/plans/" + plan.id, {
-    method: "PUT",
+
+const adminFetch = (method, path, body) =>
+  fetch(baseUrl + path, {
+    method,
     headers: {
       Authorization: "Bearer dev-pc",
       "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
     },
-    body: JSON.stringify({
-      plan,
-      revision: 0,
-      bindings: [{ map: plan, show }],
-    }),
+    body: JSON.stringify(body),
   });
-  assert.equal(res.status, 200);
+
+try {
+  // 1. Save draft -> publish v1 -> create show bound to v1
+  const draftRes = await adminFetch("PUT", "/plans/" + plan.id, {
+    plan,
+    draftRevision: 0,
+  });
+  assert.equal(draftRes.status, 200);
+  const verRes = await adminFetch("POST", `/plans/${plan.id}/versions`, {
+    draftRevision: 1,
+    label: "v1",
+  });
+  assert.equal(verRes.status, 201);
+  const createRes = await adminFetch("POST", "/shows", {
+    planId: plan.id,
+    planVersion: 1,
+    show,
+  });
+  assert.equal(createRes.status, 201);
+
   const buyer = createHttpBuyerApi({
     baseUrl,
     getToken: () => "dev-buyer-1",
@@ -58,18 +79,18 @@ try {
   });
   const cat = await buyer.getCatalog(id);
   assert.deepEqual(cat.show.saleGroups, show.saleGroups);
+
+  // Invalid geometry rejected on draft save without touching published show catalog
   const invalid = structuredClone(plan);
   invalid.areas[0].blocks[0].rotation = null;
-  for (const [root, map] of [[invalid, plan], [plan, invalid]]) {
-    const rejected = await fetch(baseUrl + "/plans/" + plan.id, {
-      method: "PUT",
-      headers: { Authorization: "Bearer dev-pc", "Content-Type": "application/json" },
-      body: JSON.stringify({plan: root, revision: 1, bindings: [{ map, show }]}),
-    });
-    assert.equal(rejected.status, 422);
-    assert.match((await rejected.json()).message, /rotation/);
-  }
+  const rejected = await adminFetch("PUT", "/plans/" + plan.id, {
+    plan: invalid,
+    draftRevision: 1,
+  });
+  assert.equal(rejected.status, 422);
+  assert.match((await rejected.json()).message, /rotation/);
   assert.deepEqual(await buyer.getCatalog(id), cat);
+
   const inv = await buyer.getInventory(id);
   const quote = quoteGroup(
     members,
@@ -112,7 +133,7 @@ try {
   await db.query("DELETE FROM idempotency_keys WHERE scope_key LIKE ?", [
     "POST:/shows/" + id + "/%",
   ]);
-  await db.query("DELETE FROM shows WHERE show_id=?", [id]);
-  await db.query("DELETE FROM workspaces WHERE plan_id=?", [plan.id]);
+  await db.query("DELETE FROM shows WHERE show_id = ?", [id]);
+  await db.query("DELETE FROM venue_plans WHERE plan_id = ?", [plan.id]);
   await db.end();
 }

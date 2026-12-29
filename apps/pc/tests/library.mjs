@@ -61,7 +61,7 @@ try {
     "另一窗口的草稿",
   );
   await click(second, "关联票务");
-  await click(second, "保存图与票务");
+  await click(second, "保存场次票务");
   await second.locator(".status").filter({ hasText: "已更新" }).waitFor();
   assert.equal(
     await first.evaluate(() =>
@@ -114,8 +114,8 @@ try {
   await first.waitForFunction(() => localStorage.getItem("ep.plans.v1").includes("保留此草稿"));
   assert.deepEqual((await names(first)).sort(), ["新主场12", "保留此草稿"].sort());
   await click(first, "关联票务");
-  await click(first, "保存图与票务");
-  await first.getByText("座位图与场次配置已保存到本机").waitFor();
+  await click(first, "保存场次票务");
+  await first.getByText("场次票务配置已保存到本机").waitFor();
   const stockKey = await first.evaluate(() => {
     const key = Object.keys(localStorage).find((k) =>
       k.startsWith("ep.shows.v1."),

@@ -5,6 +5,7 @@ import {
   plansKey,
   showKey,
   stockKey,
+  versionsKey,
 } from "../apps/pc/src/data/mock/storage.ts";
 import { inventory } from "../apps/pc/src/tickets/sales.ts";
 
@@ -34,32 +35,33 @@ const store = {
 };
 const api = createMockApi(store);
 const [plan] = await api.listPlans();
-const draft = await api.getWorkspace(plan);
+const draft = await api.getShowWorkspace(plan);
 const invalidPlan = structuredClone(plan);
 invalidPlan.areas[0].blocks[0].rotation = null;
 await assert.rejects(api.savePlan(invalidPlan), /rotation/);
-assert.equal(draft.revision, null);
-assert.equal(draft.bindings.length, 2);
-assert.notEqual(draft.bindings[0].map, draft.bindings[1].map);
+assert.equal(draft.planState.latestVersionNo, 0);
+assert.equal(draft.shows.length, 2);
+assert.equal(draft.shows[0].persisted, false);
 assert.equal(values.size, 0);
+
+// Rollback if show persistence fails during initial v1 auto-publish
 failKey = showKey(plan.id);
-await assert.rejects(api.saveWorkspace(plan, draft), { code: "SAVE_FAILED" });
+await assert.rejects(api.saveShows(plan, draft.shows), { code: "SAVE_FAILED" });
 assert.equal(values.size, 0);
 failKey = undefined;
-const first = await api.saveWorkspace(plan, draft);
-assert.ok(first.workspace.revision);
-const before = new Map(values);
-failKey = showKey(plan.id);
-await assert.rejects(
-  api.saveWorkspace({ ...plan, name: "未成功保存" }, first.workspace),
-  { code: "SAVE_FAILED" },
-);
-assert.deepEqual(values, before);
-failKey = undefined;
-await assert.rejects(api.saveWorkspace(plan, draft), {
-  code: "REVISION_CONFLICT",
-});
-const binding = first.workspace.bindings[0];
+
+const first = await api.saveShows(plan, draft.shows);
+assert.equal(first.planState.latestVersionNo, 1);
+assert.equal(first.shows[0].planVersion, 1);
+assert.equal(first.shows[0].persisted, true);
+
+// Pure designer draft save never modifies persisted shows or blocks on show locks
+await api.savePlan({ ...plan, name: "纯草稿修改" });
+const reloadWs = await api.getShowWorkspace({ ...plan, name: "纯草稿修改" });
+assert.equal(reloadWs.shows[0].map.name, plan.name);
+assert.equal(reloadWs.shows[0].planVersion, 1);
+
+const binding = first.shows[0];
 const session = api.forShow(binding, "BUYER");
 const control = api.forShow(binding, "CONTROL");
 const key = stockKey(binding.show.id);
@@ -101,38 +103,59 @@ await assert.rejects(
 const lock = await session.createLock(request);
 await assert.rejects(control.releaseLock(lock.lockId), { code: "FORBIDDEN" });
 assert.ok(lock.stock.locks[lock.lockId]);
+
+// Saving designer draft and publishing v2 succeeds even while lock is active!
+const publishedV2 = await api.publishPlanVersion(
+  { ...plan, name: "版本二微调" },
+  "v2",
+);
+assert.equal(publishedV2.version.versionNo, 2);
+// Applying v2 (unchanged seats) succeeds while active lock is held
+const applied = await api.applyVersionToShow(plan.id, binding.show.id, {
+  planVersion: 2,
+  expectedShowRevision: 1,
+});
+assert.equal(applied.report.canApply, true);
+assert.equal(applied.report.applied, true);
+
+// Rebind session to updated show snapshot
+const updatedBinding = applied.show;
+const sessionV2 = api.forShow(updatedBinding, "BUYER");
+const controlV2 = api.forShow(updatedBinding, "CONTROL");
 await session.releaseLock(lock.lockId);
-const { lockId } = await session.createLock(request);
+
+const { lockId } = await sessionV2.createLock(request);
 await assert.rejects(
-  session.createOrder({
+  sessionV2.createOrder({
     lockId,
     extraQty: 0,
     counter: { method: "赠票", discount: 0, override: null },
   }),
   /渠道/,
 );
-const order = await session.createOrder({ lockId, extraQty: 0 });
+const order = await sessionV2.createOrder({ lockId, extraQty: 0 });
 const [orderId] = Object.keys(order.orders);
-await assert.rejects(session.createOrder({ lockId, extraQty: 0 }), /到期/);
-const moved = await control.moveSeat({
+await assert.rejects(sessionV2.createOrder({ lockId, extraQty: 0 }), /到期/);
+const moved = await controlV2.moveSeat({
   orderId,
   fromPlaceId: a.id,
   toPlaceId: b.id,
 });
 assert.equal(moved.orders[orderId].items[0].id, b.id);
 assert.deepEqual(
-  (await api.forShow(first.workspace.bindings[1], "CONTROL").getStock()).orders,
+  (await api.forShow(first.shows[1], "CONTROL").getStock()).orders,
   {},
 );
-const next = await api.getWorkspace(plan);
-next.bindings[0].show.name = "新版";
-await api.saveWorkspace(plan, next);
-await assert.rejects(session.createLock(request), {
+const next = await api.getShowWorkspace(plan);
+next.shows[0].show.name = "新版场次名";
+await api.saveShows(plan, next.shows);
+await assert.rejects(sessionV2.createLock(request), {
   code: "REVISION_CONFLICT",
 });
 values.set(plansKey, "{broken");
 await assert.rejects(api.listPlans(), { code: "INVALID_DATA" });
 assert.equal(values.get(plansKey), "{broken");
+assert.ok(values.has(versionsKey(plan.id)));
 assert.equal(locks.size, 0);
 
 // Keep storage and concrete implementations behind the data boundary.
@@ -142,11 +165,11 @@ for (const file of readdirSync(src, { recursive: true })) {
   const text = readFileSync(src + file, "utf8");
   assert.doesNotMatch(
     text,
-    /localStorage|sessionStorage|navigator\.locks|ep\.(stock|plans|shows)\.v1/,
+    /localStorage|sessionStorage|navigator\.locks|ep\.(stock|plans|shows|versions)\.v1/,
     file,
   );
   if (file !== "main.ts") assert.doesNotMatch(text, /data\/mock/, file);
 }
 console.log(
-  "PC data boundary, legacy storage, rollback, revisions, holds, lock lifecycle and orders verified",
+  "PC decoupled data boundary, draft/version isolation, rollback, holds, lock lifecycle and orders verified",
 );

@@ -28,22 +28,31 @@ type ApiError = components["schemas"]["Error"]
 
 |方法与相对路径|operationId|输入 → 成功响应|前端接入点|
 |---|---|---|---|
-|GET /plans|listPlans|cursor、limit → 图库摘要页|editor 初始化与图库，目前最多并发加载 4 份详情|
-|GET P|getWorkspace|planId → Workspace|打开图、初始化 records|
-|PUT P|saveWorkspace|Workspace → 新 Workspace|DataApi.savePlan 与 saveWorkspace 共用|
+|GET /plans|listPlans|cursor、limit → 图库摘要页（含草稿版本与最新定版号）|座位设计器图库列表，秒开不耦合场次|
+|GET P|getPlanDraft|planId → PlanDraft（草稿 + 版本摘要列表）|打开设计器草稿与版本面板|
+|PUT P|savePlanDraft|SavePlanDraft → PlanDraft|设计器纯草稿保存，零场次锁、零库存依赖|
+|POST P/versions|publishPlanVersion|PublishPlanVersion → 201 PlanVersionSummary|将设计草稿固化为不可变座位图版本|
+|GET P/versions/{versionNo}|getPlanVersion|planId、versionNo → PlanVersionDetail|读取指定不可变座位图版本|
 |GET /series/{seriesId}/shows|listSeriesShows|seriesId、city → 巡演信息与场次摘要|巡演落地页，支持跨城市不同底图切换|
-|GET P/shows|listShows|cursor、limit → 可见场次摘要页|观众排期，只返回场次名、时间、时区、ID 和版本|
-|GET S/catalog|getCatalog|showId → Catalog|观众切场，返回快照、价位和票种规则，排除员工配置|
+|GET P/shows|listShows|cursor、limit → 可见场次摘要页（含绑定 planVersion）|排期列表与观众场次选择|
+|POST /shows|createShow|CreateShow → 201 ShowDetail|新建场次并显式绑定 (planId, planVersion)|
+|GET S|getShow|showId → ShowDetail|运营读取场次配置与生效图纸版本|
+|PUT S|updateShow|UpdateShow → ShowDetail|更新场次规则、票种及分区价格配置|
+|POST S/apply-version|applyShowVersion|ApplyVersion → ApplyVersionResult|预检（dryRun）或切换场次座位图版本并原子更新交易快照|
+|PUT S/place-bands|updateShowPlaceBands|PlaceBandUpdate → PlaceBandUpdateResult|细粒度调整单场次席位的价位区归属|
+|PUT S/pricing|updateShowPricing|PricingUpdate → PricingUpdateResult|细粒度调整单场次票种与定价映射|
+|GET S/catalog|getCatalog|showId → Catalog|观众切场，返回生效快照、价位和票种规则|
 |GET S/inventory|getInventory|showId → Inventory|观众库存、余量、锁座前后刷新|
 |GET S/control|getControl|showId → Control|售控、打印，附预留原因和锁到期时间|
-|POST S/holds|changeHolds|HoldChange → Control|Control.update，按 HOLD 或 RELEASE 整批执行|
-|POST S/locks|createLock|CreateLock → 201 Lock|Buyer.checkout，服务端核价并锁座|
+|POST S/holds|changeHolds|HoldChange → Control|Control.update，按 HOLD 或 RELEASE 整批执行（禁止保留禁用座）|
+|POST S/locks|createLock|CreateLock → 201 Lock|Buyer.checkout，只读场次有效快照核价并锁座|
 |GET S/locks/{lockId}|getLock|本人锁 ID → Lock|刷新恢复倒计时|
 |DELETE S/locks/{lockId}|releaseLock|本人锁 ID → 204 无正文|返回、退出和切场释放|
-|POST S/orders|createOrder|CreateOrder → 201 Order|Buyer.submit，锁转订单|
+|POST S/orders|createOrder|CreateOrder → 201 Order|Buyer.submit，锁转订单并固化自包含成交票面快照|
 |GET S/orders|listOrders|scope、cursor、limit → 订单页|Orders 及授权打印附录，默认 MINE，ALL 需授权|
-|GET S/orders/{orderId}|getOrder|orderId → Order|换座前核实当前订单及版本|
-|POST S/orders/{orderId}/moves|moveSeat|Move → 更新后的 Order|Orders.move，成功后同步库存|
+|GET S/orders/{orderId}|getOrder|orderId → Order|换座/退票前核实当前订单及版本|
+|POST S/orders/{orderId}/moves|moveSeat|Move → 更新后的 Order|Orders.move，成功后同步库存与成交席位快照|
+|POST S/orders/{orderId}/refunds|refundOrder|RefundOrder → 更新后的 Order|退票并释放已售席位库存|
 
 未特别标出的成功响应为 200。返回体直接使用模型，不额外包 data。分页返回 items 与 nextCursor，null 表示结束。limit 默认 20，最大 100。游标由服务端生成，不得混用于不同场次、范围或身份。观众列表按时间升序，未定时间排最后。未实现发布管理前仅对授权测试会话开放。
 

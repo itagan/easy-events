@@ -258,6 +258,10 @@ export function createStockApi(
           o.version < (versions.get(o.id) ?? 0)
         )
           invalid();
+        if (o.status === "REFUNDED" || o.status === "CANCELLED") {
+          delete next.orders[o.id];
+          continue;
+        }
         next.orders[o.id] = order(o);
       }
       versions = new Map(orders.map((o) => [o.id, o.version]));
@@ -337,6 +341,31 @@ export function createStockApi(
         a.sold = a.sold.filter((id) => id !== move.fromPlaceId);
       }
       return record(next, o);
+    },
+    async refundOrder(orderId, reason) {
+      requireWrite(scope === "CONTROL");
+      const orderVersion = versions.get(orderId);
+      if (
+        !orderVersion ||
+        (await api.getOrder(orderId)).version !== orderVersion
+      )
+        throw new DataError("ORDER_CONFLICT", "订单已更新，请刷新后重试");
+      const o = await api.refundOrder(orderId, {
+        orderVersion,
+        ...(reason ? { reason } : {}),
+      });
+      const next = clone(state);
+      const prev = next.orders[orderId];
+      if (prev && next.aggregate) {
+        adjust(next, prev.items, -1);
+        const releasedIds = new Set(prev.items.map((it) => it.id));
+        next.aggregate.sold = next.aggregate.sold.filter(
+          (id) => !releasedIds.has(id),
+        );
+      }
+      delete next.orders[orderId];
+      versions.set(o.id, o.version);
+      return publish(next, o.stockVersion);
     },
   };
 }

@@ -1,6 +1,5 @@
 import type { components } from "../../../../../docs/api/generated";
 import type { Show, Item, CounterSale, AttendeeInfo } from "../../tickets/sales";
-import type { Binding } from "../../tickets/stock";
 import type { Plan } from "@itagan/venue-engine";
 type Schema = components["schemas"];
 /**
@@ -156,27 +155,75 @@ export function fromShow(show: Schema["Show"], clock: VenueClock): Show {
   };
 }
 /**
- * 构建保存整个工作区（座位图 + 全部场次绑定 + 版本号）的 OpenAPI 请求体。
+ * 将 SDK `Plan`（含 `readonly string[]` 的 `Override.tags`）无损转换为 OpenAPI 可变协议 `Plan` 类型。
+ *
+ * @param plan SDK 座位图对象
+ * @returns 符合 OpenAPI `Plan` 结构的深拷贝对象
+ */
+export function toWirePlan(plan: Plan): Schema["Plan"] {
+  return structuredClone(plan) as Schema["Plan"];
+}
+
+/**
+ * 构建纯设计器保存草稿请求体（与场次/订单完全解耦）。
  *
  * @param plan 座位图方案
- * @param bindings 场次绑定列表
- * @param revision 当前乐观锁版本号
- * @param clock 场馆时区编解码器
- * @returns 协议层工作区对象
+ * @param draftRevision 当前草稿乐观锁版本号（0 表示新建）
+ * @returns 协议层草稿保存请求体
  */
-export function toWorkspace(
+export function toPlanDraftRequest(
   plan: Plan,
-  bindings: Binding[],
-  revision: number,
-  clock: VenueClock,
-): Schema["Workspace"] {
+  draftRevision: number,
+): Schema["SavePlanDraft"] {
   return {
-    plan,
-    revision,
-    bindings: bindings.map(({ show, ...b }) => ({
-      ...b,
-      show: toShow(show, clock),
-    })),
+    plan: toWirePlan(plan),
+    draftRevision,
+  };
+}
+/**
+ * 构建创建场次并绑定明确座位图版本的请求体。
+ *
+ * @param planId 座位图 ID
+ * @param planVersion 绑定的不可变座位图版本号
+ * @param show 内部场次对象
+ * @param clock 场馆时区编解码器
+ * @param options 可选场次状态与标签转预留配置
+ * @returns 协议层创建场次请求体
+ */
+export function toCreateShowRequest(
+  planId: string,
+  planVersion: number,
+  show: Show,
+  clock: VenueClock,
+  options?: { status?: Schema["ShowStatus"]; holdTags?: string[] },
+): Schema["CreateShow"] {
+  return {
+    planId,
+    planVersion,
+    ...(options?.status ? { status: options.status } : {}),
+    ...(options?.holdTags?.length ? { holdTags: options.holdTags } : {}),
+    show: toShow(show, clock),
+  };
+}
+/**
+ * 构建更新场次规则与票务配置的请求体（不改动图纸几何）。
+ *
+ * @param show 内部场次对象
+ * @param showRevision 当前场次配置版本号
+ * @param clock 场馆时区编解码器
+ * @param status 可选场次状态
+ * @returns 协议层更新场次请求体
+ */
+export function toUpdateShowRequest(
+  show: Show,
+  showRevision: number,
+  clock: VenueClock,
+  status?: Schema["ShowStatus"],
+): Schema["UpdateShow"] {
+  return {
+    showRevision,
+    ...(status ? { status } : {}),
+    show: toShow(show, clock),
   };
 }
 /**

@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "init:db": "tsx src/init-db.ts",
     "seed": "tsx src/seed.ts",
-    "test": "tsx tests/schema.mjs && tsx tests/smoke.mjs"
+    "test": "tsx tests/schema.mjs && tsx tests/smoke.mjs",
+    "test:mysql": "tsx tests/concurrency.mjs && tsx tests/group-http.mjs && tsx tests/decoupled-publish.mjs"
   },
   "dependencies": {
     "@ep/scenarios": "*",

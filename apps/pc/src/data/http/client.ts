@@ -29,9 +29,6 @@ export function invalid(): never {
 type Page<T> = { items: T[]; nextCursor: string | null };
 /**
  * 自动跟随游标拉取分页列表直至 `nextCursor === null`，并检测重复游标防止死循环。
- *
- * @param read 拉取单页数据的回调
- * @returns 合并后的全部记录
  */
 async function pages<T>(read: (cursor?: string) => Promise<Page<T>>) {
   const rows: T[] = [],
@@ -49,10 +46,7 @@ async function pages<T>(read: (cursor?: string) => Promise<Page<T>>) {
   return rows;
 }
 /**
- * 基于 `openapi-fetch` 创建带 Bearer 鉴权、超时控制与 502/503/504 单次重试的 API 端点封装。
- *
- * @param options 基址、鉴权 Token 与超时配置
- * @returns 顶层与场次维度 HTTP 方法集合
+ * 基于 `openapi-fetch` 创建三层解耦 API 端点封装（设计草稿/版本、场次管理/版本发布、库存与交易）。
  */
 export function createEndpoints({
   baseUrl = "/api/v1",
@@ -66,7 +60,6 @@ export function createEndpoints({
       if (!access?.trim())
         throw new DataError("UNAUTHORIZED", "未取得登录凭据，请登录后重试");
       request.headers.set("Authorization", "Bearer " + access);
-      // Reuse the original request (including the idempotency key) across attempts.
       for (let attempt = 0; ; attempt++) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -117,29 +110,42 @@ export function createEndpoints({
   const key = () => ({ "Idempotency-Key": uid() });
   /**
    * 解包 `openapi-fetch` 响应中的 `data` 字段；缺失则抛出 `INVALID_RESPONSE`。
-   *
-   * @param request 发起的请求 Promise
-   * @returns 响应体数据
    */
   async function read<T>(request: Promise<{ data?: T }>): Promise<T> {
     return (await request).data ?? invalid();
   }
   return {
+    // 1. 座位设计域（Designer）
     listPlans: () =>
       pages<Schema["PlanSummary"]>((cursor) =>
         read(
           client.GET("/plans", { params: { query: { cursor, limit: 100 } } }),
         ),
       ),
-    getWorkspace: (planId: string) =>
+    getPlanDraft: (planId: string) =>
       read(client.GET("/plans/{planId}", { params: { path: { planId } } })),
-    saveWorkspace: (body: Schema["Workspace"]) =>
+    savePlanDraft: (planId: string, body: Schema["SavePlanDraft"]) =>
       read(
         client.PUT("/plans/{planId}", {
-          params: { path: { planId: body.plan.id }, header: key() },
+          params: { path: { planId }, header: key() },
           body,
         }),
       ),
+    publishPlanVersion: (planId: string, body: Schema["PublishPlanVersion"]) =>
+      read(
+        client.POST("/plans/{planId}/versions", {
+          params: { path: { planId }, header: key() },
+          body,
+        }),
+      ),
+    getPlanVersion: (planId: string, versionNo: number) =>
+      read(
+        client.GET("/plans/{planId}/versions/{versionNo}", {
+          params: { path: { planId, versionNo } },
+        }),
+      ),
+
+    // 2. 场次与发布域（Show & Publishing）
     listShows: (planId: string) =>
       pages<Schema["ShowSummary"]>((cursor) =>
         read(
@@ -148,6 +154,31 @@ export function createEndpoints({
           }),
         ),
       ),
+    createShow: (body: Schema["CreateShow"]) =>
+      read(
+        client.POST("/shows", {
+          params: { header: key() },
+          body,
+        }),
+      ),
+    getShow: (showId: string) =>
+      read(client.GET("/shows/{showId}", { params: { path: { showId } } })),
+    updateShow: (showId: string, body: Schema["UpdateShow"]) =>
+      read(
+        client.PUT("/shows/{showId}", {
+          params: { path: { showId }, header: key() },
+          body,
+        }),
+      ),
+    applyShowVersion: (showId: string, body: Schema["ApplyVersion"]) =>
+      read(
+        client.POST("/shows/{showId}/apply-version", {
+          params: { path: { showId }, header: key() },
+          body,
+        }),
+      ),
+
+    // 3. 场次库存与订单交易域（Inventory & Orders）
     show(showId: string) {
       const path = { showId };
       return {
@@ -206,6 +237,13 @@ export function createEndpoints({
         moveSeat: (orderId: string, body: Schema["Move"]) =>
           read(
             client.POST("/shows/{showId}/orders/{orderId}/moves", {
+              params: { path: { showId, orderId }, header: key() },
+              body,
+            }),
+          ),
+        refundOrder: (orderId: string, body: Schema["RefundOrder"]) =>
+          read(
+            client.POST("/shows/{showId}/orders/{orderId}/refunds", {
               params: { path: { showId, orderId }, header: key() },
               body,
             }),

@@ -26,11 +26,6 @@ try {
   await page.goto(process.env.PC_URL || server.resolvedUrls.local[0]);
   await page.waitForSelector("canvas");
   await click("关联票务");
-  await click("编辑本场座位图");
-  const copy = page.locator(".snapshotEditor");
-  await copy.locator("canvas").waitFor();
-  await copy.getByLabel("座位图名称").fill("首场特设");
-  await click("应用到本场");
   await setEpCheckbox(page, "开场前允许免费同区换座", true);
   await setEpCheckbox(page, "核单时提供附加项", true);
   await page.getByLabel("单价 ¥").fill("8");
@@ -42,11 +37,18 @@ try {
   await click("复制场次");
   await start.fill("2099-02-05T19:30");
   await selectEp(page, "studio-show-select", { index: 0 });
-  await click("保存图与票务");
-  await page.getByText("座位图与场次配置已保存到本机").waitFor();
-  await click("编辑本场座位图");
-  assert.equal(await copy.getByLabel("座位图名称").inputValue(), "首场特设");
-  await title("返回场次");
+  await click("保存场次票务");
+  await page.getByText("场次票务配置已保存到本机").waitFor();
+  assert.match(await page.getByTestId("bound-plan-version").innerText(), /v1/);
+  await click("返回编辑器");
+  await label("座位图名称").fill("首场特设");
+  await click("关联票务");
+  await click("同步当前座位图");
+  await page.getByText(/已将座位图版本 v\d+ 应用到本场/).waitFor();
+  assert.match(await page.getByTestId("bound-plan-version").innerText(), /v2/);
+  await selectEp(page, "studio-show-select", { index: 1 });
+  assert.match(await page.getByTestId("bound-plan-version").innerText(), /v1/);
+  await selectEp(page, "studio-show-select", { index: 0 });
   await click("观众试选");
   await click("2099-02-05");
   assert.match(await page.getByTestId("studio-show-select").innerText(), /周六 · 19:30/);
@@ -130,8 +132,8 @@ try {
   await page.getByText("现场售票设置", { exact: true }).click();
   await page.locator(".office .el-collapse-item__header").click();
   await setEpCheckbox(page, "启用模拟售票处", true);
-  await click("保存图与票务");
-  await page.getByText("座位图与场次配置已保存到本机").waitFor();
+  await click("保存场次票务");
+  await page.getByText("场次票务配置已保存到本机").waitFor();
   await click("现场售票");
   for (const method of ["现金", "赠票"]) {
     await click("查找连座");
@@ -150,7 +152,7 @@ try {
   await page.getByText("已售 6", { exact: true }).waitFor();
   await click("返回配置");
   await click("返回编辑器");
-  assert.notEqual(await label("座位图名称").inputValue(), "首场特设");
+  assert.equal(await label("座位图名称").inputValue(), "首场特设");
   assert.deepEqual(errors, []);
   console.log(
     "Show copy, accessible pairing, orders, relocation, empty holds and print verified",

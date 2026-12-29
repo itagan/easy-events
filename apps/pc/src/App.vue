@@ -111,7 +111,7 @@ import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan
 import { local, world } from "@itagan/venue-engine/geometry";
 import type { Finding } from "./tickets/preflight";
 import type { Plan } from "@itagan/venue-engine";
-import { useData, type Workspace } from "./data";
+import { useData, type ShowWorkspace } from "./data";
 const props = defineProps<{ snapshot?: Plan; plans?: Plan[] }>();
 const api = useData();
 const emit = defineEmits<{ apply: [p: Plan]; cancel: [] }>();
@@ -152,16 +152,16 @@ const {
   saveCopy,
   saving,
 } = ed;
-const tickets = ref<Workspace>();
+const tickets = ref<ShowWorkspace>();
 const opening = ref(false);
 /**
- * 读取当前座位图关联的工作区数据并打开票务配置弹窗。
+ * 读取当前座位图关联的场次发布工作台数据并打开场次票务弹窗。
  */
 async function openTickets() {
   if (opening.value || saving.value) return;
   opening.value = true;
   try {
-    tickets.value = await api.getWorkspace(plan.value);
+    tickets.value = await api.getShowWorkspace(plan.value);
   } catch (e) {
     notify((e as Error).message);
   } finally {
@@ -3085,7 +3085,7 @@ function restoreSeats(key?: string) {
     v-if="tickets"
     :plan="plan"
     :workspace="tickets"
-    :save-workspace="ed.saveWorkspace"
+    :publish-version="ed.publishVersion"
     @close="tickets = undefined"
   />
   <H5ExportDialog

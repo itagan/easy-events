@@ -72,6 +72,7 @@ export function createStockApi(
     config = showKey(map.id);
   const places = inventory(map);
   const byId = new Map(places.map((p) => [p.id, p]));
+  const disabledIds = new Set(places.filter((p) => p.disabled).map((p) => p.id));
   const read = () => readStock(store, show.id);
   /**
    * 在场次级互斥锁内读取最新库存、应用变更并回写存储（非释放操作会校验配置未变更）。
@@ -123,7 +124,7 @@ export function createStockApi(
           })
         )
           throw new DataError("INVALID_PLACE", "请选择有效且不重复的指定座");
-        reserve(data, placeIds, reason ?? "", action === "RELEASE");
+        reserve(data, placeIds, reason ?? "", action === "RELEASE", disabledIds);
       });
     },
     async createLock({ items }) {
@@ -192,6 +193,12 @@ export function createStockApi(
           scope === "CONTROL" || scope === "COUNTER",
         ),
       );
+    },
+    refundOrder(orderId) {
+      return write((data) => {
+        if (!data.orders[orderId]) throw new DataError("NOT_FOUND", "订单不存在");
+        delete data.orders[orderId];
+      });
     },
   };
 }

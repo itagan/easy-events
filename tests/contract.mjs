@@ -6,7 +6,9 @@ import addFormats from "ajv-formats";
 import { sample } from "@ep/scenarios/fixtures";
 import { inventory, newShow } from "../apps/pc/src/tickets/sales.ts";
 import {
-  toWorkspace,
+  toPlanDraftRequest,
+  toCreateShowRequest,
+  toUpdateShowRequest,
   fromShow,
   lockRequest,
   orderRequest,
@@ -104,16 +106,27 @@ show.tickets[0].saleStartAt = "2027-04-20T10:00";
 show.tickets[0].saleEndAt = "2027-05-02T19:00";
 show.links["2"][show.tickets[1].id] = 0;
 show.links["2"][show.tickets[0].id] = 399.5;
-const workspace = JSON.parse(
-  JSON.stringify(toWorkspace(plan, [{ map: plan, show }], 7, clock)),
+const draftReq = JSON.parse(JSON.stringify(toPlanDraftRequest(plan, 0)));
+check("SavePlanDraft", draftReq);
+const createShowReq = JSON.parse(
+  JSON.stringify(
+    toCreateShowRequest(plan.id, 1, show, clock, {
+      status: "ON_SALE",
+      holdTags: ["media"],
+    }),
+  ),
 );
-check("Workspace", workspace);
-assert.deepEqual(fromShow(workspace.bindings[0].show, clock), show);
+check("CreateShow", createShowReq);
+const updateShowReq = JSON.parse(
+  JSON.stringify(toUpdateShowRequest(show, 7, clock, "ON_SALE")),
+);
+check("UpdateShow", updateShowReq);
+assert.deepEqual(fromShow(createShowReq.show, clock), show);
 assert.equal(
-  workspace.bindings[0].show.linksCents["2"][show.tickets[0].id],
+  createShowReq.show.linksCents["2"][show.tickets[0].id],
   39950,
 );
-assert.equal(workspace.bindings[0].show.extra.priceCents, 199);
+assert.equal(createShowReq.show.extra.priceCents, 199);
 const request = lockRequest(
   [{ place: inventory(plan)[0], ticket: show.tickets[0].id, qty: 1 }],
   7,
@@ -133,7 +146,7 @@ check(
 check("CreateOrder", orderRequest("lk1", 100), false);
 check(
   "Show",
-  { ...workspace.bindings[0].show, startsAt: show.startsAt },
+  { ...createShowReq.show, startsAt: show.startsAt },
   false,
 );
 assert.throws(() =>
@@ -173,6 +186,10 @@ check(
   fillBoundary(block("boundary", "区", 0, 0, "1"), [], 19, 22).grid,
 );
 check("Override", { offset: { x: "1", y: 0 } }, false);
+check("Override", { disabled: true, tags: ["media", "obstructed"] });
+check("Override", { tags: ["dup", "dup"] }, false);
+check("Plan", { ...plan, disabledSeatColor: "#cbd5e1" });
+check("Plan", { ...plan, disabledSeatColor: "red" }, false);
 check(
   "Block",
   block("rows", "曲线", 0, 0, "b", {

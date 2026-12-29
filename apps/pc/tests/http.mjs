@@ -19,7 +19,15 @@ try {
     calls.push(r);
     if (r.method() === "GET")
       return route.fulfill({ json: { items: [], nextCursor: null } });
-    return route.fulfill({ json: { ...r.postDataJSON(), revision: 1 } });
+    const payload = r.postDataJSON();
+    return route.fulfill({
+      json: {
+        plan: payload.plan,
+        draftRevision: 1,
+        latestVersionNo: 0,
+        versions: [],
+      },
+    });
   });
   await page.goto(server.resolvedUrls.local[0]);
   await page.getByText(/未取得登录凭据/).waitFor();
@@ -41,7 +49,8 @@ try {
   );
   assert.equal(calls[1].headers().authorization, "Bearer fixture");
   assert.equal(calls[1].postDataJSON().plan.name, "HTTP 联调");
-  assert.equal(calls[1].postDataJSON().revision, 0);
+  assert.equal(calls[1].postDataJSON().draftRevision, 0);
+  assert.equal(calls[1].postDataJSON().bindings, undefined);
   assert.deepEqual(
     await page.evaluate(() =>
       Object.keys(localStorage).filter((k) => k.startsWith("ep.")),

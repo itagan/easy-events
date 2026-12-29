@@ -8,17 +8,13 @@ import { ApiError } from "../errors";
 export const controlRoute = new Hono();
 
 /**
- * 组装场次售控接口所需的完整库存、预留原因与锁座过期时间载荷。
- *
- * @param conn 数据库连接
- * @param showId 场次唯一 ID
- * @returns 售控快照响应对象
+ * 组装场次售控接口所需的完整库存、预留原因与锁座过期时间载荷（遵循场次快照 disabled 标记）。
  */
 async function buildControlPayload(conn: PoolConnection, showId: string) {
   await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
   await sweepExpiredLocks(conn, showId);
   const [showRows] = await conn.query<RowDataPacket[]>(
-    `SELECT revision, stock_version FROM shows WHERE show_id = ?`,
+    `SELECT show_revision, stock_version FROM shows WHERE show_id = ?`,
     [showId],
   );
   if (!showRows.length) {
@@ -26,7 +22,7 @@ async function buildControlPayload(conn: PoolConnection, showId: string) {
   }
   const ticketRemaining = await remainingTickets(conn, showId);
   const [places] = await conn.query<RowDataPacket[]>(
-    `SELECT place_id, capacity, held, locked, sold, hold_reason
+    `SELECT place_id, capacity, disabled, held, locked, sold, hold_reason
      FROM inventory_places WHERE show_id = ?`,
     [showId],
   );
@@ -45,20 +41,24 @@ async function buildControlPayload(conn: PoolConnection, showId: string) {
   const nowIso = new Date().toISOString();
   return {
     inventory: {
-      revision: Number(showRows[0].revision),
+      revision: Number(showRows[0].show_revision),
       stockVersion: Number(showRows[0].stock_version),
       serverTime: nowIso,
       ticketRemaining,
-      places: places.map((p) => ({
-        placeId: String(p.place_id),
-        held: Number(p.held),
-        locked: Number(p.locked),
-        sold: Number(p.sold),
-        remaining: Math.max(
-          0,
-          Number(p.capacity) - Number(p.held) - Number(p.locked) - Number(p.sold),
-        ),
-      })),
+      places: places.map((p) => {
+        const disabled = Boolean(p.disabled);
+        const cap = Number(p.capacity);
+        const held = Number(p.held);
+        const locked = Number(p.locked);
+        const sold = Number(p.sold);
+        return {
+          placeId: String(p.place_id),
+          held,
+          locked,
+          sold,
+          remaining: disabled ? 0 : Math.max(0, cap - held - locked - sold),
+        };
+      }),
     },
     holds: places
       .filter((p) => Number(p.held) > 0)
@@ -82,6 +82,7 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
   requireAdmin(c);
   const showId = c.req.param("showId");
   const body = (await c.req.json()) as {
+    revision?: number;
     placeIds: string[];
     action: "HOLD" | "RELEASE";
     reason?: string;
@@ -92,11 +93,24 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
 
   const sorted = [...new Set(body.placeIds)].sort();
   const data = await withTx(async (conn) => {
-    await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
+    const [showRows] = await conn.query<RowDataPacket[]>(
+      `SELECT show_revision FROM shows WHERE show_id = ? FOR UPDATE`,
+      [showId],
+    );
+    if (!showRows.length) {
+      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+    }
+    const currentRev = Number(showRows[0].show_revision);
+    if (body.revision !== undefined && Number(body.revision) !== currentRev) {
+      throw new ApiError(409, "REVISION_CONFLICT", "场次配置已更新，请刷新后操作", {
+        currentRevision: currentRev,
+      });
+    }
+
     await sweepExpiredLocks(conn, showId);
     const placeholders = sorted.map(() => "?").join(",");
     const [rows] = await conn.query<RowDataPacket[]>(
-      `SELECT place_id, capacity, held, locked, sold
+      `SELECT place_id, capacity, disabled, held, locked, sold
        FROM inventory_places
        WHERE show_id = ? AND place_id IN (${placeholders})
        ORDER BY place_id ASC
@@ -108,11 +122,17 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
     }
 
     for (const r of rows) {
+      const disabled = Boolean(r.disabled);
       const held = Number(r.held);
       const locked = Number(r.locked);
       const sold = Number(r.sold);
       const cap = Number(r.capacity);
       if (body.action === "HOLD") {
+        if (disabled) {
+          throw new ApiError(409, "SEAT_UNAVAILABLE", "物理禁用座位不可添加运营预留", {
+            placeIds: [String(r.place_id)],
+          });
+        }
         if (held + locked + sold >= cap) {
           throw new ApiError(409, "SEAT_UNAVAILABLE", "所选座位已占用或售出", {
             placeIds: [String(r.place_id)],

@@ -1,9 +1,9 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 // Writers hold the show row and sweep expired locks before calling this.
-// A consumed lock is counted through its order exactly once.
+// Confirmed orders count via normalized order_items; refunded/cancelled orders do not occupy quota.
 /**
- * 在事务连接上统计指定场次各票种已被有效锁座与已成交订单占用的数量。
+ * 在事务连接上统计指定场次各票种已被未过期临时锁座与有效成交订单占用的数量。
  *
  * @param conn 数据库连接
  * @param showId 场次唯一 ID
@@ -11,17 +11,22 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
  */
 export async function ticketUsage(conn: PoolConnection, showId: string) {
   const [rows] = await conn.query<RowDataPacket[]>(
-    `SELECT item.ticket_id, SUM(item.qty) AS used
+    `SELECT purchases.ticket_id, SUM(purchases.qty) AS used
      FROM (
-       SELECT items_json FROM orders WHERE show_id = ?
+       SELECT oi.ticket_id, oi.qty
+       FROM order_items oi
+       JOIN orders o ON o.order_id = oi.order_id
+       WHERE o.show_id = ? AND o.status = 'CONFIRMED'
        UNION ALL
-       SELECT items_json FROM locks WHERE show_id = ? AND consumed = 0
+       SELECT item.ticket_id, item.qty
+       FROM locks l
+       JOIN JSON_TABLE(l.items_json, '$[*]' COLUMNS (
+         ticket_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$.ticketId',
+         qty BIGINT PATH '$.qty'
+       )) AS item
+       WHERE l.show_id = ? AND l.consumed = 0
      ) AS purchases
-     JOIN JSON_TABLE(purchases.items_json, '$[*]' COLUMNS (
-       ticket_id TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$.ticketId',
-       qty BIGINT PATH '$.qty'
-     )) AS item
-     GROUP BY item.ticket_id`,
+     GROUP BY purchases.ticket_id`,
     [showId, showId],
   );
   return new Map(rows.map((row) => [String(row.ticket_id), Number(row.used)]));

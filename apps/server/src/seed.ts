@@ -1,21 +1,26 @@
 import { sample } from "@ep/scenarios/fixtures";
-import { toVenueDocument } from "@itagan/venue-engine";
 import { getPool, withTx } from "./db";
-import { syncShowSnapshot, syncVenuePlaces, type WireShow } from "./repo";
+import {
+  checkedVenueDocument,
+  materializeShowSnapshotInTx,
+  publishPlanVersionInTx,
+  savePlanDraftInTx,
+  type WireShow,
+} from "./repo";
 
 /**
- * 写入本地开发与联调所需的虚构场馆、巡演场次与测试账户种子数据。
+ * 写入本地开发与联调所需的场馆草稿、不可变图纸版本 v1 与绑定场次种子数据。
  */
 async function seed() {
   const plan = sample();
   plan.id = "plan-theater";
   plan.name = "星河剧院 · 演出厅";
-  const doc = toVenueDocument(plan);
+  const doc = checkedVenueDocument(plan);
 
   const bjPlan = sample();
   bjPlan.id = "plan-theater-bj";
   bjPlan.name = "长安大戏院 · 演艺厅";
-  const bjDoc = toVenueDocument(bjPlan);
+  const bjDoc = checkedVenueDocument(bjPlan);
 
   const seriesId = "tour-demo-2026";
   const shows: { planId: string; layout: typeof plan; venueDoc: typeof doc; show: WireShow }[] = [
@@ -112,34 +117,38 @@ async function seed() {
       [seriesId, "《夜色回响》全国巡回音乐会", "多城市巡演 · 跨城绑定独立场馆底图"],
     );
 
-    for (const p of [
-      { id: plan.id, name: plan.name, layout: plan, venueDoc: doc },
-      { id: bjPlan.id, name: bjPlan.name, layout: bjPlan, venueDoc: bjDoc },
-    ]) {
-      await conn.query(
-        `INSERT INTO workspaces (plan_id, name, layout_json, revision)
-         VALUES (?, ?, ?, 1)
-         ON DUPLICATE KEY UPDATE name = VALUES(name)`,
-        [p.id, p.name, JSON.stringify(p.layout)],
+    const versionByPlan = new Map<string, number>();
+    for (const p of [plan, bjPlan]) {
+      const [existing] = await conn.query(
+        `SELECT draft_revision, latest_version_no FROM venue_plans WHERE plan_id = ? FOR UPDATE`,
+        [p.id],
       );
-      await syncVenuePlaces(conn, p.id, p.venueDoc);
+      const rows = existing as { draft_revision: number; latest_version_no: number }[];
+      if (!rows.length) {
+        const saved = await savePlanDraftInTx(conn, p, 0);
+        const ver = await publishPlanVersionInTx(conn, p.id, saved.draftRevision, "初始种子版本");
+        versionByPlan.set(p.id, ver.versionNo);
+      } else {
+        versionByPlan.set(p.id, Math.max(1, Number(rows[0].latest_version_no)));
+      }
     }
 
     for (const entry of shows) {
-      await syncShowSnapshot(
-        conn,
-        entry.show.id,
-        entry.planId,
-        entry.layout,
-        entry.venueDoc,
-        entry.show,
-        1,
-        { isSeed: true },
-      );
+      await materializeShowSnapshotInTx(conn, {
+        showId: entry.show.id,
+        planId: entry.planId,
+        planVersion: versionByPlan.get(entry.planId) ?? 1,
+        status: "ON_SALE",
+        map: entry.layout,
+        doc: entry.venueDoc,
+        show: entry.show,
+        showRevision: 1,
+        isCreate: true,
+      });
     }
   });
 
-  console.log(`Seeded series ${seriesId} with ${shows.length} shows across 2 plans.`);
+  console.log(`Seeded series ${seriesId} with ${shows.length} shows bound to published plan versions.`);
   await getPool().end();
 }
 

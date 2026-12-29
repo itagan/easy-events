@@ -27,7 +27,15 @@ import {
   type Show,
 } from "./sales";
 
-export type Binding = { custom?: boolean; show: Show; map: Plan };
+export type Binding = {
+  planId?: string;
+  planVersion?: number;
+  showRevision?: number;
+  status?: "DRAFT" | "ON_SALE" | "PAUSED" | "CLOSED";
+  persisted?: boolean;
+  show: Show;
+  map: Plan;
+};
 export type Hold = { reason: string; at: number };
 export type Lock = {
   channel?: "BUYER" | "COUNTER";
@@ -135,6 +143,8 @@ export function conflicts(
     return "超过场次限购";
   const counts = new Map<string, number>();
   for (const { place: p, qty } of cart) {
+    if (p.disabled)
+      return p.area + " · " + p.section + " " + p.label + " 已物理禁用，不可选";
     const total = (counts.get(p.id) || 0) + qty;
     counts.set(p.id, total);
     if (total + (used.seats.get(p.id) || 0) > p.capacity)
@@ -168,8 +178,11 @@ export function reserve(
   ids: string[],
   reason: string,
   release: boolean,
+  disabledIds?: ReadonlySet<string>,
 ) {
   if (!ids.length) throw Error("请先选择座位");
+  if (!release && disabledIds && ids.some((id) => disabledIds.has(id)))
+    throw Error("物理禁用座位不可添加运营预留");
 
   const used = usage(stock);
   if (ids.some((id) => (release ? !stock.holds[id] : used.seats.has(id))))
@@ -200,6 +213,7 @@ export function orphanSeat(
     (p) =>
       !whole.has(p.id) &&
       !p.standing &&
+      !p.disabled &&
       !p.accessible &&
       !p.companion &&
       !occupied.has(p.id) &&
@@ -433,6 +447,7 @@ export function relocate(
     !q ||
     p.standing ||
     q.standing ||
+    q.disabled ||
     p.band !== q.band ||
     p.accessible !== q.accessible ||
     p.companion !== q.companion ||

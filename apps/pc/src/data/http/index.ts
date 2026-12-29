@@ -1,26 +1,35 @@
 import { clone, validate } from "@itagan/venue-engine/core";
 import { uid } from "@itagan/venue-engine/layout";
 import { type Plan } from "@itagan/venue-engine";
-import { validateShow } from "../../tickets/sales";
-import { DataError, type DataApi, type Workspace } from "../types";
+import { newShow, validateShow } from "../../tickets/sales";
+import {
+  type DataApi,
+  type PlanState,
+  type PlanVersionInfo,
+  type ShowRecord,
+  type ShowWorkspace,
+} from "../types";
 import {
   createEndpoints,
+  HttpError,
   invalid,
   type HttpOptions,
   type Schema,
 } from "./client";
-import { fromShow, toShow, type VenueClock } from "./mapping";
+import {
+  fromShow,
+  toCreateShowRequest,
+  toPlanDraftRequest,
+  toUpdateShowRequest,
+  type VenueClock,
+} from "./mapping";
 import { createStockApi } from "./stock";
 
-type Wire = Schema["Workspace"];
 /** 浏览器当前本地时区标识 */
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
  * 构造场馆时钟转换器（`datetime-local` 表单与售卖窗口均采用浏览器本地时钟）。
- *
- * @param zone IANA 时区名称
- * @returns 编解码时钟对象
  */
 function clock(zone = localZone): VenueClock {
   return {
@@ -36,152 +45,134 @@ function clock(zone = localZone): VenueClock {
     },
   };
 }
+
 /**
- * 将服务端工作区快照解包为 PC 内部 `Workspace` 结构；若尚无场次则初始化默认空场次。
- *
- * @param plan 基准座位图方案
- * @param wire 服务端返回的工作区数据
- * @returns PC 内部工作区对象
+ * 校验服务端返回的 `PlanDraft` 结构与 ID 一致性。
  */
-function unpack(plan: Plan, wire?: Wire): Workspace {
-  if (!wire?.bindings.length)
-    return {
-      revision: null,
-      bindings: [
-        {
-          map: clone(plan),
-          show: {
-            id: uid(),
-            name: "场次 1",
-            tickets: [],
-            limit: null,
-            links: Object.fromEntries(plan.bands.map((b) => [b.id, {}])),
-          },
-        },
-      ],
-    };
-  return {
-    revision: String(wire.revision),
-    bindings: wire.bindings.map(({ show, ...rest }) => {
-      const decoded = fromShow(show, clock(show.timeZone));
-      for (const band of rest.map.bands) decoded.links[band.id] ??= {};
-      return { ...clone(rest), show: decoded };
-    }),
-  };
-}
-/**
- * 校验服务端返回的工作区响应结构与 ID 一致性。
- *
- * @param wire 待校验的工作区响应
- * @param id 期望的座位图 ID
- * @returns 校验通过后的原始对象
- */
-function checked(wire: Wire, id: string) {
+function checkedDraft(wire: Schema["PlanDraft"], id: string): PlanState {
   if (
     !id ||
-    wire.plan?.id !== id ||
+    wire?.plan?.id !== id ||
     !wire.plan.areas?.length ||
     !wire.plan.bands?.length ||
-    !Number.isSafeInteger(wire.revision) ||
-    wire.revision < 1 ||
-    !Array.isArray(wire.bindings) ||
-    wire.bindings.some(
-      (b) =>
-        b.map?.id !== id ||
-        !b.show?.id ||
-        !Array.isArray(b.show.tickets) ||
-        !b.show.linksCents,
-    )
-  )
+    !Number.isSafeInteger(wire.draftRevision) ||
+    wire.draftRevision < 1 ||
+    !Number.isSafeInteger(wire.latestVersionNo) ||
+    wire.latestVersionNo < 0 ||
+    !Array.isArray(wire.versions)
+  ) {
     invalid();
-  return wire;
+  }
+  return {
+    plan: clone(wire.plan as unknown as Plan),
+    draftRevision: wire.draftRevision,
+    latestVersionNo: wire.latestVersionNo,
+    versions: wire.versions.map((v) => ({
+      planId: v.planId,
+      versionNo: v.versionNo,
+      ...(v.label ? { label: v.label } : {}),
+      seatCount: v.seatCount,
+      standingCapacity: v.standingCapacity,
+      disabledCount: v.disabledCount,
+      createdAt: v.createdAt,
+    })),
+  };
 }
+
 /**
- * 创建面向真实后端 REST API 的 PC `DataApi` 适配器。
- *
- * @param options API 基址、鉴权 Token 提供器与超时配置
- * @returns `http` 模式的数据访问实例
+ * 校验并将协议层 `ShowDetail` 转换为 PC 内部 `ShowRecord`。
+ */
+function unpackShowDetail(
+  detail: Schema["ShowDetail"],
+  expectedPlanId: string,
+  zones?: Map<string, string>,
+): ShowRecord {
+  if (
+    !detail?.showId ||
+    detail.planId !== expectedPlanId ||
+    !Number.isSafeInteger(detail.planVersion) ||
+    detail.planVersion < 1 ||
+    !Number.isSafeInteger(detail.showRevision) ||
+    detail.showRevision < 1 ||
+    !detail.map?.areas?.length ||
+    !detail.show?.id ||
+    !Array.isArray(detail.show.tickets) ||
+    !detail.show.linksCents
+  ) {
+    invalid();
+  }
+  const zone = detail.show.timeZone || zones?.get(detail.showId) || localZone;
+  zones?.set(detail.showId, zone);
+  const map = clone(detail.map as unknown as Plan);
+  const decoded = fromShow(detail.show, clock(zone));
+  for (const band of map.bands) decoded.links[band.id] ??= {};
+  return {
+    planId: detail.planId,
+    planVersion: detail.planVersion,
+    showRevision: detail.showRevision,
+    status: detail.status,
+    persisted: true,
+    map,
+    show: decoded,
+  };
+}
+
+/**
+ * 创建面向三层解耦 REST API 的 PC `DataApi` 适配器。
+ * - `savePlan` 仅保存设计草稿，完全不触发场次与库存请求；
+ * - `publishPlanVersion` 将草稿冻结为不可变 `versionNo`；
+ * - `saveShows` / `applyVersionToShow` 独立按场次管理配价与版本切换。
  */
 export function createHttpApi(options: HttpOptions): DataApi {
   const api = createEndpoints(options);
-  let cache = new Map<string, Wire>();
+  let draftCache = new Map<string, PlanState>();
+  const showZones = new Map<string, string>();
+  const showRevisionCache = new Map<string, number>();
 
-  /**
-   * 返回当前缓存中的全部座位图方案副本。
-   */
-  function plans() {
-    return Array.from(cache.values(), (w) => clone(w.plan));
+  /** 返回当前缓存中的全部设计草稿副本。 */
+  function cachedPlans(): Plan[] {
+    return Array.from(draftCache.values(), (s) => clone(s.plan));
   }
 
-  /**
-   * 校验并保存座位图及可选场次工作区，成功后更新本地缓存版本。
-   *
-   * @param plan 座位图方案
-   * @param workspace 可选场次工作区
-   * @returns 服务端返回的最新工作区快照
-   */
-  async function save(plan: Plan, workspace?: Workspace) {
-    const before = cache.get(plan.id);
+  /** 保存单个设计草稿并更新缓存。 */
+  async function persistDraft(plan: Plan): Promise<PlanState> {
     const issue = validate(plan);
     if (issue) throw Error(issue);
-    let bindings = before?.bindings ?? [];
-    if (workspace) {
-      if (
-        workspace.revision !==
-        (bindings.length ? String(before?.revision) : null)
-      )
-        throw new DataError(
-          "REVISION_CONFLICT",
-          "配置已变化，请重新打开票务页面",
-        );
-      const zones = new Map(bindings.map((b) => [b.show.id, b.show.timeZone]));
-      const ids = new Set(workspace.bindings.map((b) => b.show.id));
-      if (
-        ids.size !== workspace.bindings.length ||
-        bindings.some((b) => !ids.has(b.show.id))
-      )
-        throw Error("场次重复或遗漏");
-      bindings = workspace.bindings.map(({ show, ...rest }) => {
-        const issue = validateShow(show) || validate(rest.map);
-        if (issue || rest.map.id !== plan.id)
-          throw Error(issue || "座位图不匹配");
-        return { ...rest, show: toShow(show, clock(zones.get(show.id))) };
-      });
-    }
-    const revision = before?.revision ?? 0;
-    const saved = checked(
-      await api.saveWorkspace({ plan, bindings, revision }),
+    const prev = draftCache.get(plan.id);
+    const baseRevision = prev?.draftRevision ?? 0;
+    const wire = await api.savePlanDraft(
       plan.id,
+      toPlanDraftRequest(plan, baseRevision),
     );
-    if (saved.revision <= revision) invalid();
-    cache = new Map([
-      [plan.id, saved],
-      ...Array.from(cache).filter(([id]) => id !== plan.id),
+    const state = checkedDraft(wire, plan.id);
+    if (state.draftRevision <= baseRevision) invalid();
+    draftCache = new Map([
+      [plan.id, state],
+      ...Array.from(draftCache).filter(([id]) => id !== plan.id),
     ]);
-    return saved;
+    return state;
   }
+
   return {
     mode: "http",
+
     async listPlans() {
       const summaries = await api.listPlans();
-      const rows: Wire[] = [];
+      const rows: PlanState[] = [];
       let next = 0;
-      /**
-       * 并发拉取队列中剩余座位图的完整工作区详情。
-       */
       async function worker() {
         while (next < summaries.length) {
-          const index = next++,
-            id = summaries[index]?.id;
+          const index = next++;
+          const id = summaries[index]?.id;
           if (!id) invalid();
-          rows[index] = checked(await api.getWorkspace(id), id);
+          rows[index] = checkedDraft(await api.getPlanDraft(id), id);
         }
       }
       await Promise.all(
         Array.from({ length: Math.min(4, summaries.length) }, worker),
       );
-      cache = new Map(rows.map((w) => [w.plan.id, w]));
-      if (!cache.size)
+      draftCache = new Map(rows.map((s) => [s.plan.id, s]));
+      if (!draftCache.size) {
         return [
           {
             id: uid(),
@@ -192,24 +183,203 @@ export function createHttpApi(options: HttpOptions): DataApi {
             bands: [{ id: uid(), name: "标准席", color: "#248d86" }],
           },
         ];
-      return plans();
+      }
+      return cachedPlans();
     },
-    async getWorkspace(plan) {
-      return unpack(plan, cache.get(plan.id));
+
+    async getPlanState(plan) {
+      try {
+        const fresh = checkedDraft(await api.getPlanDraft(plan.id), plan.id);
+        draftCache.set(plan.id, fresh);
+        return clone(fresh);
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 404) {
+          return {
+            plan: clone(plan),
+            draftRevision: 0,
+            latestVersionNo: 0,
+            versions: [],
+          };
+        }
+        throw e;
+      }
     },
+
     async savePlan(plan) {
-      await save(plan);
-      return plans();
+      await persistDraft(plan);
+      return cachedPlans();
     },
-    async saveWorkspace(plan, workspace) {
-      const saved = await save(plan, workspace);
-      return { plans: plans(), workspace: unpack(saved.plan, saved) };
+
+    async publishPlanVersion(plan, label) {
+      let state = draftCache.get(plan.id);
+      if (
+        !state ||
+        state.draftRevision === 0 ||
+        JSON.stringify(state.plan) !== JSON.stringify(plan)
+      ) {
+        state = await persistDraft(plan);
+      }
+      const ver = await api.publishPlanVersion(plan.id, {
+        draftRevision: state.draftRevision,
+        ...(label?.trim() ? { label: label.trim() } : {}),
+      });
+      if (
+        !ver ||
+        ver.planId !== plan.id ||
+        !Number.isSafeInteger(ver.versionNo) ||
+        ver.versionNo <= state.latestVersionNo
+      ) {
+        invalid();
+      }
+      const versionInfo: PlanVersionInfo = {
+        planId: ver.planId,
+        versionNo: ver.versionNo,
+        ...(ver.label ? { label: ver.label } : {}),
+        seatCount: ver.seatCount,
+        standingCapacity: ver.standingCapacity,
+        disabledCount: ver.disabledCount,
+        createdAt: ver.createdAt,
+      };
+      const updatedState: PlanState = {
+        ...state,
+        latestVersionNo: ver.versionNo,
+        versions: [
+          versionInfo,
+          ...state.versions.filter((v) => v.versionNo !== ver.versionNo),
+        ],
+      };
+      draftCache.set(plan.id, updatedState);
+      return {
+        plans: cachedPlans(),
+        state: clone(updatedState),
+        version: clone(versionInfo),
+      };
     },
+
+    async getShowWorkspace(plan) {
+      const planState = await this.getPlanState(plan);
+      if (planState.draftRevision === 0) {
+        return {
+          planState,
+          shows: [
+            {
+              planId: plan.id,
+              planVersion: 1,
+              showRevision: 0,
+              status: "ON_SALE",
+              persisted: false,
+              map: clone(plan),
+              show: newShow(plan, 0),
+            },
+          ],
+        };
+      }
+      const summaries = await api.listShows(plan.id);
+      if (!summaries.length) {
+        let baseMap = clone(planState.plan);
+        const baseVer = planState.latestVersionNo || 1;
+        if (planState.latestVersionNo > 0) {
+          const verDetail = await api.getPlanVersion(
+            plan.id,
+            planState.latestVersionNo,
+          );
+          baseMap = clone(verDetail.plan as unknown as Plan);
+        }
+        return {
+          planState,
+          shows: [
+            {
+              planId: plan.id,
+              planVersion: baseVer,
+              showRevision: 0,
+              status: "ON_SALE",
+              persisted: false,
+              map: baseMap,
+              show: newShow(baseMap, 0),
+            },
+          ],
+        };
+      }
+
+      const details = await Promise.all(
+        summaries.map((s) => api.getShow(s.id)),
+      );
+      const shows = details.map((d) => {
+        const rec = unpackShowDetail(d, plan.id, showZones);
+        showRevisionCache.set(rec.show.id, rec.showRevision);
+        return rec;
+      });
+      return { planState, shows };
+    },
+
+    async saveShows(plan, shows, options) {
+      let planState = draftCache.get(plan.id) ?? (await this.getPlanState(plan));
+      // 若包含全新待创建场次且母图尚未发布过任何版本，则先将当前设计草稿保存并定版 v1
+      const hasNewShow = shows.some((s) => !s.persisted);
+      if (hasNewShow && planState.latestVersionNo === 0) {
+        const published = await this.publishPlanVersion(plan, "初始发布版本");
+        planState = published.state;
+      }
+
+      const savedShows: ShowRecord[] = [];
+      for (const rec of shows) {
+        const issue = validateShow(rec.show, rec.map) || validate(rec.map);
+        if (issue) throw Error(issue);
+        const zone = showZones.get(rec.show.id) || localZone;
+        if (!rec.persisted) {
+          const targetVersion =
+            rec.planVersion >= 1 && rec.planVersion <= planState.latestVersionNo
+              ? rec.planVersion
+              : planState.latestVersionNo;
+          const created = await api.createShow(
+            toCreateShowRequest(
+              plan.id,
+              targetVersion,
+              rec.show,
+              clock(zone),
+              {
+                status: rec.status || "ON_SALE",
+                holdTags: options?.holdTags,
+              },
+            ),
+          );
+          const unpacked = unpackShowDetail(created, plan.id, showZones);
+          showRevisionCache.set(unpacked.show.id, unpacked.showRevision);
+          savedShows.push(unpacked);
+        } else {
+          const updated = await api.updateShow(
+            rec.show.id,
+            toUpdateShowRequest(
+              rec.show,
+              rec.showRevision,
+              clock(zone),
+              rec.status,
+            ),
+          );
+          const unpacked = unpackShowDetail(updated, plan.id, showZones);
+          showRevisionCache.set(unpacked.show.id, unpacked.showRevision);
+          savedShows.push(unpacked);
+        }
+      }
+      return { planState: clone(planState), shows: savedShows };
+    },
+
+    async applyVersionToShow(planId, showId, input) {
+      const report = await api.applyShowVersion(showId, input);
+      if (!report.applied) {
+        return { report };
+      }
+      const detail = await api.getShow(showId);
+      const show = unpackShowDetail(detail, planId, showZones);
+      showRevisionCache.set(showId, show.showRevision);
+      return { report, show };
+    },
+
     forShow(binding, scope) {
-      const wire = cache.get(binding.map.id);
-      const revision = wire?.bindings.some((b) => b.show.id === binding.show.id)
-        ? wire.revision
-        : 0;
+      const revision =
+        binding.showRevision ??
+        showRevisionCache.get(binding.show.id) ??
+        0;
       return createStockApi(
         api.show(binding.show.id),
         binding,

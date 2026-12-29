@@ -60,8 +60,8 @@ try {
   }
   await shot("ticket-compact");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await click("保存图与票务");
-  await page.getByText("座位图与场次配置已保存到本机").waitFor();
+  await click("保存场次票务");
+  await page.getByText("场次票务配置已保存到本机").waitFor();
   await shot("ticket-settings");
   await click("观众试选");
   await page.waitForSelector(".mapHost canvas");
@@ -110,6 +110,7 @@ try {
   await click("完成");
   await click("关联票务");
   await click("同步当前座位图");
+  await page.getByText(/已将座位图版本 v\d+ 应用到本场/).waitFor();
   assert.match(await page.locator(".zone").first().innerText(), /贵宾席/);
   await selectEp(page, "studio-show-select", { index: 1 });
   assert.match(await page.locator(".zone").first().innerText(), /标准席/);

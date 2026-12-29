@@ -35,8 +35,8 @@ const select = (p, i) => selectEp(p, "studio-show-select", { index: i });
 try {
   await open(first);
   await setEpCheckbox(first, "避免留下单个空座", true);
-  await click(first, "保存图与票务");
-  await text(first, "座位图与场次配置已保存到本机");
+  await click(first, "保存场次票务");
+  await text(first, "场次票务配置已保存到本机");
   await click(first, "场次售控");
   await first.waitForSelector(".stageHost canvas");
   const map = await first.locator(".stageHost canvas").boundingBox();

@@ -8,7 +8,12 @@ import {
   type StateFactory,
   type Cell,
 } from "@itagan/venue-engine/core";
-import { useData, DataError, type Workspace } from "./data";
+import {
+  useData,
+  DataError,
+  type PlanState,
+  type PlanVersionInfo,
+} from "./data";
 import { BLOCK_KIND_NAMES } from "./components/EditorToolbarLayout/constant";
 import { confirmAction } from "./utils/confirm";
 export {
@@ -21,7 +26,7 @@ export type VueBindings<T> = {
   [K in keyof T]: T[K] extends Cell<infer V> ? Ref<V> : T[K];
 };
 /**
- * 创建 PC 编辑器响应式状态容器，封装场馆内核、图库管理、并发保存与票务联动。
+ * 创建独立座位设计器响应式状态容器（仅负责画布编辑、图库草稿保存与不可变版本定版，与场次/订单彻底解耦）。
  */
 export function editor(
   initial: Plan[],
@@ -37,9 +42,7 @@ export function editor(
     message = ref("");
   let timer = 0;
   /**
-   * 显示临时状态提示并在 2.8 秒后自动清空。
-   *
-   * @param s 提示消息文本
+   * 显示临时状态提示并在 3 秒后自动清空。
    */
   function notify(s: string) {
     message.value = s;
@@ -59,9 +62,6 @@ export function editor(
   });
   /**
    * 打开指定座位图或模板并重置编辑器当前工作状态。
-   *
-   * @param p 目标座位图对象
-   * @param fresh 是否作为全新未保存草稿打开
    */
   function open(p: Plan, fresh = false) {
     conflict.value = false;
@@ -77,8 +77,6 @@ export function editor(
   }
   /**
    * 创建空白座位图或基于已有图克隆副本。
-   *
-   * @param copy 可选的源座位图
    */
   function create(copy?: Plan) {
     const p = clone(copy || plan.value);
@@ -89,12 +87,9 @@ export function editor(
     open(p, true);
   }
   /**
-   * 统一执行座位图与可选工作区的并发安全持久化保存。
-   *
-   * @param asCopy 是否另存为新图
-   * @param workspace 可选的关联票务工作区数据
+   * 保存纯座位图草稿（不触发任何场次更新或库存占用检查）。
    */
-  async function persist(asCopy: boolean, workspace?: Workspace) {
+  async function persist(asCopy: boolean) {
     if (saving.value) throw Error("正在保存，请稍后重试");
     const error = validate(plan.value);
     if (error) throw Error(error);
@@ -109,18 +104,14 @@ export function editor(
     if (asCopy) next.id = uid();
     saving.value = true;
     try {
-      const result = workspace
-        ? await api.saveWorkspace(next, workspace)
-        : { plans: await api.savePlan(next) };
-      library.value = result.plans;
+      const plans = await api.savePlan(next);
+      library.value = plans;
       if (plan.value === editing) {
         if (asCopy) open(next);
         conflict.value = false;
         if (!asCopy) core.markSaved(savePoint);
-        if (!workspace)
-          notify(api.mode === "http" ? "已保存到服务器" : "已保存到本机浏览器");
+        notify(api.mode === "http" ? "已保存到服务器" : "已保存到本机浏览器");
       }
-      return "workspace" in result ? result.workspace : undefined;
     } catch (e) {
       if (
         e instanceof DataError &&
@@ -135,8 +126,6 @@ export function editor(
   }
   /**
    * 保存当前编辑器中的座位图草稿或另存为副本。
-   *
-   * @param asCopy 是否另存为新图
    */
   async function saveEditor(asCopy: boolean) {
     try {
@@ -146,29 +135,57 @@ export function editor(
     }
   }
   /**
-   * 原子保存座位图及关联票务工作区并返回最新服务端/本地快照。
-   *
-   * @param workspace 待保存的票务工作区
-   * @returns 持久化后的最新工作区
+   * 将当前座位图草稿保存并定版为不可变座位图版本（`v1, v2...`），供场次绑定或切换。
    */
-  async function saveWorkspace(workspace: Workspace): Promise<Workspace> {
-    const saved = await persist(false, workspace);
-    if (!saved) throw Error("未能保存场次");
-    return saved;
+  async function publishVersion(
+    label?: string,
+  ): Promise<{ state: PlanState; version: PlanVersionInfo }> {
+    if (saving.value) throw Error("正在保存，请稍后重试");
+    const error = validate(plan.value);
+    if (error) throw Error(error);
+    const editing = plan.value;
+    const savePoint = core.captureSavePoint();
+    const next = clone(editing);
+    saving.value = true;
+    try {
+      const result = await api.publishPlanVersion(next, label);
+      library.value = result.plans;
+      if (plan.value === editing) {
+        conflict.value = false;
+        core.markSaved(savePoint);
+      }
+      return { state: result.state, version: result.version };
+    } catch (e) {
+      if (
+        e instanceof DataError &&
+        (e.code === "PLAN_CONFLICT" || e.code === "REVISION_CONFLICT") &&
+        plan.value === editing
+      )
+        conflict.value = true;
+      throw e;
+    } finally {
+      saving.value = false;
+    }
   }
   return {
     ...(core as VueBindings<typeof core>),
     /** 展开对象会读取访问器，必须继续透传当前编辑修订、编辑基准和变化范围。 */
-    get geometryRevision() { return core.geometryRevision; },
-    get editBase() { return core.editBase; },
-    get lastChange() { return core.lastChange; },
+    get geometryRevision() {
+      return core.geometryRevision;
+    },
+    get editBase() {
+      return core.editBase;
+    },
+    get lastChange() {
+      return core.lastChange;
+    },
     open,
     dropArea,
     conflict,
     save: () => saveEditor(false),
     saveCopy: () => saveEditor(true),
+    publishVersion,
     saving,
-    saveWorkspace,
     create,
     library,
     menu,

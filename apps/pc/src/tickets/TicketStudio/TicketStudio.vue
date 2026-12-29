@@ -16,16 +16,19 @@ import "element-plus/es/components/input-number/style/css";
 import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
 import { confirmAction } from "../../utils/confirm";
-import { useData } from "../../data";
-const remote = useData().mode === "http";
+import {
+  useData,
+  type ApplyVersionReport,
+  type PlanState,
+  type PlanVersionInfo,
+  type ShowRecord,
+  type ShowWorkspace,
+} from "../../data";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { Plus, ArrowLeft, Armchair, Save, CalendarRange } from "@lucide/vue";
 import { type Plan } from "@itagan/venue-engine";
 import { uid } from "@itagan/venue-engine/layout";
 import { clone, validate } from "@itagan/venue-engine/core";
-import App from "../../App.vue";
-import type { Workspace } from "../../data";
-const editing = ref(false);
 import GroupSales from "../GroupSales/GroupSales.vue";
 import Buyer from "../Buyer/Buyer.vue";
 import PreflightCard from "./components/PreflightCard/PreflightCard.vue";
@@ -42,43 +45,50 @@ import {
   validateShow,
   money,
 } from "../sales";
-const props = defineProps<{
-  plan: Plan;
-  workspace: Workspace;
-  saveWorkspace: (next: Workspace) => Promise<Workspace>;
-}>();
-const emit = defineEmits<{ (e: "close"): void }>();
 import Control from "../Control/Control.vue";
 import { inspectShow } from "../preflight";
-import type { Binding } from "../stock";
+
+const api = useData();
+const remote = api.mode === "http";
+
+const props = defineProps<{
+  plan: Plan;
+  workspace: ShowWorkspace;
+  publishVersion: (
+    label?: string,
+  ) => Promise<{ state: PlanState; version: PlanVersionInfo }>;
+}>();
+const emit = defineEmits<{ (e: "close"): void }>();
+
 const counter = ref(false);
 const control = ref(false),
   preferred = ref("");
 
 const saving = ref(false);
 const saveError = ref("");
-const revision = ref(props.workspace.revision);
-const records = ref<Binding[]>(clone(props.workspace.bindings));
-const savedRecords = ref<Binding[]>(
-  revision.value === null ? [] : clone(props.workspace.bindings),
+const planState = ref<PlanState>(clone(props.workspace.planState));
+const records = ref<ShowRecord[]>(clone(props.workspace.shows));
+const savedRecords = ref<ShowRecord[]>(
+  props.workspace.shows.some((s) => s.persisted)
+    ? clone(props.workspace.shows)
+    : [],
 );
+const dryRunReport = ref<ApplyVersionReport | null>(null);
 const index = ref(0),
   preview = ref(false),
   batchOpen = ref(false),
   message = ref("");
 const buyer = ref<InstanceType<typeof Buyer>>();
+
 /**
  * 切换到指定索引的场次配置。
- *
- * @param next 目标场次索引
  */
 function switchShow(next: number) {
   changeShow(next);
 }
+
 /**
- * 在切换场次前处理未保存变更确认。
- *
- * @param next 目标场次索引
+ * 在切换场次前处理未保存试选确认。
  */
 async function changeShow(next: number) {
   if (next === index.value) return;
@@ -90,9 +100,11 @@ async function changeShow(next: number) {
     return;
   }
   index.value = next;
+  dryRunReport.value = null;
   message.value = "";
 }
-// Operate on the last saved snapshot, even when edits are pending in the configuration tab.
+
+// 售控与现场售票操作已持久化的场次生效快照，不受未保存表单修改干扰。
 const source = computed(() =>
   control.value || counter.value ? savedRecords.value : records.value,
 );
@@ -119,21 +131,21 @@ const days = computed(() =>
 const binding = computed(() => source.value[index.value]);
 const shared = computed(
   () =>
+    !!savedRecords.value[index.value] &&
     JSON.stringify(savedRecords.value[index.value]) ===
-    JSON.stringify(binding.value),
+      JSON.stringify(binding.value),
 );
 const show = computed(() => binding.value.show);
 const map = computed(() => binding.value.map);
+
 /**
- * 将场次绑定列表序列化为稳定 JSON 字符串，用于脏数据对比。
- *
- * @param list 场次与地图绑定数组
- * @returns 序列化后的字符串
+ * 将场次列表序列化为稳定 JSON 字符串，用于脏数据检测。
  */
-function serializeBindings(list: readonly Binding[]): string {
+function serializeRecords(list: readonly ShowRecord[]): string {
   return JSON.stringify(
     list.map((b) => ({
-      ...b,
+      planVersion: b.planVersion,
+      status: b.status,
       show: {
         ...b.show,
         preventSingles: !!b.show.preventSingles,
@@ -142,12 +154,15 @@ function serializeBindings(list: readonly Binding[]): string {
     })),
   );
 }
-const saved = ref(serializeBindings(records.value));
-const dirty = computed(() => saved.value !== serializeBindings(records.value));
+const saved = ref(serializeRecords(records.value));
+const dirty = computed(() => saved.value !== serializeRecords(records.value));
 const showAllFindings = ref(false);
+
+/** 当前设计器草稿与本场生效座位图版本之间是否存在差异 */
 const stale = computed(
   () => JSON.stringify(props.plan) !== JSON.stringify(map.value),
 );
+
 const stats = computed(() => {
   const counts: Record<string, number> = {},
     standing: Record<string, number> = {};
@@ -171,7 +186,8 @@ const preflight = computed(() => {
   let total = 0;
   let maxRevenue = 0;
   for (const b of map.value.bands) {
-    const cap = (stats.value.counts[b.id] || 0) + (stats.value.standing[b.id] || 0);
+    const cap =
+      (stats.value.counts[b.id] || 0) + (stats.value.standing[b.id] || 0);
     total += cap;
     const opts = priceOptions(show.value, b.id);
     if (opts.length) {
@@ -199,55 +215,120 @@ const preflight = computed(() => {
   };
 });
 const mapError = computed(() => validate(map.value));
-const issue = computed(() => validateShow(show.value,map.value) || mapError.value);
+const issue = computed(
+  () => validateShow(show.value, map.value) || mapError.value,
+);
+
 /**
- * 从工作区接口重新同步最新场次与库存数据。
+ * 将设计器当前草稿定版为新版本（若与最新版本不同）并应用到当前场次（含服务端/Mock 占用门禁校验）。
  */
 async function sync() {
-  if (
-    binding.value.custom &&
-    !(await confirmAction(
-      "用当前座位图覆盖本场副本？本场独立编辑的布局将被替换。",
-    ))
-  )
-    return;
-  applyMap(props.plan);
+  if (saving.value) return;
+  saving.value = true;
+  saveError.value = "";
+  dryRunReport.value = null;
+  try {
+    // 1. 若尚未定版或当前编辑器草稿有新改动，先在设计域生成不可变新版本
+    let targetVersionNo = planState.value.latestVersionNo;
+    if (targetVersionNo === 0 || stale.value) {
+      const published = await props.publishVersion("场次同步定版");
+      planState.value = published.state;
+      targetVersionNo = published.version.versionNo;
+    }
+
+    const current = records.value[index.value];
+    if (!current.persisted) {
+      // 尚未落盘的新场次直接切换绑定指针与快照
+      current.planVersion = targetVersionNo;
+      current.map = clone(props.plan);
+      const links = current.show.links;
+      current.show.links = Object.fromEntries(
+        props.plan.bands.map((b) => [b.id, links[b.id] || {}]),
+      );
+      message.value = `已绑定座位图版本 v${targetVersionNo}，请保存场次配置`;
+      return;
+    }
+
+    // 2. 已发布场次在单场次事务内执行冲突门禁并原子切换交易席位快照（冲突时服务端/Mock 自动拦截且不污染草稿与版本）
+    const applied = await api.applyVersionToShow(
+      props.plan.id,
+      current.show.id,
+      {
+        planVersion: targetVersionNo,
+        expectedShowRevision: current.showRevision,
+      },
+    );
+    dryRunReport.value = applied.report;
+    if (applied.show) {
+      records.value[index.value] = clone(applied.show);
+      const savedIdx = savedRecords.value.findIndex(
+        (s) => s.show.id === applied.show!.show.id,
+      );
+      if (savedIdx >= 0) savedRecords.value[savedIdx] = clone(applied.show);
+      saved.value = serializeRecords(records.value);
+    }
+    message.value = `已将座位图版本 v${targetVersionNo} 应用到本场`;
+  } catch (e) {
+    saveError.value = (e as Error).message;
+    message.value = saveError.value;
+  } finally {
+    saving.value = false;
+  }
 }
+
 /**
- * 将编辑器返回的新座位图快照应用到当前场次。
- *
- * @param next 新的 Plan 快照
+ * 仅预检将最新已定版图纸应用到当前场次的影响与冲突，不实际修改场次快照。
  */
-function applyMap(next: Plan) {
-  binding.value.custom = editing.value;
-  editing.value = false;
-  binding.value.map = clone(next);
-  const links = show.value.links;
-  show.value.links = Object.fromEntries(
-    next.bands.map((b) => [b.id, links[b.id] || {}]),
-  );
-  message.value = "已更新当前场次，请检查新增价位区后保存";
+async function previewVersionImpact() {
+  const current = records.value[index.value];
+  if (!current.persisted || saving.value) return;
+  saving.value = true;
+  saveError.value = "";
+  try {
+    let targetVersionNo = planState.value.latestVersionNo;
+    if (targetVersionNo === 0 || stale.value) {
+      const published = await props.publishVersion("预检自动定版");
+      planState.value = published.state;
+      targetVersionNo = published.version.versionNo;
+    }
+    const res = await api.applyVersionToShow(props.plan.id, current.show.id, {
+      planVersion: targetVersionNo,
+      expectedShowRevision: current.showRevision,
+      dryRun: true,
+    });
+    dryRunReport.value = res.report;
+    message.value = res.report.canApply
+      ? `版本 v${targetVersionNo} 预检通过（新增 ${res.report.summary.added} / 移除 ${res.report.summary.removed} / 禁用 ${res.report.summary.disabled}）`
+      : `版本 v${targetVersionNo} 存在 ${res.report.conflicts.length} 处占用冲突，本场保持 v${current.planVersion}`;
+  } catch (e) {
+    saveError.value = (e as Error).message;
+    message.value = saveError.value;
+  } finally {
+    saving.value = false;
+  }
 }
+
 /**
- * 新建一场默认演出场次并切换至该场次。
+ * 复制当前场次配置为新场次（自动继承当前场次绑定的座位图版本）。
  */
 function addShow() {
   const data = clone(binding.value);
   data.show.id = uid();
   data.show.name = "场次 " + (records.value.length + 1);
+  data.persisted = false;
+  data.showRevision = 0;
   if (data.show.city) {
     data.show.startsAt = undefined;
   }
   records.value.push(data);
   index.value = records.value.length - 1;
   message.value = data.show.city
-    ? `已复制「${data.show.city}站」同城加场配置，请填写开场时间与场次名称`
-    : "已复制本场配置，请填写新场次名称";
+    ? `已复制「${data.show.city}站」同城加场配置（绑定座位图 v${data.planVersion}）`
+    : `已复制本场配置（绑定座位图 v${data.planVersion}），请填写新场次名称`;
 }
+
 /**
  * 基于当前场次模板批量克隆生成排片或连演场次。
- *
- * @param drafts 批量排场草稿列表
  */
 function applyBatchSchedule(drafts: BatchScheduleDraftItem[]) {
   if (!drafts.length) return;
@@ -255,6 +336,8 @@ function applyBatchSchedule(drafts: BatchScheduleDraftItem[]) {
   for (const item of drafts) {
     const copy = clone(binding.value);
     copy.show.id = uid();
+    copy.persisted = false;
+    copy.showRevision = 0;
     copy.show.name = item.name;
     copy.show.startsAt = item.startsAt;
     copy.show.sceneMode = item.sceneMode;
@@ -265,8 +348,9 @@ function applyBatchSchedule(drafts: BatchScheduleDraftItem[]) {
     records.value.push(copy);
   }
   index.value = firstIdx;
-  message.value = `已批量生成 ${drafts.length} 个场次，核对无误后请点击「保存图与票务」`;
+  message.value = `已批量生成 ${drafts.length} 个场次，核对无误后请点击「保存场次票务」`;
 }
+
 /**
  * 为当前场次新增一条票种配置。
  */
@@ -278,10 +362,9 @@ function addTicket() {
     quota: null,
   });
 }
+
 /**
  * 删除指定 ID 的票种（存在关联时进行确认提示）。
- *
- * @param id 待删除票种 ID
  */
 async function drop(id: string) {
   if (
@@ -292,23 +375,22 @@ async function drop(id: string) {
   for (const group of Object.values(show.value.links)) delete group[id];
   show.value.tickets = show.value.tickets.filter((t) => t.id !== id);
 }
+
 /**
  * 将 Element Plus 输入框的可选数值归一化为 number 或 null。
- *
- * @param v 输入值
- * @returns 归一化数值或 null
  */
 function nullableNumber(v: number | null | undefined) {
   return v == null || !Number.isFinite(v) ? null : Number(v);
 }
+
 /**
- * 保存当前票务工作区配置并反馈冲突或成功信息。
+ * 保存场次与票务配置（仅操作场次发布域；若新母图尚无定版则首次自动定版 v1）。
  */
 async function save() {
   if (saving.value) return;
   const names = new Set<string>();
   for (const [i, record] of records.value.entries()) {
-    const issue = validateShow(record.show,record.map) || validate(record.map);
+    const issue = validateShow(record.show, record.map) || validate(record.map);
     if (issue || names.has(record.show.name.trim())) {
       index.value = i;
       message.value = issue || "场次名称重复";
@@ -319,17 +401,14 @@ async function save() {
   saving.value = true;
   saveError.value = "";
   try {
-    const next = await props.saveWorkspace({
-      revision: revision.value,
-      bindings: records.value,
-    });
-    revision.value = next.revision;
-    records.value = clone(next.bindings);
-    savedRecords.value = next.bindings;
-    saved.value = serializeBindings(next.bindings);
+    const next = await api.saveShows(props.plan, records.value);
+    planState.value = clone(next.planState);
+    records.value = clone(next.shows);
+    savedRecords.value = clone(next.shows);
+    saved.value = serializeRecords(next.shows);
     message.value = remote
-      ? "座位图与场次配置已保存到服务器"
-      : "座位图与场次配置已保存到本机";
+      ? "场次票务配置已保存到服务器"
+      : "场次票务配置已保存到本机";
   } catch (e) {
     saveError.value = (e as Error).message;
     message.value = saveError.value;
@@ -337,16 +416,18 @@ async function save() {
     saving.value = false;
   }
 }
+
 /**
  * 校验并进入当前场次的售控视图。
  */
 function enterControl() {
   if (!savedRecords.value[index.value]) {
-    message.value = "请先保存图与票务，再进入场次售控";
+    message.value = "请先保存场次票务，再进入场次售控";
     return;
   }
   control.value = true;
 }
+
 /**
  * 关闭票务工作台前检查未保存修改并提示确认。
  */
@@ -367,24 +448,15 @@ async function back() {
   )
     emit("close");
 }
-/**
- * 处理票务工作台内的快捷保存与 Escape 返回键。
- *
- * @param e 键盘事件
- */
+
 function keydown(e: KeyboardEvent) {
-  if (editing.value) return;
   if (e.key === "Escape" && !buyer.value?.collapse()) back();
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     if (!preview.value && !control.value) save();
   }
 }
-/**
- * 存在未保存票务配置时拦截浏览器关闭或刷新。
- *
- * @param e 页面卸载事件
- */
+
 function unload(e: BeforeUnloadEvent) {
   if (dirty.value) {
     e.preventDefault();
@@ -401,12 +473,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <Teleport to="body" v-if="editing"
-    ><div class="snapshotEditor">
-      <App :snapshot="map" @apply="applyMap" @cancel="editing = false" /></div
-  ></Teleport>
   <ElDialog
-    v-else
     :model-value="true"
     fullscreen
     :show-close="false"
@@ -416,351 +483,374 @@ onBeforeUnmount(() => {
     class="ticketsDialog"
   >
     <div :inert="saving" :aria-busy="saving" class="tickets">
-    <div class="bar">
-      <button
-        @click="back"
-        :title="preview || control ? '返回票务配置' : '关闭票务配置'"
-      >
-        <ArrowLeft />{{
-          preview || control ? "返回配置" : "返回编辑器"
-        }}</button
-      ><i />
-      <strong>{{
-        control
-          ? "场次售控 · 已保存版本"
-          : counter
-            ? remote
-              ? "现场售票 · 服务器库存"
-              : "现场售票 · 本机模拟"
-            : preview
-              ? "观众试选"
-              : "场次票务"
-      }}</strong><small>{{ plan.name }}</small>
-      <span class="space" />
-      <ElSelect
-        aria-label="切换场次"
-        data-testid="studio-show-select"
-        :model-value="index"
-        style="width: 180px"
-        @change="switchShow"
-      >
-        <ElOption
-          v-for="(r, i) in source"
-          :disabled="counter && !r.show.office"
-          :key="r.show.id"
-          :value="i"
-          :label="r.show.city ? `${r.show.city} · ${r.show.name}` : r.show.name"
-        />
-      </ElSelect>
-      <template v-if="!preview && !control">
-        <button class="outline" @click="enterControl">场次售控</button>
-        <button title="复制为新场次" @click="addShow"><Plus />复制场次</button>
+      <div class="bar">
         <button
-          title="按影院排片或演唱会连演批量排场"
-          data-testid="btn-open-batch-schedule"
-          @click="batchOpen = true"
+          @click="back"
+          :title="preview || control ? '返回票务配置' : '关闭票务配置'"
         >
-          <CalendarRange />批量排场
+          <ArrowLeft />{{ preview || control ? "返回配置" : "返回编辑器" }}
         </button>
-        <button class="outline" :disabled="!!issue" @click="preview = true">
-          <Armchair />观众试选
-        </button>
-        <button class="primary" :disabled="saving" @click="save">
-          <Save />{{ saving ? "保存中…" : "保存图与票务" }}
-        </button>
-      </template>
-    </div>
-    <div v-if="preview && schedule.size" class="row schedule">
-      <button
-        v-for="date in days"
-        :key="date"
-        :class="{ active: date === day }"
-        @click="changeShow(schedule.get(date)![0].index)"
-      >
-        {{ date }}
-      </button>
-      <button v-if="schedule.size > 7" @click="more = !more">
-        {{ more ? "收起" : "更多日期" }}
-      </button>
-      <span class="space" />
-      <button
-        v-for="slot in schedule.get(day)"
-        :key="slot.index"
-        :class="{ active: index === slot.index }"
-        :title="source[slot.index].show.name"
-        @click="changeShow(slot.index)"
-      >
-        {{ slot.time }}
-      </button>
-    </div>
-    <Control v-if="control" :key="show.id" :plan="map" :show="show" />
-    <Buyer
-      ref="buyer"
-      v-model:preferred="preferred"
-      v-else-if="preview"
-      :shared="shared"
-      :key="show.id"
-      :plan="map"
-      :show="counter ? officeShow(show) : show"
-      :original="counter ? show : undefined"
-    />
-    <div v-else class="setup" @input="message = ''">
-      <div class="mapping">
-        <div class="row">
-          <h2>价位区关联票种</h2>
-          <button class="outline" @click="editing = true">
-            编辑本场座位图
-          </button>
-          <div class="space" />
-          <button
-            v-if="show.office"
-            class="outline"
-            :disabled="!shared"
-            @click="
-              counter = true;
-              preview = true;
+        <i />
+        <strong>{{
+          control
+            ? "场次售控 · 生效快照"
+            : counter
+              ? remote
+                ? "现场售票 · 服务器库存"
+                : "现场售票 · 本机模拟"
+              : preview
+                ? "观众试选"
+                : "场次与发布"
+        }}</strong>
+        <small>{{ plan.name }} · 座位图 v{{ binding.planVersion }}</small>
+        <span class="space" />
+        <ElSelect
+          aria-label="切换场次"
+          data-testid="studio-show-select"
+          :model-value="index"
+          style="width: 180px"
+          @change="switchShow"
+        >
+          <ElOption
+            v-for="(r, i) in source"
+            :disabled="counter && !r.show.office"
+            :key="r.show.id"
+            :value="i"
+            :label="
+              r.show.city ? `${r.show.city} · ${r.show.name}` : r.show.name
             "
-          >
-            现场售票
+          />
+        </ElSelect>
+        <template v-if="!preview && !control">
+          <button class="outline" @click="enterControl">场次售控</button>
+          <button title="复制为新场次" @click="addShow">
+            <Plus />复制场次
           </button>
-          <small>{{ map.bands.length }} 个价位区</small>
-        </div>
-        <p>
-          指定座按座位库存售卖，多票种共享座位。分区价格留空时使用票种原价。
-        </p>
-        <div
-          v-if="
-            message === '请先保存图与票务，再进入场次售控' ||
-            (saveError && message === saveError)
-          "
-          class="notice"
-        >
-          {{
-            saveError && message === saveError
-              ? saveError
-              : "请先点击右上角「保存图与票务」，再进入场次售控。"
-          }}
-        </div>
-        <div v-if="stale" class="notice row">
-          本场副本与图库不同，同步会替换本场布局。<span class="space" /><button
-            class="outline"
-            @click="sync"
+          <button
+            title="按影院排片或演唱会连演批量排场"
+            data-testid="btn-open-batch-schedule"
+            @click="batchOpen = true"
           >
-            同步当前座位图
+            <CalendarRange />批量排场
           </button>
-        </div>
-        <p class="warn" v-if="unlinked">
-          {{ unlinked }} 个位置未关联票种，试选时将不可用。{{
-            map.bands
-              .filter((b) => !priceOptions(show, b.id).length)
-              .map((b) => b.name)
-              .join("、")
-          }}
-        </p>
-        <BandMappingList
-          :bands="map.bands"
-          :show="show"
-          :stats="stats"
-          :format-money="money"
-          :nullable-number="nullableNumber"
-        />
+          <button class="outline" :disabled="!!issue" @click="preview = true">
+            <Armchair />观众试选
+          </button>
+          <button class="primary" :disabled="saving" @click="save">
+            <Save />{{ saving ? "保存中…" : "保存场次票务" }}
+          </button>
+        </template>
       </div>
-      <div class="options">
-        <PreflightCard
-          v-model:show-all-findings="showAllFindings"
-          :preflight="preflight"
-        />
-        <h3>场次与限购</h3>
-        <label
-          >场次名称<ElInput
-            v-model="show.name"
-            size="small"
-            :maxlength="32"
-            aria-label="场次名称"
-            style="margin-top: 6px"
-        /></label>
-        <div class="row">
-          <label style="flex: 1"
-            >推荐与引导模式<ElSelect
-              :model-value="show.sceneMode || 'auto'"
-              size="small"
-              aria-label="场景推荐模式"
-              data-testid="show-scene-mode"
-              style="width: 100%; margin-top: 6px"
-              @change="(v: Show['sceneMode']) => (show.sceneMode = v)"
+      <div v-if="preview && schedule.size" class="row schedule">
+        <button
+          v-for="date in days"
+          :key="date"
+          :class="{ active: date === day }"
+          @click="changeShow(schedule.get(date)![0].index)"
+        >
+          {{ date }}
+        </button>
+        <button v-if="schedule.size > 7" @click="more = !more">
+          {{ more ? "收起" : "更多日期" }}
+        </button>
+        <span class="space" />
+        <button
+          v-for="slot in schedule.get(day)"
+          :key="slot.index"
+          :class="{ active: index === slot.index }"
+          :title="source[slot.index].show.name"
+          @click="changeShow(slot.index)"
+        >
+          {{ slot.time }}
+        </button>
+      </div>
+      <Control v-if="control" :key="show.id" :plan="map" :show="show" />
+      <Buyer
+        ref="buyer"
+        v-model:preferred="preferred"
+        v-else-if="preview"
+        :shared="shared"
+        :key="show.id"
+        :plan="map"
+        :show="counter ? officeShow(show) : show"
+        :original="counter ? show : undefined"
+      />
+      <div v-else class="setup" @input="message = ''">
+        <div class="mapping">
+          <div class="row">
+            <h2>价位区关联票种</h2>
+            <span class="versionBadge" data-testid="bound-plan-version">
+              绑定图纸 v{{ binding.planVersion }}
+            </span>
+            <div class="space" />
+            <button
+              v-if="show.office"
+              class="outline"
+              :disabled="!shared"
+              @click="
+                counter = true;
+                preview = true;
+              "
             >
-              <ElOption value="auto" label="自动（银幕=影院 / 舞台=演出）" />
-              <ElOption value="cinema" label="电影放映（黄金观影位优先）" />
-              <ElOption value="concert" label="演唱会（近主舞台/延伸台优先）" />
-              <ElOption value="general" label="通用剧场" />
-            </ElSelect></label
+              现场售票
+            </button>
+            <small>{{ map.bands.length }} 个价位区</small>
+          </div>
+          <p>
+            指定座按场次已发布快照售卖，设计器保存草稿不会影响在售场次。分区价格留空时使用票种原价。
+          </p>
+          <div
+            v-if="
+              message === '请先保存场次票务，再进入场次售控' ||
+              (saveError && message === saveError)
+            "
+            class="notice"
           >
+            {{
+              saveError && message === saveError
+                ? saveError
+                : "请先点击右上角「保存场次票务」，再进入场次售控。"
+            }}
+          </div>
+          <div
+            v-if="stale || planState.latestVersionNo > binding.planVersion"
+            class="notice row"
+          >
+            <span>
+              设计器草稿或新版本与本场当前生效图纸（v{{
+                binding.planVersion
+              }}）不同，确认无冲突后可切换新版。
+            </span>
+            <span class="space" />
+            <button
+              v-if="binding.persisted"
+              class="outline"
+              :disabled="saving"
+              @click="previewVersionImpact"
+            >
+              预检版本冲突
+            </button>
+            <button class="outline" :disabled="saving" @click="sync">
+              同步当前座位图
+            </button>
+          </div>
+          <div v-if="dryRunReport" class="notice">
+            版本 v{{ dryRunReport.planVersion }} 变更摘要：新增
+            {{ dryRunReport.summary.added }} · 移除
+            {{ dryRunReport.summary.removed }} · 禁用
+            {{ dryRunReport.summary.disabled }} · 改号
+            {{ dryRunReport.summary.relabelled }} · 价位变更
+            {{ dryRunReport.summary.bandChanged }}
+            <template v-if="dryRunReport.conflicts.length">
+              （占用冲突 {{ dryRunReport.conflicts.length }} 处）
+            </template>
+          </div>
+          <p class="warn" v-if="unlinked">
+            {{ unlinked }} 个位置未关联票种，试选时将不可用。{{
+              map.bands
+                .filter((b) => !priceOptions(show, b.id).length)
+                .map((b) => b.name)
+                .join("、")
+            }}
+          </p>
+          <BandMappingList
+            :bands="map.bands"
+            :show="show"
+            :stats="stats"
+            :format-money="money"
+            :nullable-number="nullableNumber"
+          />
         </div>
-        <div class="row">
-          <label style="flex: 1"
-            >制式 / 特色标签<ElInput
-              v-model="show.formatTag"
+        <div class="options">
+          <PreflightCard
+            v-model:show-all-findings="showAllFindings"
+            :preflight="preflight"
+          />
+          <h3>场次与限购</h3>
+          <label
+            >场次名称<ElInput
+              v-model="show.name"
+              size="small"
+              :maxlength="32"
+              aria-label="场次名称"
+              style="margin-top: 6px"
+          /></label>
+          <div class="row">
+            <label style="flex: 1"
+              >推荐与引导模式<ElSelect
+                :model-value="show.sceneMode || 'auto'"
+                size="small"
+                aria-label="场景推荐模式"
+                data-testid="show-scene-mode"
+                style="width: 100%; margin-top: 6px"
+                @change="(v: Show['sceneMode']) => (show.sceneMode = v)"
+              >
+                <ElOption value="auto" label="自动（银幕=影院 / 舞台=演出）" />
+                <ElOption value="cinema" label="电影放映（黄金观影位优先）" />
+                <ElOption value="concert" label="演唱会（近主舞台/延伸台优先）" />
+                <ElOption value="general" label="通用剧场" /> </ElSelect
+            ></label>
+          </div>
+          <div class="row">
+            <label style="flex: 1"
+              >制式 / 特色标签<ElInput
+                v-model="show.formatTag"
+                size="small"
+                :maxlength="32"
+                clearable
+                placeholder="如 IMAX 3D / 四面台"
+                aria-label="制式标签"
+                style="margin-top: 6px" /></label
+            ><label style="width: 120px"
+              >时长 (分钟)<ElInputNumber
+                size="small"
+                controls-position="right"
+                :min="1"
+                :max="1440"
+                placeholder="选填"
+                aria-label="演出或放映时长"
+                :model-value="show.durationMinutes ?? undefined"
+                style="width: 100%; margin-top: 6px"
+                @update:model-value="
+                  show.durationMinutes = nullableNumber($event)
+                "
+            /></label>
+          </div>
+          <label
+            >所属巡演 ID（选填）<ElInput
+              v-model="show.seriesId"
+              size="small"
+              :maxlength="64"
+              clearable
+              placeholder="例如 tour-demo-2026"
+              aria-label="所属巡演 ID"
+              style="margin-top: 6px"
+          /></label>
+          <label
+            >举办城市（选填）<ElInput
+              v-model="show.city"
               size="small"
               :maxlength="32"
               clearable
-              placeholder="如 IMAX 3D / 四面台"
-              aria-label="制式标签"
-              style="margin-top: 6px" /></label
-          ><label style="width: 120px"
-            >时长 (分钟)<ElInputNumber
-              size="small"
-              controls-position="right"
-              :min="1"
-              :max="1440"
-              placeholder="选填"
-              aria-label="演出或放映时长"
-              :model-value="show.durationMinutes ?? undefined"
-              style="width: 100%; margin-top: 6px"
-              @update:model-value="show.durationMinutes = nullableNumber($event)"
+              placeholder="例如 上海"
+              aria-label="举办城市"
+              style="margin-top: 6px"
           /></label>
-        </div>
-        <label
-          >所属巡演 ID（选填）<ElInput
-            v-model="show.seriesId"
-            size="small"
-            :maxlength="64"
-            clearable
-            placeholder="例如 tour-demo-2026"
-            aria-label="所属巡演 ID"
-            style="margin-top: 6px"
-        /></label>
-        <label
-          >举办城市（选填）<ElInput
-            v-model="show.city"
-            size="small"
-            :maxlength="32"
-            clearable
-            placeholder="例如 上海"
-            aria-label="举办城市"
-            style="margin-top: 6px"
-        /></label>
-        <label
-          >场馆名称（选填）<ElInput
-            v-model="show.venueName"
-            size="small"
-            :maxlength="64"
-            clearable
-            placeholder="例如 东方体育中心"
-            aria-label="场馆名称"
-            style="margin-top: 6px"
-        /></label>
-        <label
-          >每单限购（含站区）<ElInputNumber
-            size="small"
-            controls-position="right"
-            :model-value="show.limit ?? undefined"
-            placeholder="不限"
-            :min="1"
-            :max="100"
-            aria-label="每单限购"
-            style="width: 100%; margin-top: 6px"
-            @update:model-value="show.limit = nullableNumber($event)"
-        /></label>
-        <ElCheckbox
-          v-model="show.preventSingles"
-          label="避免留下单个空座"
-          style="margin-top: 12px"
-        />
-        <p>同区同价位仍有不留孤座的连座方案时，核单前提示具体孤立座位并阻断。</p>
-        <ElCheckbox
-          v-model="show.requireRealName"
-          label="启用实名制观演（一票一证）"
-          data-testid="show-require-realname"
-          style="margin-top: 4px"
-        />
-        <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
-        <label
-          >开场时间（本地时间）<ElDatePicker
-            v-model="show.startsAt"
-            type="datetime"
-            format="YYYY-MM-DD HH:mm"
-            value-format="YYYY-MM-DDTHH:mm"
-            placeholder="选择开场时间"
-            style="width: 100%; margin-top: 6px"
-        /></label>
-        <ElCheckbox
-          v-model="show.allowMove"
-          label="开场前允许免费同区换座"
-          style="margin-top: 8px"
-        />
-        <p>未设置时间时不限制换座截止时间。</p>
-        <BoxOfficeSettings :show="show" :remote="remote" />
-        <ElCheckbox
-          :model-value="!!show.extra"
-          label="核单时提供附加项"
-          style="margin-top: 8px"
-          @change="
-            show.extra = show.extra
-              ? undefined
-              : { name: '演出节目单', price: 0 }
-          "
-        />
-        <div v-if="show.extra" class="row">
           <label
-            >附加项名称<ElInput
-              v-model="show.extra.name"
+            >场馆名称（选填）<ElInput
+              v-model="show.venueName"
               size="small"
-              :maxlength="32"
-              style="margin-top: 6px" /></label
-          ><label
-            >单价 ¥<ElInputNumber
+              :maxlength="64"
+              clearable
+              placeholder="例如 东方体育中心"
+              aria-label="场馆名称"
+              style="margin-top: 6px"
+          /></label>
+          <label
+            >每单限购（含站区）<ElInputNumber
               size="small"
               controls-position="right"
-              v-model="show.extra.price"
-              :min="0"
+              :model-value="show.limit ?? undefined"
+              placeholder="不限"
+              :min="1"
+              :max="100"
+              aria-label="每单限购"
+              style="width: 100%; margin-top: 6px"
+              @update:model-value="show.limit = nullableNumber($event)"
+          /></label>
+          <ElCheckbox
+            v-model="show.preventSingles"
+            label="避免留下单个空座"
+            style="margin-top: 12px"
+          />
+          <p>同区同价位仍有不留孤座的连座方案时，核单前提示具体孤立座位并阻断。</p>
+          <ElCheckbox
+            v-model="show.requireRealName"
+            label="启用实名制观演（一票一证）"
+            data-testid="show-require-realname"
+            style="margin-top: 4px"
+          />
+          <GroupSales :key="show.id" :map="map" v-model="show.saleGroups" />
+          <label
+            >开场时间（本地时间）<ElDatePicker
+              v-model="show.startsAt"
+              type="datetime"
+              format="YYYY-MM-DD HH:mm"
+              value-format="YYYY-MM-DDTHH:mm"
+              placeholder="选择开场时间"
               style="width: 100%; margin-top: 6px"
           /></label>
+          <ElCheckbox
+            v-model="show.allowMove"
+            label="开场前允许免费同区换座"
+            style="margin-top: 8px"
+          />
+          <p>未设置时间时不限制换座截止时间。</p>
+          <BoxOfficeSettings :show="show" :remote="remote" />
+          <ElCheckbox
+            :model-value="!!show.extra"
+            label="核单时提供附加项"
+            style="margin-top: 8px"
+            @change="
+              show.extra = show.extra
+                ? undefined
+                : { name: '演出节目单', price: 0 }
+            "
+          />
+          <div v-if="show.extra" class="row">
+            <label
+              >附加项名称<ElInput
+                v-model="show.extra.name"
+                size="small"
+                :maxlength="32"
+                style="margin-top: 6px" /></label
+            ><label
+              >单价 ¥<ElInputNumber
+                size="small"
+                controls-position="right"
+                v-model="show.extra.price"
+                :min="0"
+                style="width: 100%; margin-top: 6px"
+            /></label>
+          </div>
+          <TicketTypesSection
+            :tickets="show.tickets"
+            :nullable-number="nullableNumber"
+            @add="addTicket"
+            @drop="drop"
+          />
+          <p>原价为 0 即免费。额外限量为本地扩展，留空仅按座位库存售卖。</p>
+          <p>
+            每场演出显式绑定不可变座位图版本。{{
+              remote
+                ? "已保存场次使用服务器生效快照库存，试选核单会实际锁座。"
+                : "所有价格、限量及场次均为本机模拟数据，保存后使用绑定版本快照校验锁座与限量。"
+            }}
+          </p>
         </div>
-        <TicketTypesSection
-          :tickets="show.tickets"
-          :nullable-number="nullableNumber"
-          @add="addTicket"
-          @drop="drop"
-        />
-        <p>原价为 0 即免费。额外限量为本地扩展，留空仅按座位库存售卖。</p>
-        <p>
-          复制场次后可独立调整价格和座位图。{{
-            remote
-              ? "已保存场次使用服务器库存，试选核单会实际锁座。"
-              : "所有价格、限量及场次均为模拟数据，保存后共享本机试选锁座与限量。"
-          }}
-        </p>
       </div>
-    </div>
-    <div v-if="!preview && !control" class="status" :class="{ warn: issue }">
-      {{
-        issue ||
-        message ||
-        (dirty
-          ? "有未保存的票务修改"
-          : remote
-            ? "服务器场次 · 时间按浏览器本地时区显示"
-            : "本机模拟场次 · 保存时同时保存座位图及全部场次")
-      }}
-    </div>
-    <BatchScheduleDialog
-      v-model="batchOpen"
-      :default-duration="show.durationMinutes"
-      :default-format-tag="show.formatTag"
-      :existing-names="records.map((r) => r.show.name)"
-      @confirm="applyBatchSchedule"
-    />
+      <div v-if="!preview && !control" class="status" :class="{ warn: issue }">
+        {{
+          issue ||
+          message ||
+          (dirty
+            ? "有未保存的票务修改"
+            : remote
+              ? "服务器场次 · 独立绑定座位图版本"
+              : "本机模拟场次 · 座位设计草稿与场次配置独立保存")
+        }}
+      </div>
+      <BatchScheduleDialog
+        v-model="batchOpen"
+        :default-duration="show.durationMinutes"
+        :default-format-tag="show.formatTag"
+        :existing-names="records.map((r) => r.show.name)"
+        @confirm="applyBatchSchedule"
+      />
     </div>
   </ElDialog>
 </template>
 <style scoped lang="less">
-.snapshotEditor {
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
-  background: white;
-}
-
 :global(.el-overlay:has(.ticketsDialog)) {
   background: #fff;
 }
@@ -778,6 +868,17 @@ onBeforeUnmount(() => {
 :global(.ticketsDialog .el-dialog__body) {
   padding: 0;
   height: 100vh;
+}
+
+.versionBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #e6f4f1;
+  color: #166e67;
 }
 
 .tickets {

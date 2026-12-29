@@ -1,8 +1,13 @@
+import crypto from "node:crypto";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
-import type { Plan, VenueDocument } from "@itagan/venue-engine";
+import { toVenueDocument, validateVenueDocument, type Plan, type VenueDocument } from "@itagan/venue-engine";
+import { isVenueError } from "@itagan/venue-engine/scene";
 import { parseJson } from "./db";
+import { ApiError } from "./errors";
 
 export type Queryable = Pool | PoolConnection;
+
+export type ShowStatus = "DRAFT" | "ON_SALE" | "PAUSED" | "CLOSED";
 
 export interface WireTicket {
   id: string;
@@ -14,6 +19,15 @@ export interface WireTicket {
   saleStartAt?: string;
   saleEndAt?: string;
   priceCents: number;
+}
+
+export interface WireOffice {
+  discount: boolean;
+  override: boolean;
+  instructions: string;
+  start?: string;
+  end?: string;
+  only?: string[];
 }
 
 export interface WireShow {
@@ -35,15 +49,28 @@ export interface WireShow {
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
   extra?: { name: string; priceCents: number };
+  office?: WireOffice;
   tickets: WireTicket[];
   linksCents: Record<string, Record<string, number | null>>;
+}
+
+export interface PlanVersionSummary {
+  planId: string;
+  versionNo: number;
+  label?: string;
+  seatCount: number;
+  standingCapacity: number;
+  disabledCount: number;
+  createdAt: string;
 }
 
 export interface ShowPlaceRow {
   placeId: string;
   kind: "seat" | "standing";
   floorId: string;
+  floorName: string;
   entityId: string;
+  sectionName: string | null;
   name: string | null;
   rowLabel: string | null;
   seatLabel: string | null;
@@ -52,14 +79,83 @@ export interface ShowPlaceRow {
   aisleBefore: boolean;
   accessible: boolean;
   companion: boolean;
+  disabled: boolean;
+  tags: string[];
   capacity: number;
 }
 
 export interface ShowPricing {
   placeBandMap: Map<string, string>;
+  bandNameMap: Map<string, string>;
   linksCents: Record<string, Record<string, number | null>>;
   tickets: WireTicket[];
+  ticketNameMap: Map<string, string>;
   resolveUnitCents: (bandId: string, ticketId: string) => number | null;
+}
+
+export interface DocumentMetrics {
+  seatCount: number;
+  standingCapacity: number;
+  disabledCount: number;
+}
+
+/**
+ * 计算 JSON 字符串的 SHA-256 校验和。
+ *
+ * @param raw 序列化字符串
+ * @returns 64 位小写十六进制摘要
+ */
+export function sha256Hex(raw: string): string {
+  return crypto.createHash("sha256").update(raw).digest("hex");
+}
+
+/**
+ * 校验场馆座位图并转换为标准 `VenueDocument`，失败时抛出 422 `ApiError`。
+ *
+ * @param plan 待校验的座位图方案
+ * @returns 校验通过的渲染文档
+ */
+export function checkedVenueDocument(plan: Plan): VenueDocument {
+  try {
+    const document = toVenueDocument(plan);
+    const issue = validateVenueDocument(document);
+    if (issue) throw new Error(issue);
+    return document;
+  } catch (error) {
+    if (isVenueError(error)) {
+      throw new ApiError(422, "VALIDATION_FAILED", error.message, {
+        sdkErrorCode: error.code,
+        ...(error.context ? { context: error.context } : {}),
+      });
+    }
+    throw new ApiError(
+      422,
+      "VALIDATION_FAILED",
+      error instanceof Error ? error.message : "座位图无效",
+    );
+  }
+}
+
+/**
+ * 统计渲染文档的指定座总数、站立区总容量与物理禁用座数量。
+ *
+ * @param doc 场馆渲染文档
+ * @returns 摘要统计指标
+ */
+export function summarizeDocument(doc: VenueDocument): DocumentMetrics {
+  let standingCapacity = 0;
+  for (const e of doc.entities) {
+    if (e.kind === "standing") standingCapacity += e.capacity ?? 100;
+  }
+  let disabledCount = 0;
+  for (const s of doc.seats) {
+    if (s.disabled) disabledCount++;
+  }
+  return {
+    seatCount: doc.seats.length,
+    standingCapacity,
+    disabledCount,
+  };
 }
 
 type PlaceTuple = [
@@ -67,7 +163,9 @@ type PlaceTuple = [
   string, // place_id
   "seat" | "standing",
   string, // floor_id
+  string, // floor_name
   string, // entity_id
+  string | null, // section_name
   string | null, // name
   string | null, // row_label
   string | null, // seat_label
@@ -76,17 +174,34 @@ type PlaceTuple = [
   number, // aisle_before
   number, // accessible
   number, // companion
+  number, // disabled
+  string | null, // tags_json
   number, // capacity
 ];
 
 /**
- * 从场馆渲染文档中提取可入库的位置元组（指定座位与站立区），供批量同步写入。
+ * 从 `Plan` 与 `VenueDocument` 中提取规范化物理位置元组（含楼层名、分区名、物理禁用与自定义标签）。
  *
- * @param ownerId 所属场馆或场次 ID
- * @param doc 场馆渲染文档
- * @returns 扁平化位置元组列表
+ * @param ownerId 所属图纸或场次 ID
+ * @param plan 原始座位图对象
+ * @param doc 展开后的渲染文档
+ * @returns 扁平化入库位置元组数组
  */
-function extractPlaceTuples(ownerId: string, doc: VenueDocument): PlaceTuple[] {
+export function extractPlaceTuples(
+  ownerId: string,
+  plan: Plan,
+  doc: VenueDocument,
+): PlaceTuple[] {
+  const floorNames = new Map<string, string>();
+  const sectionNames = new Map<string, string | null>();
+  for (const area of plan.areas ?? []) {
+    floorNames.set(area.id, area.name || area.id);
+    for (const blk of area.blocks ?? []) {
+      const sec = blk.section?.trim() || blk.name?.trim() || null;
+      sectionNames.set(blk.id, sec);
+    }
+  }
+
   const rows: PlaceTuple[] = [];
   for (const e of doc.entities) {
     if (e.kind !== "standing") continue;
@@ -95,7 +210,9 @@ function extractPlaceTuples(ownerId: string, doc: VenueDocument): PlaceTuple[] {
       e.id,
       "standing",
       e.floorId,
+      floorNames.get(e.floorId) ?? e.floorId,
       e.id,
+      sectionNames.get(e.id) ?? e.name ?? null,
       e.name ?? null,
       null,
       null,
@@ -104,16 +221,21 @@ function extractPlaceTuples(ownerId: string, doc: VenueDocument): PlaceTuple[] {
       0,
       0,
       0,
+      0,
+      null,
       e.capacity ?? 100,
     ]);
   }
   for (const s of doc.seats) {
+    const tags = s.tags?.length ? JSON.stringify([...s.tags]) : null;
     rows.push([
       ownerId,
       s.id,
       "seat",
       s.floorId,
+      floorNames.get(s.floorId) ?? s.floorId,
       s.entityId,
+      sectionNames.get(s.entityId) ?? null,
       null,
       s.rowLabel ?? null,
       s.seatLabel ?? null,
@@ -122,6 +244,8 @@ function extractPlaceTuples(ownerId: string, doc: VenueDocument): PlaceTuple[] {
       s.aisleBefore ? 1 : 0,
       s.accessible ? 1 : 0,
       s.companion ? 1 : 0,
+      s.disabled ? 1 : 0,
+      tags,
       1,
     ]);
   }
@@ -129,177 +253,346 @@ function extractPlaceTuples(ownerId: string, doc: VenueDocument): PlaceTuple[] {
 }
 
 /**
- * Syncs normalized physical venue places for a workspace template (no pricing fields).
+ * 格式化席位的人类可读票面位置标签（如 `正厅 中区 A排 1座` 或 `正厅 摇滚站区`）。
+ *
+ * @param p 场次席位快照行
+ * @returns 非空展示标签
  */
-export async function syncVenuePlaces(
-  conn: PoolConnection,
-  planId: string,
-  doc: VenueDocument,
-): Promise<void> {
-  const rows = extractPlaceTuples(planId, doc);
-  await conn.query(`DELETE FROM venue_places WHERE plan_id = ?`, [planId]);
-  if (rows.length > 0) {
-    await conn.query(
-      `INSERT INTO venue_places (
-        plan_id, place_id, kind, floor_id, entity_id, name,
-        row_label, seat_label, row_index, column_index,
-        aisle_before, \`accessible\`, companion, capacity
-      ) VALUES ?`,
-      [rows],
-    );
+export function formatPlaceLabel(p: ShowPlaceRow): string {
+  const parts: string[] = [];
+  if (p.floorName) parts.push(p.floorName);
+  if (p.kind === "standing") {
+    parts.push(p.name || p.sectionName || p.placeId);
+  } else {
+    if (p.sectionName) parts.push(p.sectionName);
+    const seatPart = [
+      p.rowLabel ? `${p.rowLabel}排` : "",
+      p.seatLabel ? `${p.seatLabel}座` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    parts.push(seatPart || p.placeId);
   }
+  return parts.join(" ").trim() || p.placeId;
 }
 
 /**
- * Atomically writes a show's metadata, independent physical place snapshot,
- * separated price bands, place-to-band assignments, tickets, band-ticket links,
- * and upserts inventory_places without clearing existing sold/held/locked counts.
+ * 在设计域事务内保存座位图草稿并同步 `venue_plan_places`（绝不触碰任何场次或库存表）。
  */
-export async function syncShowSnapshot(
+export async function savePlanDraftInTx(
   conn: PoolConnection,
-  showId: string,
-  planId: string,
-  map: Plan,
-  doc: VenueDocument,
-  show: WireShow,
-  revision: number,
-  options?: { isSeed?: boolean },
-): Promise<void> {
-  const startsAt = show.startsAt ? new Date(show.startsAt) : null;
-  const startsAtVal = startsAt && !Number.isNaN(startsAt.getTime()) ? startsAt : null;
-
-  if (options?.isSeed) {
-    await conn.query(
-      `INSERT INTO shows (
-        show_id, plan_id, series_id, city, venue_id, venue_name,
-        name, currency, time_zone, starts_at,
-        allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
-        order_limit, prevent_singles, extra_name, extra_price_cents,
-        sale_groups_json, revision, layout_json, stock_version
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-      ON DUPLICATE KEY UPDATE
-        series_id = VALUES(series_id),
-        city = VALUES(city),
-        venue_id = VALUES(venue_id),
-        venue_name = VALUES(venue_name),
-        name = VALUES(name),
-        currency = VALUES(currency),
-        time_zone = VALUES(time_zone),
-        starts_at = VALUES(starts_at),
-        allow_move = VALUES(allow_move),
-        scene_mode = VALUES(scene_mode),
-        format_tag = VALUES(format_tag),
-        duration_minutes = VALUES(duration_minutes),
-        require_real_name = VALUES(require_real_name),
-        order_limit = VALUES(order_limit),
-        prevent_singles = VALUES(prevent_singles),
-        extra_name = VALUES(extra_name),
-        extra_price_cents = VALUES(extra_price_cents),
-        sale_groups_json = VALUES(sale_groups_json)`,
-      [
-        showId,
-        planId,
-        show.seriesId ?? null,
-        show.city ?? null,
-        show.venueId ?? null,
-        show.venueName ?? null,
-        show.name || showId,
-        show.currency || "CNY",
-        show.timeZone || "Asia/Shanghai",
-        startsAtVal,
-        show.allowMove ? 1 : 0,
-        show.sceneMode ?? null,
-        show.formatTag ?? null,
-        show.durationMinutes ?? null,
-        show.requireRealName ? 1 : 0,
-        show.limit ?? null,
-        show.preventSingles ? 1 : 0,
-        show.extra?.name ?? null,
-        show.extra?.priceCents ?? null,
-        show.saleGroups?.length ? JSON.stringify(show.saleGroups) : null,
-        revision,
-        JSON.stringify(map),
-      ],
-    );
-  } else {
-    await conn.query(
-      `INSERT INTO shows (
-        show_id, plan_id, series_id, city, venue_id, venue_name,
-        name, currency, time_zone, starts_at,
-        allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
-        order_limit, prevent_singles, extra_name, extra_price_cents,
-        sale_groups_json, revision, layout_json, stock_version
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-      ON DUPLICATE KEY UPDATE
-        series_id = COALESCE(VALUES(series_id), series_id),
-        city = COALESCE(VALUES(city), city),
-        venue_id = COALESCE(VALUES(venue_id), venue_id),
-        venue_name = COALESCE(VALUES(venue_name), venue_name),
-        name = VALUES(name),
-        currency = VALUES(currency),
-        time_zone = VALUES(time_zone),
-        starts_at = VALUES(starts_at),
-        allow_move = VALUES(allow_move),
-        scene_mode = VALUES(scene_mode),
-        format_tag = VALUES(format_tag),
-        duration_minutes = VALUES(duration_minutes),
-        require_real_name = VALUES(require_real_name),
-        order_limit = VALUES(order_limit),
-        prevent_singles = VALUES(prevent_singles),
-        extra_name = VALUES(extra_name),
-        extra_price_cents = VALUES(extra_price_cents),
-        sale_groups_json = VALUES(sale_groups_json),
-        revision = VALUES(revision),
-        layout_json = VALUES(layout_json),
-        stock_version = stock_version + 1`,
-      [
-        showId,
-        planId,
-        show.seriesId ?? null,
-        show.city ?? null,
-        show.venueId ?? null,
-        show.venueName ?? null,
-        show.name || showId,
-        show.currency || "CNY",
-        show.timeZone || "Asia/Shanghai",
-        startsAtVal,
-        show.allowMove ? 1 : 0,
-        show.sceneMode ?? null,
-        show.formatTag ?? null,
-        show.durationMinutes ?? null,
-        show.requireRealName ? 1 : 0,
-        show.limit ?? null,
-        show.preventSingles ? 1 : 0,
-        show.extra?.name ?? null,
-        show.extra?.priceCents ?? null,
-        show.saleGroups?.length ? JSON.stringify(show.saleGroups) : null,
-        revision,
-        JSON.stringify(map),
-      ],
+  plan: Plan,
+  expectedDraftRevision: number,
+): Promise<{ draftRevision: number; latestVersionNo: number }> {
+  const doc = checkedVenueDocument(plan);
+  const metrics = summarizeDocument(doc);
+  const [existing] = await conn.query<RowDataPacket[]>(
+    `SELECT draft_revision, latest_version_no FROM venue_plans WHERE plan_id = ? FOR UPDATE`,
+    [plan.id],
+  );
+  const currentRev = existing.length ? Number(existing[0].draft_revision) : 0;
+  const latestVersionNo = existing.length ? Number(existing[0].latest_version_no) : 0;
+  if (expectedDraftRevision !== currentRev) {
+    throw new ApiError(
+      409,
+      "REVISION_CONFLICT",
+      "设计草稿已被其他会话更新，请刷新后重试",
+      ...(currentRev > 0 ? [{ currentRevision: currentRev }] : []),
     );
   }
 
-  // Clear dependent tables first to satisfy foreign key constraints cleanly.
+  const nextRev = currentRev + 1;
+  await conn.query(
+    `INSERT INTO venue_plans (
+       plan_id, name, draft_layout_json, draft_revision, latest_version_no,
+       seat_count, standing_capacity, disabled_count
+     ) VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       name = VALUES(name),
+       draft_layout_json = VALUES(draft_layout_json),
+       draft_revision = VALUES(draft_revision),
+       seat_count = VALUES(seat_count),
+       standing_capacity = VALUES(standing_capacity),
+       disabled_count = VALUES(disabled_count)`,
+    [
+      plan.id,
+      plan.name || plan.id,
+      JSON.stringify(plan),
+      nextRev,
+      metrics.seatCount,
+      metrics.standingCapacity,
+      metrics.disabledCount,
+    ],
+  );
+
+  const tuples = extractPlaceTuples(plan.id, plan, doc);
+  await conn.query(`DELETE FROM venue_plan_places WHERE plan_id = ?`, [plan.id]);
+  if (tuples.length > 0) {
+    await conn.query(
+      `INSERT INTO venue_plan_places (
+        plan_id, place_id, kind, floor_id, floor_name, entity_id, section_name, name,
+        row_label, seat_label, row_index, column_index,
+        aisle_before, \`accessible\`, companion, disabled, tags_json, capacity
+      ) VALUES ?`,
+      [tuples],
+    );
+  }
+
+  return { draftRevision: nextRev, latestVersionNo };
+}
+
+/**
+ * 在设计域事务内从当前草稿定版生成一条不可变 `venue_plan_versions` 记录。
+ */
+export async function publishPlanVersionInTx(
+  conn: PoolConnection,
+  planId: string,
+  expectedDraftRevision: number,
+  label?: string,
+): Promise<PlanVersionSummary> {
+  const [rows] = await conn.query<RowDataPacket[]>(
+    `SELECT draft_layout_json, draft_revision, latest_version_no
+     FROM venue_plans WHERE plan_id = ? FOR UPDATE`,
+    [planId],
+  );
+  if (!rows.length) {
+    throw new ApiError(404, "NOT_FOUND", `未找到场馆草稿 ${planId}`);
+  }
+  const currentRev = Number(rows[0].draft_revision);
+  if (expectedDraftRevision !== currentRev) {
+    throw new ApiError(
+      409,
+      "REVISION_CONFLICT",
+      "草稿有未同步更新，请先刷新确认后再发布版本",
+      { currentRevision: currentRev },
+    );
+  }
+
+  const plan = parseJson<Plan>(rows[0].draft_layout_json);
+  const doc = checkedVenueDocument(plan);
+  const metrics = summarizeDocument(doc);
+  const serialized = JSON.stringify(plan);
+  const checksum = sha256Hex(serialized);
+  const versionNo = Number(rows[0].latest_version_no) + 1;
+  const createdAt = new Date();
+  const cleanLabel = label?.trim() || null;
+
+  await conn.query(
+    `INSERT INTO venue_plan_versions (
+       plan_id, version_no, label, layout_json,
+       seat_count, standing_capacity, disabled_count, checksum, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      planId,
+      versionNo,
+      cleanLabel,
+      serialized,
+      metrics.seatCount,
+      metrics.standingCapacity,
+      metrics.disabledCount,
+      checksum,
+      createdAt,
+    ],
+  );
+  await conn.query(
+    `UPDATE venue_plans SET latest_version_no = ? WHERE plan_id = ?`,
+    [versionNo, planId],
+  );
+
+  return {
+    planId,
+    versionNo,
+    ...(cleanLabel ? { label: cleanLabel } : {}),
+    seatCount: metrics.seatCount,
+    standingCapacity: metrics.standingCapacity,
+    disabledCount: metrics.disabledCount,
+    createdAt: createdAt.toISOString(),
+  };
+}
+
+/**
+ * 加载某场馆的全部已发布不可变版本摘要列表（按版本号倒序）。
+ */
+export async function loadPlanVersions(
+  db: Queryable,
+  planId: string,
+): Promise<PlanVersionSummary[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT plan_id, version_no, label, seat_count, standing_capacity, disabled_count, created_at
+     FROM venue_plan_versions
+     WHERE plan_id = ?
+     ORDER BY version_no DESC`,
+    [planId],
+  );
+  return rows.map((r) => ({
+    planId: String(r.plan_id),
+    versionNo: Number(r.version_no),
+    ...(r.label != null ? { label: String(r.label) } : {}),
+    seatCount: Number(r.seat_count),
+    standingCapacity: Number(r.standing_capacity),
+    disabledCount: Number(r.disabled_count),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+/**
+ * 读取指定不可变图纸版本，不存在时抛 404。
+ */
+export async function requirePlanVersion(
+  db: Queryable,
+  planId: string,
+  versionNo: number,
+): Promise<{ plan: Plan; doc: VenueDocument; summary: PlanVersionSummary }> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT plan_id, version_no, label, layout_json, seat_count, standing_capacity, disabled_count, created_at
+     FROM venue_plan_versions
+     WHERE plan_id = ? AND version_no = ?`,
+    [planId, versionNo],
+  );
+  if (!rows.length) {
+    throw new ApiError(
+      404,
+      "NOT_FOUND",
+      `未找到场馆 ${planId} 的座位图版本 v${versionNo}`,
+    );
+  }
+  const r = rows[0];
+  const plan = parseJson<Plan>(r.layout_json);
+  const doc = checkedVenueDocument(plan);
+  return {
+    plan,
+    doc,
+    summary: {
+      planId: String(r.plan_id),
+      versionNo: Number(r.version_no),
+      ...(r.label != null ? { label: String(r.label) } : {}),
+      seatCount: Number(r.seat_count),
+      standingCapacity: Number(r.standing_capacity),
+      disabledCount: Number(r.disabled_count),
+      createdAt: new Date(r.created_at).toISOString(),
+    },
+  };
+}
+
+/**
+ * 在场次事务内物化或切换场次的物理席位快照、价位区映射、票种规则与库存（保留既有 sold/held/locked，固化 disabled 与 tags）。
+ */
+export async function materializeShowSnapshotInTx(
+  conn: PoolConnection,
+  params: {
+    showId: string;
+    planId: string;
+    planVersion: number;
+    status: ShowStatus;
+    map: Plan;
+    doc: VenueDocument;
+    show: WireShow;
+    showRevision: number;
+    preserveBandOverrides?: Map<string, string>;
+    holdTags?: string[];
+    isCreate?: boolean;
+  },
+): Promise<void> {
+  const {
+    showId,
+    planId,
+    planVersion,
+    status,
+    map,
+    doc,
+    show,
+    showRevision,
+    preserveBandOverrides,
+    holdTags,
+    isCreate,
+  } = params;
+
+  const startsAt = show.startsAt ? new Date(show.startsAt) : null;
+  const startsAtVal = startsAt && !Number.isNaN(startsAt.getTime()) ? startsAt : null;
+
+  await conn.query(
+    `INSERT INTO shows (
+       show_id, plan_id, plan_version, status,
+       series_id, city, venue_id, venue_name,
+       name, currency, time_zone, starts_at,
+       allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
+       order_limit, prevent_singles, extra_name, extra_price_cents,
+       office_json, sale_groups_json, show_revision, published_layout_json, stock_version
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+     ON DUPLICATE KEY UPDATE
+       plan_version = VALUES(plan_version),
+       status = VALUES(status),
+       series_id = VALUES(series_id),
+       city = VALUES(city),
+       venue_id = VALUES(venue_id),
+       venue_name = VALUES(venue_name),
+       name = VALUES(name),
+       currency = VALUES(currency),
+       time_zone = VALUES(time_zone),
+       starts_at = VALUES(starts_at),
+       allow_move = VALUES(allow_move),
+       scene_mode = VALUES(scene_mode),
+       format_tag = VALUES(format_tag),
+       duration_minutes = VALUES(duration_minutes),
+       require_real_name = VALUES(require_real_name),
+       order_limit = VALUES(order_limit),
+       prevent_singles = VALUES(prevent_singles),
+       extra_name = VALUES(extra_name),
+       extra_price_cents = VALUES(extra_price_cents),
+       office_json = VALUES(office_json),
+       sale_groups_json = VALUES(sale_groups_json),
+       show_revision = VALUES(show_revision),
+       published_layout_json = VALUES(published_layout_json),
+       stock_version = ${isCreate ? "1" : "stock_version + 1"}`,
+    [
+      showId,
+      planId,
+      planVersion,
+      status,
+      show.seriesId ?? null,
+      show.city ?? null,
+      show.venueId ?? null,
+      show.venueName ?? null,
+      show.name || showId,
+      show.currency || "CNY",
+      show.timeZone || "Asia/Shanghai",
+      startsAtVal,
+      show.allowMove ? 1 : 0,
+      show.sceneMode ?? null,
+      show.formatTag ?? null,
+      show.durationMinutes ?? null,
+      show.requireRealName ? 1 : 0,
+      show.limit ?? null,
+      show.preventSingles ? 1 : 0,
+      show.extra?.name ?? null,
+      show.extra?.priceCents ?? null,
+      show.office ? JSON.stringify(show.office) : null,
+      show.saleGroups?.length ? JSON.stringify(show.saleGroups) : null,
+      showRevision,
+      JSON.stringify(map),
+    ],
+  );
+
   await conn.query(`DELETE FROM show_band_ticket_links WHERE show_id = ?`, [showId]);
   await conn.query(`DELETE FROM show_place_bands WHERE show_id = ?`, [showId]);
   await conn.query(`DELETE FROM show_tickets WHERE show_id = ?`, [showId]);
   await conn.query(`DELETE FROM show_price_bands WHERE show_id = ?`, [showId]);
   await conn.query(`DELETE FROM show_places WHERE show_id = ?`, [showId]);
 
-  // 1. Physical place snapshot
-  const placeRows = extractPlaceTuples(showId, doc);
+  // 1. 场次交易席位快照（含 floor_name, section_name, disabled, tags_json）
+  const placeRows = extractPlaceTuples(showId, map, doc);
   if (placeRows.length > 0) {
     await conn.query(
       `INSERT INTO show_places (
-        show_id, place_id, kind, floor_id, entity_id, name,
+        show_id, place_id, kind, floor_id, floor_name, entity_id, section_name, name,
         row_label, seat_label, row_index, column_index,
-        aisle_before, \`accessible\`, companion, capacity
+        aisle_before, \`accessible\`, companion, disabled, tags_json, capacity
       ) VALUES ?`,
       [placeRows],
     );
   }
 
-  // 2. Price bands dictionary (union of plan bands, assigned styleIds, and linksCents keys)
+  // 2. 价位区字典
   const bandMap = new Map<string, { name: string; color: string; sortOrder: number }>();
   let sortIdx = 0;
   for (const b of map.bands ?? []) {
@@ -318,17 +611,20 @@ export async function syncShowSnapshot(
     ensureBand(bandId);
   }
 
-  // 3. Place → band assignment tuples
+  // 3. 席位 → 价位区映射（支持保留场次覆盖）
   const placeBandRows: [string, string, string][] = [];
   for (const e of doc.entities) {
-    if (e.kind !== "standing" || !e.styleId) continue;
-    ensureBand(e.styleId);
-    placeBandRows.push([showId, e.id, e.styleId]);
+    if (e.kind !== "standing") continue;
+    const bandId = preserveBandOverrides?.get(e.id) ?? e.styleId;
+    if (!bandId) continue;
+    ensureBand(bandId);
+    placeBandRows.push([showId, e.id, bandId]);
   }
   for (const s of doc.seats) {
-    if (!s.styleId) continue;
-    ensureBand(s.styleId);
-    placeBandRows.push([showId, s.id, s.styleId]);
+    const bandId = preserveBandOverrides?.get(s.id) ?? s.styleId;
+    if (!bandId) continue;
+    ensureBand(bandId);
+    placeBandRows.push([showId, s.id, bandId]);
   }
 
   const bandRows = [...bandMap.entries()].map(([bandId, b]) => [
@@ -351,13 +647,85 @@ export async function syncShowSnapshot(
     );
   }
 
-  // 4. Tickets
+  // 4. 票种与价位区关联定价
+  await replaceShowTicketsAndLinksInTx(conn, showId, show.tickets, show.linksCents);
+
+  // 5. 刷新 inventory_places（清理已从新版本移除且无任何占用的冗余行，同步最新 capacity 与 disabled）
+  const activePlaceIds = new Set<string>();
+  const invTuples: [string, string, "seat" | "standing", number, number][] = [];
+  for (const e of doc.entities) {
+    if (e.kind !== "standing") continue;
+    activePlaceIds.add(e.id);
+    invTuples.push([showId, e.id, "standing", e.capacity ?? 100, 0]);
+  }
+  for (const s of doc.seats) {
+    activePlaceIds.add(s.id);
+    invTuples.push([showId, s.id, "seat", 1, s.disabled ? 1 : 0]);
+  }
+
+  if (activePlaceIds.size > 0) {
+    await conn.query(
+      `DELETE FROM inventory_places
+       WHERE show_id = ? AND sold = 0 AND held = 0 AND locked = 0 AND place_id NOT IN (?)`,
+      [showId, [...activePlaceIds]],
+    );
+  } else {
+    await conn.query(
+      `DELETE FROM inventory_places
+       WHERE show_id = ? AND sold = 0 AND held = 0 AND locked = 0`,
+      [showId],
+    );
+  }
+
+  if (invTuples.length > 0) {
+    await conn.query(
+      `INSERT INTO inventory_places (show_id, place_id, kind, capacity, disabled)
+       VALUES ?
+       ON DUPLICATE KEY UPDATE
+         capacity = VALUES(capacity),
+         disabled = VALUES(disabled)`,
+      [invTuples],
+    );
+  }
+
+  // 6. 可选：按图纸标签（tags）将空闲且未禁用的指定座批量初始化为运营预留（holds）
+  if (holdTags?.length) {
+    const targetTags = new Set(holdTags.map((t) => t.trim()).filter(Boolean));
+    if (targetTags.size > 0) {
+      for (const s of doc.seats) {
+        if (s.disabled || !s.tags?.length) continue;
+        const matched = s.tags.filter((t) => targetTags.has(t));
+        if (!matched.length) continue;
+        const reason = `标签预留: ${matched.join(",")}`.slice(0, 64);
+        await conn.query(
+          `UPDATE inventory_places
+           SET held = 1, hold_reason = ?
+           WHERE show_id = ? AND place_id = ? AND disabled = 0 AND sold = 0 AND locked = 0 AND held = 0`,
+          [reason, showId, s.id],
+        );
+      }
+    }
+  }
+}
+
+/**
+ * 在事务内替换场次的票种与价位区定价矩阵（供创建场次、更新场次与细粒度调价复用）。
+ */
+export async function replaceShowTicketsAndLinksInTx(
+  conn: PoolConnection,
+  showId: string,
+  tickets: WireTicket[],
+  linksCents: Record<string, Record<string, number | null>>,
+): Promise<void> {
+  await conn.query(`DELETE FROM show_band_ticket_links WHERE show_id = ?`, [showId]);
+  await conn.query(`DELETE FROM show_tickets WHERE show_id = ?`, [showId]);
+
   const toDateVal = (iso?: string) => {
     if (!iso) return null;
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? null : d;
   };
-  const ticketRows = show.tickets.map((t, idx) => [
+  const ticketRows = tickets.map((t, idx) => [
     showId,
     t.id,
     t.name || t.id,
@@ -370,7 +738,7 @@ export async function syncShowSnapshot(
     toDateVal(t.saleEndAt),
     idx,
   ]);
-  const validTicketIds = new Set(show.tickets.map((t) => t.id));
+  const validTicketIds = new Set(tickets.map((t) => t.id));
   if (ticketRows.length > 0) {
     await conn.query(
       `INSERT INTO show_tickets (
@@ -381,9 +749,14 @@ export async function syncShowSnapshot(
     );
   }
 
-  // 5. Band × ticket links
+  const [bandRows] = await conn.query<RowDataPacket[]>(
+    `SELECT band_id FROM show_price_bands WHERE show_id = ?`,
+    [showId],
+  );
+  const validBandIds = new Set(bandRows.map((r) => String(r.band_id)));
   const linkRows: [string, string, string, number | null][] = [];
-  for (const [bandId, ticketMap] of Object.entries(show.linksCents ?? {})) {
+  for (const [bandId, ticketMap] of Object.entries(linksCents ?? {})) {
+    if (!validBandIds.has(bandId)) continue;
     for (const [ticketId, priceCents] of Object.entries(ticketMap ?? {})) {
       if (!validTicketIds.has(ticketId)) continue;
       linkRows.push([showId, bandId, ticketId, priceCents === null ? null : Number(priceCents)]);
@@ -393,25 +766,6 @@ export async function syncShowSnapshot(
     await conn.query(
       `INSERT INTO show_band_ticket_links (show_id, band_id, ticket_id, price_cents) VALUES ?`,
       [linkRows],
-    );
-  }
-
-  // 6. Upsert inventory_places without wiping existing sold/held/locked counts
-  for (const e of doc.entities) {
-    if (e.kind !== "standing") continue;
-    await conn.query(
-      `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
-       VALUES (?, ?, 'standing', ?)
-       ON DUPLICATE KEY UPDATE capacity = VALUES(capacity)`,
-      [showId, e.id, e.capacity ?? 100],
-    );
-  }
-  for (const s of doc.seats) {
-    await conn.query(
-      `INSERT INTO inventory_places (show_id, place_id, kind, capacity)
-       VALUES (?, ?, 'seat', 1)
-       ON DUPLICATE KEY UPDATE capacity = 1`,
-      [showId, s.id],
     );
   }
 }
@@ -467,17 +821,19 @@ export async function loadShowLinksCents(
 }
 
 /**
- * 从数据库组装符合 OpenAPI 契约的场次完整 `Show` 对象。
+ * 从数据库组装符合 OpenAPI 契约的场次 `Show` 对象（可选排除内部售票处 `office` 字段用于公开 `Catalog`）。
  */
 export async function loadWireShow(
   db: Queryable,
   showId: string,
+  options?: { excludeOffice?: boolean },
 ): Promise<WireShow | null> {
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT show_id, series_id, city, venue_id, venue_name,
             name, currency, time_zone, starts_at,
             allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
-            order_limit, prevent_singles, extra_name, extra_price_cents, sale_groups_json
+            order_limit, prevent_singles, extra_name, extra_price_cents,
+            office_json, sale_groups_json
      FROM shows
      WHERE show_id = ?`,
     [showId],
@@ -499,7 +855,7 @@ export async function loadWireShow(
     currency: String(r.currency),
     timeZone: String(r.time_zone),
     ...(r.starts_at ? { startsAt: new Date(r.starts_at).toISOString() } : {}),
-    ...(r.allow_move ? { allowMove: Boolean(r.allow_move) } : {}),
+    ...(r.allowMove != null || r.allow_move ? { allowMove: Boolean(r.allow_move) } : {}),
     ...(rawMode && validModes.has(rawMode)
       ? { sceneMode: rawMode as WireShow["sceneMode"] }
       : {}),
@@ -511,6 +867,9 @@ export async function loadWireShow(
     ...(r.sale_groups_json
       ? { saleGroups: parseJson<WireShow["saleGroups"]>(r.sale_groups_json) }
       : {}),
+    ...(r.office_json && !options?.excludeOffice
+      ? { office: parseJson<WireOffice>(r.office_json) }
+      : {}),
     preventSingles: Boolean(r.prevent_singles),
     ...(r.extra_name != null && r.extra_price_cents != null
       ? { extra: { name: String(r.extra_name), priceCents: Number(r.extra_price_cents) } }
@@ -521,16 +880,45 @@ export async function loadWireShow(
 }
 
 /**
- * 加载指定场次的全部可售位置元数据（座位坐标、排座号、无障碍标记与站区容量）。
+ * 加载指定场次的完整管理详情（`ShowDetail`），同步将场次级 `show_place_bands` 覆盖回写到返回的渲染快照中。
+ */
+export async function loadShowDetail(
+  db: Queryable,
+  showId: string,
+  options?: { excludeOffice?: boolean },
+) {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT show_id, plan_id, plan_version, status, show_revision, published_layout_json
+     FROM shows WHERE show_id = ?`,
+    [showId],
+  );
+  if (!rows.length) return null;
+  const r = rows[0];
+  const show = await loadWireShow(db, showId, options);
+  if (!show) return null;
+  const map = parseJson<Plan>(r.published_layout_json);
+  return {
+    showId: String(r.show_id),
+    planId: String(r.plan_id),
+    planVersion: Number(r.plan_version),
+    status: String(r.status) as ShowStatus,
+    showRevision: Number(r.show_revision),
+    map,
+    show,
+  };
+}
+
+/**
+ * 加载指定场次已固化的交易位置快照（含楼层名、分区名、物理禁用 `disabled` 与标签 `tags`）。
  */
 export async function loadShowPlaces(
   db: Queryable,
   showId: string,
 ): Promise<ShowPlaceRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT place_id, kind, floor_id, entity_id, name,
+    `SELECT place_id, kind, floor_id, floor_name, entity_id, section_name, name,
             row_label, seat_label, row_index, column_index,
-            aisle_before, \`accessible\`, companion, capacity
+            aisle_before, \`accessible\`, companion, disabled, tags_json, capacity
      FROM show_places
      WHERE show_id = ?`,
     [showId],
@@ -539,7 +927,9 @@ export async function loadShowPlaces(
     placeId: String(r.place_id),
     kind: r.kind === "standing" ? "standing" : "seat",
     floorId: String(r.floor_id),
+    floorName: String(r.floor_name ?? ""),
     entityId: String(r.entity_id),
+    sectionName: r.section_name == null ? null : String(r.section_name),
     name: r.name == null ? null : String(r.name),
     rowLabel: r.row_label == null ? null : String(r.row_label),
     seatLabel: r.seat_label == null ? null : String(r.seat_label),
@@ -548,12 +938,14 @@ export async function loadShowPlaces(
     aisleBefore: Boolean(r.aisle_before),
     accessible: Boolean(r.accessible),
     companion: Boolean(r.companion),
+    disabled: Boolean(r.disabled),
+    tags: r.tags_json ? parseJson<string[]>(r.tags_json) : [],
     capacity: Number(r.capacity),
   }));
 }
 
 /**
- * 加载指定场次用于锁座计价的票价与配额上下文。
+ * 加载指定场次用于锁座计价与订单快照生成的完整配价上下文。
  */
 export async function loadShowPricing(
   db: Queryable,
@@ -567,14 +959,25 @@ export async function loadShowPricing(
   for (const r of bandRows) {
     placeBandMap.set(String(r.place_id), String(r.band_id));
   }
+  const [bandDictRows] = await db.query<RowDataPacket[]>(
+    `SELECT band_id, name FROM show_price_bands WHERE show_id = ?`,
+    [showId],
+  );
+  const bandNameMap = new Map<string, string>();
+  for (const r of bandDictRows) {
+    bandNameMap.set(String(r.band_id), String(r.name));
+  }
   const tickets = await loadShowTickets(db, showId);
   const ticketPriceById = new Map(tickets.map((t) => [t.id, t.priceCents]));
+  const ticketNameMap = new Map(tickets.map((t) => [t.id, t.name]));
   const linksCents = await loadShowLinksCents(db, showId);
 
   return {
     placeBandMap,
+    bandNameMap,
     linksCents,
     tickets,
+    ticketNameMap,
     resolveUnitCents(bandId: string, ticketId: string): number | null {
       const links = linksCents[bandId];
       if (!links || !Object.hasOwn(links, ticketId)) return null;

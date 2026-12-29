@@ -63,20 +63,20 @@ paths:
           $ref: "#/components/responses/default"
   /plans/{planId}:
     get:
-      operationId: getWorkspace
-      summary: 读取图与全部场次副本
+      operationId: getPlanDraft
+      summary: 读取场馆设计草稿与已定版摘要列表
       tags:
-        - 编辑
-      description: 编辑人员。返回一致快照。
+        - 设计
+      description: 制图人员。仅返回设计器草稿与不可变版本摘要，不耦合场次或票务数据。
       parameters:
         - $ref: "#/components/parameters/planId"
       responses:
         "200":
-          description: 读取图与全部场次副本
+          description: 读取场馆设计草稿与版本摘要
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Workspace"
+                $ref: "#/components/schemas/PlanDraft"
         "400":
           $ref: "#/components/responses/400"
         "401":
@@ -90,11 +90,11 @@ paths:
         default:
           $ref: "#/components/responses/default"
     put:
-      operationId: saveWorkspace
-      summary: 新建或保存工作区
+      operationId: savePlanDraft
+      summary: 新建或保存座位图编辑草稿
       tags:
-        - 编辑
-      description: 编辑人员。revision=0 仅创建，更新须带基线版本。原子保存，返回新版本，禁止遗漏已有场次。
+        - 设计
+      description: 制图人员。draftRevision=0 新建，更新须携带基线草稿版本。仅写入设计草稿，不影响任何已发布场次或交易库存。
       parameters:
         - $ref: "#/components/parameters/planId"
         - $ref: "#/components/parameters/Idempotency"
@@ -103,14 +103,303 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Workspace"
+              $ref: "#/components/schemas/SavePlanDraft"
       responses:
         "200":
-          description: 新建或保存工作区
+          description: 草稿保存成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Workspace"
+                $ref: "#/components/schemas/PlanDraft"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /plans/{planId}/versions:
+    post:
+      operationId: publishPlanVersion
+      summary: 将当前设计草稿定版为不可变座位图版本
+      tags:
+        - 设计
+      description: 制图人员。校验 draftRevision 一致后生成单调递增的不可变 versionNo，供场次绑定或升级引用。
+      parameters:
+        - $ref: "#/components/parameters/planId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishPlanVersion"
+      responses:
+        "201":
+          description: 已生成不可变座位图版本
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersionSummary"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /plans/{planId}/versions/{versionNo}:
+    get:
+      operationId: getPlanVersion
+      summary: 读取指定不可变版本的完整座位图
+      tags:
+        - 设计
+      description: 制图及运营人员。返回指定 versionNo 固化时的完整座位图。
+      parameters:
+        - $ref: "#/components/parameters/planId"
+        - $ref: "#/components/parameters/versionNo"
+      responses:
+        "200":
+          description: 不可变座位图版本详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanVersionDetail"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows:
+    post:
+      operationId: createShow
+      summary: 创建场次并绑定明确的座位图版本
+      tags:
+        - 场次发布
+      description: 运营人员。必须显式绑定已存在的 (planId, planVersion)，事务内物化本场初始交易席位快照与库存。
+      parameters:
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShow"
+      responses:
+        "201":
+          description: 场次已创建并完成席位快照初始化
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShowDetail"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}:
+    get:
+      operationId: getShow
+      summary: 读取场次管理详情与当前生效图纸版本
+      tags:
+        - 场次发布
+      description: 运营人员。返回场次绑定的 planId、planVersion、场次独立 showRevision、生效图纸快照与完整票务配置。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+      responses:
+        "200":
+          description: 场次详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShowDetail"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+    put:
+      operationId: updateShow
+      summary: 更新场次规则、票种及分区价格配置
+      tags:
+        - 场次发布
+      description: 运营人员。仅更新场次业务规则与配价，不切换座位图版本；校验已使用票种配额并递增 showRevision。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateShow"
+      responses:
+        "200":
+          description: 场次规则与票务配置更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShowDetail"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/apply-version:
+    post:
+      operationId: applyShowVersion
+      summary: 将指定座位图版本应用（或预检）到场次
+      tags:
+        - 场次发布
+      description: 运营人员。支持 dryRun 预检。仅针对发生删除、禁用、缩容或关键属性变更的席位核对已锁、已售和预留占用；无冲突则在事务内原子切换场次交易快照。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyVersion"
+      responses:
+        "200":
+          description: 预检结果或版本切换成功结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplyVersionResult"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/place-bands:
+    put:
+      operationId: updateShowPlaceBands
+      summary: 细粒度调整场次席位的价位区归属
+      tags:
+        - 场次发布
+      description: 运营人员。仅写入本场 show_place_bands 覆盖，不改动几何图纸版本。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaceBandUpdate"
+      responses:
+        "200":
+          description: 席位价位区更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaceBandUpdateResult"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
+  /shows/{showId}/pricing:
+    put:
+      operationId: updateShowPricing
+      summary: 细粒度更新场次票种与价位区定价矩阵
+      tags:
+        - 场次发布
+      description: 运营人员。校验已占用票种配额并更新本场票种与定价映射。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PricingUpdate"
+      responses:
+        "200":
+          description: 场次票种与定价更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PricingUpdateResult"
         "400":
           $ref: "#/components/responses/400"
         "401":
@@ -572,6 +861,49 @@ paths:
           $ref: "#/components/responses/429"
         default:
           $ref: "#/components/responses/default"
+  /shows/{showId}/orders/{orderId}/refunds:
+    post:
+      operationId: refundOrder
+      summary: 退票并释放已售席位库存
+      tags:
+        - 订单
+      description: 本人或授权工作人员。校验订单版本后将订单置为 REFUNDED，释放对应库存并递增 stockVersion。
+      parameters:
+        - $ref: "#/components/parameters/showId"
+        - $ref: "#/components/parameters/orderId"
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundOrder"
+            example:
+              orderVersion: 1
+              reason: 行程变更退票
+      responses:
+        "200":
+          description: 退票成功并返回更新后的订单快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          $ref: "#/components/responses/422"
+        "429":
+          $ref: "#/components/responses/429"
+        default:
+          $ref: "#/components/responses/default"
   /series/{seriesId}/shows:
     get:
       operationId: listSeriesShows
@@ -685,6 +1017,13 @@ components:
       schema:
         type: string
         minLength: 1
+    versionNo:
+      name: versionNo
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
     showId:
       name: showId
       in: path
@@ -835,6 +1174,14 @@ components:
           type: string
         rowLabel:
           type: string
+        disabled:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          uniqueItems: true
     Block:
       type: object
       additionalProperties: false
@@ -1075,6 +1422,9 @@ components:
         metersPerUnit:
           type: number
           exclusiveMinimum: 0
+        disabledSeatColor:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
         areas:
           type: array
           items:
@@ -1268,47 +1618,25 @@ components:
               maximum: 999999900
         office:
           $ref: "#/components/schemas/Office"
-    Binding:
-      type: object
-      additionalProperties: false
-      required:
-        - map
-        - show
-      properties:
-        map:
-          $ref: "#/components/schemas/Plan"
-        show:
-          $ref: "#/components/schemas/Show"
-        custom:
-          type: boolean
-    Workspace:
-      type: object
-      additionalProperties: false
-      required:
-        - revision
-        - plan
-        - bindings
-      properties:
-        revision:
-          type: integer
-          minimum: 0
-        plan:
-          $ref: "#/components/schemas/Plan"
-        bindings:
-          type: array
-          items:
-            $ref: "#/components/schemas/Binding"
-          minItems: 0
+    ShowStatus:
+      type: string
+      enum:
+        - DRAFT
+        - ON_SALE
+        - PAUSED
+        - CLOSED
     PlanSummary:
       type: object
       additionalProperties: false
       required:
         - id
         - name
-        - revision
+        - draftRevision
+        - latestVersionNo
         - updatedAt
         - seatCount
         - standingCapacity
+        - disabledCount
       properties:
         id:
           type: string
@@ -1316,9 +1644,12 @@ components:
         name:
           type: string
           minLength: 1
-        revision:
+        draftRevision:
           type: integer
           minimum: 1
+        latestVersionNo:
+          type: integer
+          minimum: 0
         updatedAt:
           type: string
           format: date-time
@@ -1328,6 +1659,380 @@ components:
         standingCapacity:
           type: integer
           minimum: 0
+        disabledCount:
+          type: integer
+          minimum: 0
+    PlanVersionSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - planId
+        - versionNo
+        - seatCount
+        - standingCapacity
+        - disabledCount
+        - createdAt
+      properties:
+        planId:
+          type: string
+          minLength: 1
+        versionNo:
+          type: integer
+          minimum: 1
+        label:
+          type: string
+        seatCount:
+          type: integer
+          minimum: 0
+        standingCapacity:
+          type: integer
+          minimum: 0
+        disabledCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+    PlanVersionDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - planId
+        - versionNo
+        - plan
+        - seatCount
+        - standingCapacity
+        - disabledCount
+        - createdAt
+      properties:
+        planId:
+          type: string
+          minLength: 1
+        versionNo:
+          type: integer
+          minimum: 1
+        label:
+          type: string
+        plan:
+          $ref: "#/components/schemas/Plan"
+        seatCount:
+          type: integer
+          minimum: 0
+        standingCapacity:
+          type: integer
+          minimum: 0
+        disabledCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+    SavePlanDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - draftRevision
+        - plan
+      properties:
+        draftRevision:
+          type: integer
+          minimum: 0
+        plan:
+          $ref: "#/components/schemas/Plan"
+    PlanDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - draftRevision
+        - latestVersionNo
+        - plan
+        - versions
+      properties:
+        draftRevision:
+          type: integer
+          minimum: 1
+        latestVersionNo:
+          type: integer
+          minimum: 0
+        plan:
+          $ref: "#/components/schemas/Plan"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanVersionSummary"
+          minItems: 0
+    PublishPlanVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - draftRevision
+      properties:
+        draftRevision:
+          type: integer
+          minimum: 1
+        label:
+          type: string
+          maxLength: 120
+    CreateShow:
+      type: object
+      additionalProperties: false
+      required:
+        - planId
+        - planVersion
+        - show
+      properties:
+        planId:
+          type: string
+          minLength: 1
+        planVersion:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/ShowStatus"
+        holdTags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          uniqueItems: true
+        show:
+          $ref: "#/components/schemas/Show"
+    UpdateShow:
+      type: object
+      additionalProperties: false
+      required:
+        - showRevision
+        - show
+      properties:
+        showRevision:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/ShowStatus"
+        show:
+          $ref: "#/components/schemas/Show"
+    ShowDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - showId
+        - planId
+        - planVersion
+        - status
+        - showRevision
+        - map
+        - show
+      properties:
+        showId:
+          type: string
+          minLength: 1
+        planId:
+          type: string
+          minLength: 1
+        planVersion:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/ShowStatus"
+        showRevision:
+          type: integer
+          minimum: 1
+        map:
+          $ref: "#/components/schemas/Plan"
+        show:
+          $ref: "#/components/schemas/Show"
+    ApplyVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - planVersion
+        - expectedShowRevision
+      properties:
+        planVersion:
+          type: integer
+          minimum: 1
+        expectedShowRevision:
+          type: integer
+          minimum: 1
+        dryRun:
+          type: boolean
+        bandSyncMode:
+          type: string
+          enum:
+            - keep_overrides
+            - from_version
+        holdTags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          uniqueItems: true
+    PublishConflictItem:
+      type: object
+      additionalProperties: false
+      required:
+        - placeId
+        - reason
+      properties:
+        placeId:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+          enum:
+            - SOLD
+            - HELD
+            - LOCKED
+            - STANDING_CAPACITY_BELOW_USED
+            - TICKET_QUOTA_BELOW_USED
+        expiresInSec:
+          type: integer
+          minimum: 0
+    ApplyVersionResult:
+      type: object
+      additionalProperties: false
+      required:
+        - canApply
+        - applied
+        - showId
+        - planId
+        - planVersion
+        - showRevision
+        - summary
+        - conflicts
+      properties:
+        canApply:
+          type: boolean
+        applied:
+          type: boolean
+        showId:
+          type: string
+          minLength: 1
+        planId:
+          type: string
+          minLength: 1
+        planVersion:
+          type: integer
+          minimum: 1
+        showRevision:
+          type: integer
+          minimum: 1
+        summary:
+          type: object
+          additionalProperties: false
+          required:
+            - added
+            - removed
+            - disabled
+            - relabelled
+            - bandChanged
+          properties:
+            added:
+              type: integer
+              minimum: 0
+            removed:
+              type: integer
+              minimum: 0
+            disabled:
+              type: integer
+              minimum: 0
+            relabelled:
+              type: integer
+              minimum: 0
+            bandChanged:
+              type: integer
+              minimum: 0
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishConflictItem"
+          minItems: 0
+    PlaceBandUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - assignments
+      properties:
+        showRevision:
+          type: integer
+          minimum: 1
+        assignments:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - placeId
+              - bandId
+            properties:
+              placeId:
+                type: string
+                minLength: 1
+              bandId:
+                type: string
+                minLength: 1
+    PlaceBandUpdateResult:
+      type: object
+      additionalProperties: false
+      required:
+        - showId
+        - showRevision
+        - updated
+      properties:
+        showId:
+          type: string
+          minLength: 1
+        showRevision:
+          type: integer
+          minimum: 1
+        updated:
+          type: integer
+          minimum: 1
+    PricingUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - tickets
+        - linksCents
+      properties:
+        showRevision:
+          type: integer
+          minimum: 1
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+          minItems: 0
+        linksCents:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+              maximum: 999999900
+    PricingUpdateResult:
+      type: object
+      additionalProperties: false
+      required:
+        - showId
+        - showRevision
+        - tickets
+      properties:
+        showId:
+          type: string
+          minLength: 1
+        showRevision:
+          type: integer
+          minimum: 1
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+          minItems: 0
     Catalog:
       type: object
       additionalProperties: false
@@ -1337,6 +2042,9 @@ components:
         - show
       properties:
         revision:
+          type: integer
+          minimum: 1
+        planVersion:
           type: integer
           minimum: 1
         map:
@@ -1482,6 +2190,8 @@ components:
         stockVersion:
           type: integer
           minimum: 0
+        incremental:
+          type: boolean
         serverTime:
           type: string
           format: date-time
@@ -1622,9 +2332,29 @@ components:
           type: integer
           minimum: 0
           maximum: 999999900
+        lineCents:
+          type: integer
+          minimum: 0
         bandId:
           type: string
           minLength: 1
+        bandName:
+          type: string
+        ticketName:
+          type: string
+        kind:
+          type: string
+          enum:
+            - seat
+            - standing
+        floorName:
+          type: string
+        sectionName:
+          type: string
+        rowLabel:
+          type: string
+        seatLabel:
+          type: string
         label:
           type: string
           minLength: 1
@@ -1642,6 +2372,9 @@ components:
         - stockVersion
       properties:
         id:
+          type: string
+          minLength: 1
+        lockId:
           type: string
           minLength: 1
         showId:
@@ -1746,9 +2479,18 @@ components:
         id:
           type: string
           minLength: 1
+        orderId:
+          type: string
+          minLength: 1
+        lockId:
+          type: string
+          minLength: 1
         showId:
           type: string
           minLength: 1
+        planVersion:
+          type: integer
+          minimum: 1
         revision:
           type: integer
           minimum: 1
@@ -1766,6 +2508,12 @@ components:
         totalCents:
           type: integer
           minimum: 0
+        extraQty:
+          type: integer
+          minimum: 0
+        extraCents:
+          type: integer
+          minimum: 0
         currency:
           type: string
           enum:
@@ -1777,6 +2525,10 @@ components:
           type: string
           enum:
             - CONFIRMED
+            - REFUNDED
+            - CANCELLED
+        simulated:
+          type: boolean
         counter:
           $ref: "#/components/schemas/Counter"
         extra:
@@ -1822,6 +2574,18 @@ components:
         toPlaceId:
           type: string
           minLength: 1
+    RefundOrder:
+      type: object
+      additionalProperties: false
+      required:
+        - orderVersion
+      properties:
+        orderVersion:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          maxLength: 120
     Error:
       type: object
       additionalProperties: false
@@ -1892,6 +2656,11 @@ components:
         planId:
           type: string
           minLength: 1
+        planVersion:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/ShowStatus"
         seriesId:
           type: string
           minLength: 1
