@@ -600,6 +600,19 @@ const disabledSeatColor = computed(() =>
     (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor,
   ),
 );
+/** 当前区域内物理禁用座位的画布叠加绘制列表（实时同步禁用色与相机变换） */
+const disabledSeatOverlays = computed(() => {
+  const list: Array<{ id: string; x: number; y: number; angle: number }> = [];
+  for (const b of area.value.blocks) {
+    if (b.kind !== "rows" && b.kind !== "table") continue;
+    for (const s of seats(b)) {
+      if (!s.disabled) continue;
+      const pos = world(b, s);
+      list.push({ id: s.id, x: pos.x, y: pos.y, angle: b.rotation + s.angle });
+    }
+  }
+  return list;
+});
 /**
  * 更新当前方案的物理禁用座位统一显示颜色。
  *
@@ -1721,6 +1734,47 @@ function restoreSeats(key?: string) {
           aria-label="场馆画布"
           @contextmenu.prevent="openCanvasMenu"
         ></div>
+        <svg
+          v-if="disabledSeatOverlays.length"
+          data-testid="disabled-seat-overlay"
+          style="
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+          "
+          aria-hidden="true"
+        >
+          <g
+            :transform="`translate(${camera.x} ${camera.y}) scale(${camera.scale})`"
+          >
+            <g
+              v-for="item in disabledSeatOverlays"
+              :key="item.id"
+              :transform="`translate(${item.x} ${item.y}) rotate(${item.angle})`"
+            >
+              <rect
+                x="-7.6"
+                y="-7.6"
+                width="15.2"
+                height="15.2"
+                rx="3.7"
+                :fill="disabledSeatColor"
+              />
+              <line
+                x1="-4"
+                y1="-4"
+                x2="4"
+                y2="4"
+                stroke="#ffffff"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                opacity="0.9"
+              />
+            </g>
+          </g>
+        </svg>
         <CanvasContextMenu
           :visible="ctxMenu.visible"
           :x="ctxMenu.x"
