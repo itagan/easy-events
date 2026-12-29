@@ -49,6 +49,10 @@ import {
   Copy,
   X,
   Accessibility,
+  Armchair,
+  MousePointer2,
+  Paintbrush,
+  Grip,
 } from "@lucide/vue";
 import CanvasContextMenu, {
   type ContextMenuItem,
@@ -368,7 +372,7 @@ const fields = computed(() => {
       ["w", b.tableShape === "rect" ? "宽度" : "直径", 32, 500],
     );
     if (b.tableShape === "rect") f.push(["h", "高度", 32, 500]);
-  } else f.push(["w", "宽度", 36, 5000], ["h", "高度", 24, 5000]);
+  } else f.push(["w", "宽度", 8, 5000], ["h", "高度", 8, 5000]);
   if (b.kind === "standing") f.push(["capacity", "容量（人）", 1, 100000]);
   if (b.kind === "rows") f.push(["rise", "逐排升高 (m)", 0, 10]);
   if (b.kind === "stage") f.push(["height", "立体高度 (m)", 0, 50]);
@@ -685,6 +689,11 @@ function live(
       ? Number(Number(v).toFixed(2))
       : Math.round(+v);
   if (!v || !Number.isFinite(n) || n < min || n > max) return;
+  const curVal = Number((b[key] ?? 0).toFixed(2));
+  if (session && session.block !== b) {
+    finishLive();
+  }
+  if (!session && n === curVal) return;
   const original = session?.original ?? { ...b };
   const next = { ...original, [key]: n };
   /**
@@ -726,11 +735,15 @@ function reject(message: string) {
   }
   if (capacity(next) > 15000) return reject("单组座位超过 15,000，请分区绘制");
   if (!session || !session.tx.active) {
-    session = {
-      tx: ed.beginTransaction("live-edit"),
-      block: b,
-      original,
-    };
+    try {
+      session = {
+        tx: ed.beginTransaction("live-edit"),
+        block: b,
+        original,
+      };
+    } catch {
+      return;
+    }
   }
   if (key === "curve" && b.layout !== "fan") next.layout = n ? "arc" : "linear";
   session.tx.preview(() => {
