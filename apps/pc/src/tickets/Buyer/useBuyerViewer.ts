@@ -235,7 +235,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
     );
     const overlays = new Map<string, SeatOverlay>();
     for (const [id, p] of options.byId) {
-      if (p.standing) continue;
+      if (p.standing || p.disabled) continue;
       const isRestricted = !!p.note && /视线|遮挡/.test(p.note);
       const isCouple = coupleIds.has(id);
       if (isRestricted) {

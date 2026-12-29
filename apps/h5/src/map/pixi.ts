@@ -121,6 +121,7 @@ export function attachMap(
       const overlays = new Map<string, SeatOverlay>();
       const couples = state.coupleSeatIds;
       for (const s of doc.seats) {
+        if (s.disabled) continue;
         if (s.hasNote) {
           overlays.set(s.id, {
             badgeColor: "#f59e0b",

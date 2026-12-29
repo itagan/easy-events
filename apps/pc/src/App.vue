@@ -1755,11 +1755,11 @@ function restoreSeats(key?: string) {
               :transform="`translate(${item.x} ${item.y}) rotate(${item.angle})`"
             >
               <rect
-                x="-7.6"
-                y="-7.6"
-                width="15.2"
-                height="15.2"
-                rx="3.7"
+                x="-7.4"
+                y="-7.4"
+                width="14.8"
+                height="14.8"
+                rx="3.6"
                 :fill="disabledSeatColor"
               />
               <line
