@@ -963,6 +963,42 @@ const ctxMenuItems = computed<ContextMenuItem[]>(() => {
   ];
 });
 /**
+ * 移除当前选中的物体或座位；选座模式下若某排块被删至 0 座，则在同一撤销记录中自动移除空排块。
+ */
+function removeSelection() {
+  if (!ids.value.length) return;
+  if (tool.value !== "seat") {
+    ed.remove();
+    return;
+  }
+  const removedNames: string[] = [];
+  edit(() => {
+    const affectedBlockIds = new Set(picks.value.map((p) => p.b.id));
+    ed.patchSeats({ removed: true });
+    if (affectedBlockIds.size) {
+      const emptyIds = new Set<string>();
+      for (const b of area.value.blocks) {
+        if (b.kind !== "rows" || !affectedBlockIds.has(b.id)) continue;
+        if (seats(b).length === 0) {
+          emptyIds.add(b.id);
+          removedNames.push(b.name || BLOCK_KIND_NAMES[b.kind] || "座位排");
+        }
+      }
+      if (emptyIds.size) {
+        area.value.blocks = area.value.blocks.filter((b) => !emptyIds.has(b.id));
+      }
+    }
+    ed.select([]);
+  });
+  if (removedNames.length) {
+    const label =
+      removedNames.length === 1
+        ? `「${removedNames[0]}」`
+        : `${removedNames.length} 个排块`;
+    notify(`${label}已无座位，已自动移除（可撤销）`);
+  }
+}
+/**
  * 执行画布右键菜单选中的操作命令。
  *
  * @param id 菜单动作 ID
@@ -970,7 +1006,7 @@ const ctxMenuItems = computed<ContextMenuItem[]>(() => {
 function runCanvasMenuAction(id: string) {
   if (id === "duplicate") ed.duplicate();
   else if (id === "focus") focusSelection();
-  else if (id === "delete") ed.remove();
+  else if (id === "delete") removeSelection();
   else if (id === "fit") fit();
   else if (id === "selectAll") {
     ed.select(
@@ -1039,7 +1075,7 @@ useEditorShortcuts({
   select: (ids) => ed.select(ids),
   duplicate: () => ed.duplicate(),
   history,
-  remove: () => ed.remove(),
+  remove: removeSelection,
   nudge: (dx, dy) => ed.nudge(dx, dy),
   choose: (t) => choose(t as Parameters<typeof choose>[0]),
   focusSelection,
@@ -2816,7 +2852,7 @@ function restoreSeats(key?: string) {
           <button
             class="outline danger"
             :disabled="!ids.length"
-            @click="ed.remove"
+            @click="removeSelection"
           >
             <Trash2 />{{ tool === "seat" ? "移除座位" : "删除" }}
           </button>
