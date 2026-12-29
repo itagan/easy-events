@@ -20,7 +20,7 @@ const emit = defineEmits<SeatsHeaderEmits>();
     <div class="nav-center">
       <div class="nav-title">{{ title }}</div>
       <div class="nav-sub">
-        <span>{{ sessionName }}</span>
+        <span class="nav-sub-name">{{ sessionName }}</span>
         <span
           class="live-badge"
           :class="{ 'is-live': sseConnected && !isOffline }"
@@ -66,16 +66,17 @@ const emit = defineEmits<SeatsHeaderEmits>();
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 50px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
 }
 
 .nav-icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -99,9 +100,18 @@ const emit = defineEmits<SeatsHeaderEmits>();
 .nav-sub {
   font-size: 11px;
   color: #6b7280;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nav-sub-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .live-badge {
@@ -134,17 +144,17 @@ const emit = defineEmits<SeatsHeaderEmits>();
 
 .nav-right {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .pill-btn {
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: 30px;
+  padding: 0 8px;
   border-radius: 999px;
   border: none;
   background: #f0f2f5;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;

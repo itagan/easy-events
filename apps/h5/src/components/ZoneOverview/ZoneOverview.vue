@@ -251,7 +251,7 @@ const dynamicMap = computed(() => {
       </div>
 
       <p v-if="!hideFloorPills && floors.length > 1 && activeFloorId === 'all'" class="floor-hint">
-        当前示意图展示「{{ floors[0]?.name }}」，切换上方楼层或点击下方卡片查看全部 {{ floors.length }} 层看台。
+        下方卡片汇总全部 {{ floors.length }} 层看台；上方示意图默认预览「{{ floors[0]?.name }}」，可切换楼层查看。
       </p>
 
       <svg

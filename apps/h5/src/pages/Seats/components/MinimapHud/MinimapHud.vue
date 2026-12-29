@@ -286,10 +286,10 @@ function onPointerUp() {
 }
 
 .minimap-card {
-  width: 118px;
-  height: 118px;
-  padding: 6px;
-  border-radius: 10px;
+  width: 86px;
+  height: 86px;
+  padding: 4px;
+  border-radius: 8px;
   background: rgba(55, 65, 81, 0.88);
   backdrop-filter: blur(8px);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);

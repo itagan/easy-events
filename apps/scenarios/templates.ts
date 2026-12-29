@@ -152,7 +152,14 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
       }),
     ]);
     floor("看台层", 4.2, [
-      rows("北看台", 0, 152, 5, 18, {
+      block("stage", "主舞台朝向", 0, -162, regular, {
+        w: 180,
+        h: 28,
+        height: 1.5,
+        objectType: "舞台",
+        color: "#64748b",
+      }),
+      rows("北看台", 0, 168, 5, 18, {
         layout: "arc",
         curve: 26,
         aisles: "6,12",
@@ -160,13 +167,13 @@ export function createVenueTemplate(name: VenueTemplate): Plan {
         rise: 0.38,
         rowBands: { 3: upper, 4: upper },
       }),
-      rows("西看台", -196, -34, 5, 12, {
+      rows("西看台", -220, -34, 5, 12, {
         rotation: 90,
         band: regular,
         rise: 0.38,
         rowBands: { 3: upper, 4: upper },
       }),
-      rows("东看台", 196, -34, 5, 12, {
+      rows("东看台", 220, -34, 5, 12, {
         rotation: -90,
         band: regular,
         rise: 0.38,

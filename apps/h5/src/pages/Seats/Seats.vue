@@ -674,6 +674,36 @@ async function handleSimClaim() {
             @fit="seatMapRef?.fit()"
             @pan-to="(x, z) => seatMapRef?.panToWorld(x, z)"
           />
+
+          <div class="zoom-fab-group" aria-label="画布缩放控制">
+            <button
+              type="button"
+              class="zoom-fab"
+              aria-label="放大座位图"
+              data-testid="btn-zoom-in"
+              @click="seatMapRef?.zoomBy(1.35)"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              class="zoom-fab"
+              aria-label="缩小座位图"
+              data-testid="btn-zoom-out"
+              @click="seatMapRef?.zoomBy(1 / 1.35)"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              class="zoom-fab is-fit"
+              aria-label="复位全图"
+              data-testid="btn-zoom-fit"
+              @click="seatMapRef?.fit()"
+            >
+              全图
+            </button>
+          </div>
         </template>
       </div>
 
@@ -832,5 +862,50 @@ async function handleSimClaim() {
   left: auto;
   right: 10px;
   transform: none;
+}
+
+.zoom-fab-group {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.14);
+}
+
+.zoom-fab {
+  width: 34px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #1f2937;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.zoom-fab + .zoom-fab {
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.zoom-fab:active {
+  background: #f1f5f9;
+}
+
+.zoom-fab.is-fit {
+  font-size: 10px;
+  font-weight: 600;
+  color: #0f766e;
 }
 </style>
