@@ -30,7 +30,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector("canvas")?.width > 500,
   );
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建空白座位图");
   await button("绘制座位排");
   const total = async () =>
@@ -110,7 +110,7 @@ try {
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await total(), 16 + qty);
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建空白座位图");
   await button("避让");
   await button("绘制座位排");
@@ -120,7 +120,7 @@ try {
   await drag(300, 400, 680, 400);
   const two = await saved();
   assert.ok(Math.abs(two[0].y - two[1].y) >= 16);
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建扇形看台");
   const count = await total();
   await page.mouse.click(590, 555);
@@ -135,7 +135,7 @@ try {
   await page.reload();
   await page.waitForSelector("canvas");
   assert.equal(await total(), count);
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建空白座位图");
   await button("绘制座位排");
   await button("多点曲线");

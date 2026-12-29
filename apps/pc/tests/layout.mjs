@@ -30,7 +30,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector("canvas")?.width > 500,
   );
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建空白座位图");
   await button("绘制座位排");
   await button("自由单排");
@@ -81,7 +81,7 @@ try {
   assert.equal(blocks[0].kind, "boundary");
   assert.equal(blocks[0].polygon.length, 4);
   assert.equal(Object.keys(blocks[1].overrides).length, line.cols);
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建空白座位图");
   await title("创建环形看台");
   await button("生成看台");

@@ -809,7 +809,7 @@ async function back() {
   }
   if (
     dirty.value &&
-    !(await confirmAction("当前修改尚未保存。放弃修改并返回座位图库？"))
+    !(await confirmAction("当前修改尚未保存。放弃修改并打开座位图库？"))
   )
     return;
   if (dirty.value)

@@ -61,7 +61,7 @@ try {
   assert.ok(
     await page.getByRole("button", { name: "删除价位区 标准席" }).isDisabled(),
   );
-  await title("返回座位图库");
+  await title("座位图库");
   await click("新建空白座位图");
   await click("添加价位区");
   const band = page.locator(".ink-name").last();

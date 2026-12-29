@@ -30,7 +30,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector("canvas")?.width > 500,
   );
-  await title("返回座位图库");
+  await title("座位图库");
   await button("新建空白座位图");
   const field = (name) => page.getByLabel(name, { exact: true });
   const fill = async (name, n) => {

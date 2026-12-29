@@ -60,7 +60,7 @@ try {
     parseInt(await page.locator(".zoom span").innerText());
   await total(470);
   await page.screenshot({ path: output + "pc.png" });
-  await button("返回座位图库");
+  await button("座位图库");
   await page.screenshot({ path: output + "templates.png" });
   await page.getByRole("button", { name: "新建会议厅" }).click();
   await total(160);
@@ -96,7 +96,7 @@ try {
   await total(204);
   await button("撤销");
   await total(160);
-  await button("返回座位图库");
+  await button("座位图库");
   await click("星河剧院 · 演出厅");
   await page.waitForTimeout(200);
   await button("编辑单个座位");
@@ -164,7 +164,7 @@ try {
   assert.ok((await zoom()) > 100);
   await button("适应屏幕");
   console.log("Sample & camera verified");
-  await button("返回座位图库");
+  await button("座位图库");
   await page.locator(".el-message-box__btns button", { hasText: "确定" }).click();
   await click("新建空白座位图");
   await button("显示或隐藏标尺");
@@ -316,7 +316,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: output + "small-pc.png" });
-  await page.getByTitle("返回座位图库").click();
+  await page.getByTitle("座位图库").click();
   await click("星河剧院 · 演出厅");
   await total(470);
   await page.locator(".tabs button").nth(1).click();
@@ -330,7 +330,7 @@ try {
   await page.getByTitle("撤销").click();
   await has("104");
   // Use a new map so the second suite is independent of the theatre coordinates.
-  await button("返回座位图库");
+  await button("座位图库");
   await click("新建空白座位图");
   const select = async (label, text) =>
     selectEp(page, page.locator(".el-select").filter({ has: page.locator(`input[aria-label="${label}"]`) }).first(), text);
@@ -434,7 +434,7 @@ try {
     "Polygon, numbering, seat metadata, table, fixture, repeated drawing and cross-area moves verified",
   );
   await page.setViewportSize({ width: 1440, height: 900 });
-  await button("返回座位图库");
+  await button("座位图库");
   await click("新建空白座位图");
   await page.waitForTimeout(200);
   await button("绘制座位排");

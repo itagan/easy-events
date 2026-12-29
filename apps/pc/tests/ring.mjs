@@ -51,7 +51,7 @@ try {
     assert.equal(await page.locator(".navcount strong").innerText(), String(n));
   const has = async (text) =>
     assert.ok((await page.locator("body").innerText()).includes(text), text);
-  await button("返回座位图库");
+  await button("座位图库");
   await click("新建空白座位图");
   await page.waitForTimeout(250);
   await button("创建环形看台");

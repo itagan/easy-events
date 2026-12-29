@@ -2,6 +2,7 @@
 import {
   ArrowLeft,
   Eye,
+  LayoutGrid,
   Redo2,
   Save,
   Ticket,
@@ -30,7 +31,8 @@ const emit = defineEmits<EditorTopbarEmits>();
     <strong class="wordmark">场绘</strong>
     <i />
     <button
-      :title="isSnapshot ? '返回场次' : '返回座位图库'"
+      v-if="isSnapshot"
+      title="返回场次"
       @click="emit('back')"
     >
       <ArrowLeft />
@@ -62,6 +64,14 @@ const emit = defineEmits<EditorTopbarEmits>();
       <Redo2 />
     </button>
     <i v-if="!preview" />
+    <button
+      v-if="!isSnapshot"
+      class="outline"
+      title="座位图库"
+      @click="emit('back')"
+    >
+      <LayoutGrid />座位图库
+    </button>
     <button
       v-if="!preview && !isSnapshot"
       class="outline"
