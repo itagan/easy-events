@@ -11,6 +11,8 @@ export interface MockStorage {
   subscribe(key: string, notify: () => void): () => void;
 }
 
+const fallbackLocks = new Map<string, Promise<unknown>>();
+
 export const browserStorage: MockStorage = {
   read(key) {
     try {
@@ -36,11 +38,18 @@ export const browserStorage: MockStorage = {
         return fn();
       });
     }
-    if (key === plansKey) return fn();
-    throw new DataError(
-      "LOCK_UNAVAILABLE",
-      "本机售控需要在 localhost 或 HTTPS 下使用支持 Web Locks 的浏览器",
+    // 非 HTTPS 局域网 IP 下浏览器不暴露 Web Locks，退化为单标签页串行锁，避免阻塞本机模拟保存与售控。
+    const prev = fallbackLocks.get(key) ?? Promise.resolve();
+    const run = prev.then(
+      () => (key === plansKey ? syncGallery(() => browserStorage.read(key), fn) : fn()),
+      () => (key === plansKey ? syncGallery(() => browserStorage.read(key), fn) : fn()),
     );
+    fallbackLocks.set(key, run);
+    try {
+      return await run;
+    } finally {
+      if (fallbackLocks.get(key) === run) fallbackLocks.delete(key);
+    }
   },
   subscribe(key, notify) {
     /**

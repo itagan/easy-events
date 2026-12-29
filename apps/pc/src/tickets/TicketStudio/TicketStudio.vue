@@ -56,6 +56,7 @@ const control = ref(false),
   preferred = ref("");
 
 const saving = ref(false);
+const saveError = ref("");
 const revision = ref(props.workspace.revision);
 const records = ref<Binding[]>(clone(props.workspace.bindings));
 const savedRecords = ref<Binding[]>(
@@ -316,6 +317,7 @@ async function save() {
     names.add(record.show.name.trim());
   }
   saving.value = true;
+  saveError.value = "";
   try {
     const next = await props.saveWorkspace({
       revision: revision.value,
@@ -329,7 +331,8 @@ async function save() {
       ? "座位图与场次配置已保存到服务器"
       : "座位图与场次配置已保存到本机";
   } catch (e) {
-    message.value = (e as Error).message;
+    saveError.value = (e as Error).message;
+    message.value = saveError.value;
   } finally {
     saving.value = false;
   }
@@ -462,7 +465,9 @@ onBeforeUnmount(() => {
         <button class="outline" :disabled="!!issue" @click="preview = true">
           <Armchair />观众试选
         </button>
-        <button class="primary" @click="save"><Save />保存图与票务</button>
+        <button class="primary" :disabled="saving" @click="save">
+          <Save />{{ saving ? "保存中…" : "保存图与票务" }}
+        </button>
       </template>
     </div>
     <div v-if="preview && schedule.size" class="row schedule">
@@ -524,10 +529,17 @@ onBeforeUnmount(() => {
           指定座按座位库存售卖，多票种共享座位。分区价格留空时使用票种原价。
         </p>
         <div
-          v-if="message === '请先保存图与票务，再进入场次售控'"
+          v-if="
+            message === '请先保存图与票务，再进入场次售控' ||
+            (saveError && message === saveError)
+          "
           class="notice"
         >
-          请先点击右上角「保存图与票务」，再进入场次售控。
+          {{
+            saveError && message === saveError
+              ? saveError
+              : "请先点击右上角「保存图与票务」，再进入场次售控。"
+          }}
         </div>
         <div v-if="stale" class="notice row">
           本场副本与图库不同，同步会替换本场布局。<span class="space" /><button
