@@ -111,22 +111,25 @@ const expires = computed(() => {
 const used = computed(() => usage(stock.value));
 const colors: Record<string, string> = {
   已售: "#385071",
+  已禁用: "#b7c2c7",
   可选: "#16857c",
   预留: "#cc7622",
   锁座: "#7363b9",
   未开售: "#99a7af",
   其他: "#d7e1e1",
 };
-const statuses = ["可选", "预留", "锁座", "已售", "未开售"];
+const statuses = ["可选", "预留", "锁座", "已售", "已禁用", "未开售"];
 /**
  * 计算指定席位在售控视图中的当前状态分类。
  *
  * @param id 席位 ID
  * @param b 所属价位区 ID
+ * @param disabled 是否物理禁用
  * @returns 状态字符串
  */
-function status(id: string, b: string) {
+function status(id: string, b: string, disabled = false) {
   if (used.value.sold.has(id)) return "已售";
+  if (disabled) return "已禁用";
   if (stock.value.holds[id]) return "预留";
   if (used.value.seats.has(id)) return "锁座";
   return priceOptions(props.show, b).length ? "可选" : "未开售";
@@ -136,7 +139,7 @@ const rows = computed(() =>
     .filter(
       (p) => p.index === area.value && (!band.value || p.band === band.value),
     )
-    .map((p) => ({ ...p, state: status(p.id, p.band) })),
+    .map((p) => ({ ...p, state: status(p.id, p.band, p.disabled) })),
 );
 const lookup = computed(() => {
   const holds = stock.value.holds;
@@ -146,6 +149,8 @@ const lookup = computed(() => {
     `${p.section} · ${p.label}`,
     `${p.section} ${p.label}`,
     holds[p.id]?.reason ?? "",
+    ...(p.tags ?? []),
+    p.disabled ? "已禁用 禁用" : "",
   ]);
 });
 const visible = computed(() => {

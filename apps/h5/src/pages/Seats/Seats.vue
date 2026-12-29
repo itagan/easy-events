@@ -170,7 +170,7 @@ const crossFloorHint = computed(() => {
   }
   const counts = new Map<string, number>();
   for (const [id, place] of idx.byId.entries()) {
-    if (place.styleId !== filter) continue;
+    if (place.styleId !== filter || place.disabled) continue;
     const inv = store.inventoryMap.get(id);
     if (!inv || inv.status !== "AVAILABLE") continue;
     counts.set(place.floorId, (counts.get(place.floorId) ?? 0) + 1);
@@ -208,6 +208,12 @@ async function handlePlacePick(placeId: string) {
   if (existing && place.kind === "seat") {
     const warn = store.removeItem(placeId);
     if (warn) showToast(warn);
+    return;
+  }
+
+  if (place.disabled) {
+    const tagText = place.tags?.length ? `（${place.tags.join("、")}）` : "";
+    showToast(`该座位已禁用${tagText}`);
     return;
   }
 

@@ -52,6 +52,7 @@ function generateUuid(): string {
 
 export const INVENTORY_STYLE_PALETTE = [
   { id: "__sold", color: "#d1d5db" },
+  { id: "__disabled", color: "#cbd5e1" },
   { id: "__locked", color: "#fca5a5" },
   { id: "__reserved", color: "#9ca3af" },
   { id: "__dimmed", color: "#e5e7eb" },
@@ -215,6 +216,10 @@ export const useBuyerStore = defineStore("buyer", () => {
       const inv = inventoryMap.value.get(id);
       if (!inv || inv.status === "SOLD") {
         styles.set(id, "__sold");
+        continue;
+      }
+      if (place.disabled) {
+        styles.set(id, "__disabled");
         continue;
       }
       if (inv.status === "LOCKED") {

@@ -36,6 +36,10 @@ export interface PlaceRecord {
   concertScore?: number;
   autoSceneMode?: "cinema" | "concert" | "general";
   hasNote?: boolean;
+  /** 物理禁用标记（损坏/维修等不可售席位） */
+  disabled?: boolean;
+  /** 宿主自定义座位标签 */
+  tags?: readonly string[];
   capacity: number;
   position: { x: number; y: number; z: number };
 }
@@ -182,6 +186,8 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
       ),
       autoSceneMode: autoModes.get(seat.floorId) ?? "general",
       hasNote: seat.hasNote,
+      disabled: seat.disabled,
+      tags: seat.tags,
       capacity: 1,
       position: seat.position,
     });

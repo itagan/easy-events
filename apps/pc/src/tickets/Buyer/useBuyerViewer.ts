@@ -264,7 +264,12 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
     const paletteKey = bands.map((b) => `${b.id}:${b.color}`).join(",");
     if (paletteKey !== prevPaletteKey) {
       prevPaletteKey = paletteKey;
-      const palette = { 已售: "#385071", 预留: "#9aa5ac", 锁座: "#8783b4" };
+      const palette = {
+        已售: "#385071",
+        禁用: "#cbd5e1",
+        预留: "#9aa5ac",
+        锁座: "#8783b4",
+      };
       scene.setPalette([
         ...bands,
         ...Object.entries(palette).map(([id, color]) => ({
@@ -280,9 +285,11 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
         nextStates.set(id, {
           colorKey: options.used.value.sold.has(id)
             ? "已售"
-            : options.stock.value.holds[id]
-              ? "预留"
-              : "锁座",
+            : p.disabled
+              ? "禁用"
+              : options.stock.value.holds[id]
+                ? "预留"
+                : "锁座",
         });
       }
     }

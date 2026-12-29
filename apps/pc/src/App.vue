@@ -1300,6 +1300,69 @@ const commonNote = computed(() =>
     ? picks.value[0].s.note
     : null,
 );
+/** 当前选中座位的统一物理禁用状态（混合时为 null） */
+const commonDisabled = computed<boolean | null>(() => {
+  if (!picks.value.length) return false;
+  const values = new Set(picks.value.map(({ s }) => Boolean(s.disabled)));
+  return values.size === 1 ? [...values][0] : null;
+});
+/** 当前选中座位的统一自定义标签文本（混合时为 null） */
+const commonTags = computed<string | null>(() => {
+  if (!picks.value.length) return "";
+  const values = new Set(
+    picks.value.map(({ s }) => (s.tags ?? []).join("，")),
+  );
+  return values.size === 1 ? [...values][0] : null;
+});
+/** 快捷座位状态标签预设 */
+const quickSeatTags = ["损坏", "维修", "遮挡", "预留设备"];
+/**
+ * 解析并去重用户输入的座位标签字符串（按中英文逗号、空格或换行分隔，保持输入顺序）。
+ *
+ * @param raw 原始标签文本
+ * @returns 去重且非空白的标签数组
+ */
+function parseSeatTags(raw: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(/[,，\s]+/)) {
+    const t = part.trim();
+    if (!t || seen.has(t)) continue;
+    seen.add(t);
+    result.push(t);
+  }
+  return result;
+}
+/**
+ * 更新选中座位的物理禁用状态（保留原有覆盖字段与撤销历史）。
+ *
+ * @param disabled 是否禁用
+ */
+function setSeatDisabled(disabled: boolean) {
+  edit(() => ed.patchSeats({ disabled }));
+}
+/**
+ * 更新选中座位的自定义状态标签。
+ *
+ * @param raw 标签字符串或输入事件
+ */
+function setSeatTags(raw: Event | string) {
+  const text = typeof raw === "string" ? raw : value(raw);
+  const tags = parseSeatTags(text);
+  edit(() => ed.patchSeats({ tags }));
+}
+/**
+ * 快捷切换某个预设标签在当前选中座位上的挂载状态。
+ *
+ * @param tag 预设标签名
+ */
+function toggleQuickSeatTag(tag: string) {
+  const currentTags = commonTags.value ? parseSeatTags(commonTags.value) : [];
+  const next = currentTags.includes(tag)
+    ? currentTags.filter((t) => t !== tag)
+    : [...currentTags, tag];
+  edit(() => ed.patchSeats({ tags: next }));
+}
 /**
  * 处理单个或多个选中座位的属性变更。
  *
@@ -2819,6 +2882,49 @@ function restoreSeats(key?: string) {
             <ElOption value="轮椅位" label="轮椅位" />
             <ElOption value="陪同座位" label="陪同座位" />
           </ElSelect>
+          <label>物理状态</label>
+          <div class="segments" data-testid="seat-disabled-segments">
+            <button
+              :class="{ active: commonDisabled === false }"
+              @click="setSeatDisabled(false)"
+            >
+              正常可用
+            </button>
+            <button
+              :class="{ active: commonDisabled === true }"
+              @click="setSeatDisabled(true)"
+            >
+              物理禁用
+            </button>
+          </div>
+          <label>状态标签（逗号分隔）</label>
+          <input
+            class="field"
+            aria-label="座位标签"
+            data-testid="seat-tags-input"
+            maxlength="80"
+            :value="commonTags ?? ''"
+            :placeholder="
+              commonTags === null
+                ? '多种标签，输入后统一替换'
+                : '例如：损坏, 维修'
+            "
+            @change="setSeatTags($event)"
+          />
+          <div class="segments" style="margin-top: 6px; flex-wrap: wrap">
+            <button
+              v-for="tag in quickSeatTags"
+              :key="tag"
+              :class="{
+                active:
+                  commonTags !== null &&
+                  parseSeatTags(commonTags).includes(tag),
+              }"
+              @click="toggleQuickSeatTag(tag)"
+            >
+              {{ tag }}
+            </button>
+          </div>
           <label>向观众显示的说明</label
           ><input
             class="field"

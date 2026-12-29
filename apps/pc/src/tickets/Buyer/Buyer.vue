@@ -206,8 +206,9 @@ const conflict = computed(() => conflicts(props.show, cart.value, used.value));
  * @param p 席位或站区数据
  * @returns 不可选时返回 true
  */
+const hasDisabledSeats = computed(() => places.some((p) => p.disabled));
 function blocked(p: Place) {
-  return (used.value.seats.get(p.id) || 0) >= p.capacity;
+  return p.disabled || (used.value.seats.get(p.id) || 0) >= p.capacity;
 }
 /**
  * 计算当前锁座订单的剩余有效秒数。
@@ -690,6 +691,9 @@ onBeforeUnmount(() => {
           <span><b style="background: #9aa5ac" />预留或未开售</span>
           <span><b style="background: #8783b4" />锁座中</span>
           <span><b style="background: #385071" />已售</span>
+          <span v-if="hasDisabledSeats">
+            <b style="background: #cbd5e1" />已禁用
+          </span>
           <span v-if="hasCinemaGuide">
             <b style="background: #d97706" />黄金观影区
           </span>
