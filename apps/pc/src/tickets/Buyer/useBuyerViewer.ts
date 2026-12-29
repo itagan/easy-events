@@ -86,7 +86,6 @@ function drawDashedPath(
  */
 export function useBuyerViewer(options: UseBuyerViewerOptions) {
   const doc = toVenueDocument(options.plan);
-  const scaleMeters = doc.presentation?.metersPerUnit ?? 0.03;
 
   /** 按楼层缓存影院银幕中轴线与黄金观影区几何数据 */
   const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
@@ -144,19 +143,19 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       guideGraphics.clear();
       const guide = cinemaGuidesByFloor.get(frame.floorId);
       if (!guide) return;
-      const invScale = 1 / Math.max(frame.scale, 1e-4);
-      const toDraw = (mx: number, mz: number) => ({
-        x: mx / scaleMeters,
-        y: mz / scaleMeters,
-      });
-
       /** 1. 银幕中轴虚线 */
-      const p0 = toDraw(guide.screenCenter.x, guide.screenCenter.z);
-      const p1 = toDraw(guide.axisEnd.x, guide.axisEnd.z);
-      drawDashedPath(guideGraphics, [p0, p1], 7 * invScale, 5 * invScale, false);
+      const p0 = frame.toDraw(guide.screenCenter.x, guide.screenCenter.z);
+      const p1 = frame.toDraw(guide.axisEnd.x, guide.axisEnd.z);
+      drawDashedPath(
+        guideGraphics,
+        [p0, p1],
+        frame.worldStrokeWidth(7),
+        frame.worldStrokeWidth(5),
+        false,
+      );
       guideGraphics.stroke({
         color: "#0d9488",
-        width: 1.4 * invScale,
+        width: frame.worldStrokeWidth(1.4),
         alpha: 0.42,
       });
 
@@ -164,7 +163,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       const [dMin, dMax] = guide.sweetDepthRange;
       const hw = guide.sweetHalfWidth;
       const corner = (depth: number, lat: number) =>
-        toDraw(
+        frame.toDraw(
           guide.screenCenter.x +
             guide.depthAxis.x * depth +
             guide.lateralAxis.x * lat,
@@ -184,10 +183,16 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       }
       guideGraphics.closePath();
       guideGraphics.fill({ color: "#f59e0b", alpha: 0.055 });
-      drawDashedPath(guideGraphics, rect, 8 * invScale, 5 * invScale, true);
+      drawDashedPath(
+        guideGraphics,
+        rect,
+        frame.worldStrokeWidth(8),
+        frame.worldStrokeWidth(5),
+        true,
+      );
       guideGraphics.stroke({
         color: "#d97706",
-        width: 1.5 * invScale,
+        width: frame.worldStrokeWidth(1.5),
         alpha: 0.52,
       });
     },

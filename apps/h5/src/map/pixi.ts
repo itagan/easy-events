@@ -1,5 +1,5 @@
 import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
-import { createSceneSync, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
+import { createSceneSync, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker, SeatOverlay } from "@itagan/venue-engine/profiles";
 import {
   computeCinemaSweetSpot,
@@ -89,14 +89,10 @@ export function attachMap(
       if (!appliedStyles || !sceneSync?.seatStates.size) {
         sceneSync?.seatStates.update(toVisualStates(state.styles));
       } else {
-        /** 颜色表是完整快照。只为变化席位创建状态对象，删除项也经同一同步器投递。 */
-        const changes = new Map<string, SeatVisualState | null>();
-        for (const [id, colorKey] of state.styles) {
-          if (appliedStyles.get(id) !== colorKey) changes.set(id, { colorKey });
-        }
-        for (const id of appliedStyles.keys()) {
-          if (!state.styles.has(id)) changes.set(id, null);
-        }
+        /** 使用 SDK 0.43 diffSeatStates 生成颜色键增量补丁，避免手写循环分配临时集合。 */
+        const changes = diffSeatStates(appliedStyles, state.styles, {
+          getState: () => undefined,
+        });
         sceneSync.seatStates.patch(changes);
       }
       appliedStyles = state.styles;
@@ -171,7 +167,6 @@ export function attachMap(
     ]);
     if (disposed) return;
     const normalized = migrateVenueDocument(doc);
-    const scaleMeters = normalized.presentation?.metersPerUnit ?? 0.03;
     cinemaGuidesByFloor.clear();
     for (const floor of normalized.floors) {
       const floorObjects = normalized.entities
@@ -273,20 +268,25 @@ export function attachMap(
           guideGfx.clear();
           const guide = cinemaGuidesByFloor.get(frame.floorId);
           if (!guide) return;
-          const inv = 1 / Math.max(frame.scale, 1e-4);
-          const toDraw = (mx: number, mz: number) => ({
-            x: mx / scaleMeters,
-            y: mz / scaleMeters,
+          const p0 = frame.toDraw(guide.screenCenter.x, guide.screenCenter.z);
+          const p1 = frame.toDraw(guide.axisEnd.x, guide.axisEnd.z);
+          drawDashed(
+            guideGfx,
+            [p0, p1],
+            frame.worldStrokeWidth(6),
+            frame.worldStrokeWidth(5),
+            false,
+          );
+          guideGfx.stroke({
+            color: "#94a3b8",
+            width: frame.worldStrokeWidth(1.2),
+            alpha: 0.55,
           });
-          const p0 = toDraw(guide.screenCenter.x, guide.screenCenter.z);
-          const p1 = toDraw(guide.axisEnd.x, guide.axisEnd.z);
-          drawDashed(guideGfx, [p0, p1], 6 * inv, 5 * inv, false);
-          guideGfx.stroke({ color: "#94a3b8", width: 1.2 * inv, alpha: 0.55 });
 
           const [dMin, dMax] = guide.sweetDepthRange;
           const hw = guide.sweetHalfWidth;
           const corner = (depth: number, lat: number) =>
-            toDraw(
+            frame.toDraw(
               guide.screenCenter.x +
                 guide.depthAxis.x * depth +
                 guide.lateralAxis.x * lat,
@@ -306,8 +306,18 @@ export function attachMap(
           }
           guideGfx.closePath();
           guideGfx.fill({ color: "#f43f5e", alpha: 0.035 });
-          drawDashed(guideGfx, rect, 7 * inv, 5 * inv, true);
-          guideGfx.stroke({ color: "#f43f5e", width: 1.4 * inv, alpha: 0.62 });
+          drawDashed(
+            guideGfx,
+            rect,
+            frame.worldStrokeWidth(7),
+            frame.worldStrokeWidth(5),
+            true,
+          );
+          guideGfx.stroke({
+            color: "#f43f5e",
+            width: frame.worldStrokeWidth(1.4),
+            alpha: 0.62,
+          });
         },
       });
     }
@@ -383,6 +393,7 @@ export function attachMap(
               seatPitchMeters,
               minHeight: 14,
               maxHeight: 48,
+              minGapPx: 2,
             })
           : [];
       onViewport({
@@ -502,6 +513,7 @@ export function attachMap(
                   seatPitchMeters,
                   minHeight: 14,
                   maxHeight: 48,
+                  minGapPx: 2,
                 })
               : [];
           onZoom?.(Math.round(next.zoom));
@@ -586,7 +598,10 @@ export function attachMap(
       const wb = m.content.worldBounds;
       const sw = Math.max(1, sb.maxX - sb.minX);
       const ww = Math.max(0.1, wb.maxX - wb.minX);
-      const currentSeatPx = seatPitchMeters * (sw / ww);
+      const hitSeatId = clientPoint ? viewer.hitTest(clientPoint).placeId : undefined;
+      const localPitchMeters =
+        (hitSeatId && viewer.getSeatPitchMeters(hitSeatId)) || seatPitchMeters;
+      const currentSeatPx = localPitchMeters * (sw / ww);
       const desiredZoom =
         currentSeatPx > 0
           ? m.zoom * (targetSeatPx / currentSeatPx)
