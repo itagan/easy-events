@@ -30,6 +30,8 @@ export interface EditorModalProps {
   bands: BandItem[];
   /** 各价位区座位数统计映射 */
   bandCounts: Record<string, number>;
+  /** 物理禁用座位的统一显示颜色 */
+  disabledSeatColor?: string;
   /** 价位区管理内的提示消息 */
   message: string;
   /** 判断指定价位区是否允许删除 */
@@ -58,6 +60,8 @@ export interface EditorModalEmits {
   (event: "dropBandAt", index: number): void;
   /** 修改价位区颜色 */
   (event: "setBandColor", band: BandItem, color: string): void;
+  /** 修改禁用座位统一颜色 */
+  (event: "setDisabledSeatColor", color: string): void;
   /** 修改价位区名称 */
   (event: "editBandName", band: BandItem, e: Event): void;
   /** 删除价位区 */

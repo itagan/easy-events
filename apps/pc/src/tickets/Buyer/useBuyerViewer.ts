@@ -15,6 +15,7 @@ import {
   resolveEffectiveSceneMode,
   type CinemaSweetSpotGuide,
 } from "@ep/scenarios/performance";
+import { resolveDisabledSeatColor } from "../../../../../config/seat-status";
 import { createViewerLabels } from "../../../../../config/viewer-budget";
 import type { Item, Place, Show } from "../sales";
 import type { Stock } from "../stock";
@@ -86,6 +87,9 @@ function drawDashedPath(
  */
 export function useBuyerViewer(options: UseBuyerViewerOptions) {
   const doc = toVenueDocument(options.plan);
+  const disabledSeatColor = resolveDisabledSeatColor(
+    (options.plan as Plan & { disabledSeatColor?: string }).disabledSeatColor,
+  );
 
   /** 按楼层缓存影院银幕中轴线与黄金观影区几何数据 */
   const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
@@ -266,7 +270,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       prevPaletteKey = paletteKey;
       const palette = {
         已售: "#385071",
-        禁用: "#cbd5e1",
+        禁用: disabledSeatColor,
         预留: "#9aa5ac",
         锁座: "#8783b4",
       };
@@ -302,6 +306,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   return {
     scene,
     hasCinemaGuide,
+    disabledSeatColor,
     refresh,
     syncSelection,
   };

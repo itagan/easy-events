@@ -1,4 +1,8 @@
 import { createInventoryRefresh } from "./inventoryRefresh";
+import {
+  DEFAULT_DISABLED_SEAT_COLOR,
+  resolveDisabledSeatColor,
+} from "../../../../config/seat-status";
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef } from "vue";
 import type { VenueDocument } from "@itagan/venue-engine";
@@ -52,7 +56,7 @@ function generateUuid(): string {
 
 export const INVENTORY_STYLE_PALETTE = [
   { id: "__sold", color: "#d1d5db" },
-  { id: "__disabled", color: "#cbd5e1" },
+  { id: "__disabled", color: DEFAULT_DISABLED_SEAT_COLOR },
   { id: "__locked", color: "#fca5a5" },
   { id: "__reserved", color: "#9ca3af" },
   { id: "__dimmed", color: "#e5e7eb" },
@@ -191,9 +195,17 @@ export const useBuyerStore = defineStore("buyer", () => {
     cart.value.filter((c) => c.kind === "seat").map((c) => c.placeId),
   );
 
+  const disabledSeatColor = ref(DEFAULT_DISABLED_SEAT_COLOR);
   const mapPalette = computed(() => {
     const base = document.value?.presentation?.palette ?? [];
-    return [...base, ...INVENTORY_STYLE_PALETTE];
+    return [
+      ...base,
+      ...INVENTORY_STYLE_PALETTE.map((entry) =>
+        entry.id === "__disabled"
+          ? { id: "__disabled", color: disabledSeatColor.value }
+          : entry,
+      ),
+    ];
   });
 
   const mapStyles = computed<ReadonlyMap<string, string>>(() => {
@@ -755,6 +767,17 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
     const mockApi = api as ReturnType<typeof createMockBuyerApi>;
     const res = mockApi.importCustomPlan(planJson);
+    try {
+      const parsed = JSON.parse(planJson) as {
+        disabledSeatColor?: string;
+        plan?: { disabledSeatColor?: string };
+      };
+      disabledSeatColor.value = resolveDisabledSeatColor(
+        parsed.plan?.disabledSeatColor ?? parsed.disabledSeatColor,
+      );
+    } catch {
+      disabledSeatColor.value = DEFAULT_DISABLED_SEAT_COLOR;
+    }
     overlapWarnings.value = res.overlapWarnings;
     await loadShow(res.showId, false);
     return res;

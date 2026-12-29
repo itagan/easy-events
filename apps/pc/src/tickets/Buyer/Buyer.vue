@@ -242,7 +242,8 @@ const available = (id: string) => Number.isFinite(lowest.value.get(id));
 const bandName = (id: string) =>
   props.plan.bands.find((b) => b.id === id)?.name;
 /** 购票试选查看器实例与增量着色/选区同步方法 */
-const { scene, hasCinemaGuide, refresh, syncSelection } = useBuyerViewer({
+const { scene, hasCinemaGuide, disabledSeatColor, refresh, syncSelection } =
+  useBuyerViewer({
   plan: props.plan,
   show: props.show,
   byId,
@@ -692,7 +693,7 @@ onBeforeUnmount(() => {
           <span><b style="background: #8783b4" />锁座中</span>
           <span><b style="background: #385071" />已售</span>
           <span v-if="hasDisabledSeats">
-            <b style="background: #cbd5e1" />已禁用
+            <b :style="{ background: disabledSeatColor }" />已禁用
           </span>
           <span v-if="hasCinemaGuide">
             <b style="background: #d97706" />黄金观影区

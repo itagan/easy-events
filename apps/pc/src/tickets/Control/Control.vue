@@ -11,6 +11,7 @@ import { Maximize, Minus, Plus, Lock, Unlock, Scan } from "@lucide/vue";
 import { createSceneViewer } from "@itagan/venue-engine/profiles";
 import { createSeatStateSync } from "@itagan/venue-engine/scene";
 import { createLookup } from "@itagan/venue-seating";
+import { resolveDisabledSeatColor } from "../../../../../config/seat-status";
 import { createViewerLabels } from "../../../../../config/viewer-budget";
 import {
   toVenueDocument,
@@ -109,9 +110,12 @@ const expires = computed(() => {
   return times;
 });
 const used = computed(() => usage(stock.value));
+const disabledSeatColor = resolveDisabledSeatColor(
+  (props.plan as Plan & { disabledSeatColor?: string }).disabledSeatColor,
+);
 const colors: Record<string, string> = {
   已售: "#385071",
-  已禁用: "#b7c2c7",
+  已禁用: disabledSeatColor,
   可选: "#16857c",
   预留: "#cc7622",
   锁座: "#7363b9",

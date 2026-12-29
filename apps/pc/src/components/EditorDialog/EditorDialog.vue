@@ -4,6 +4,10 @@ import { ElButton, ElDialog } from "element-plus";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/dialog/style/css";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "@lucide/vue";
+import {
+  DEFAULT_DISABLED_SEAT_COLOR,
+  resolveDisabledSeatColor,
+} from "../../../../../config/seat-status";
 import TemplatePicker from "../TemplatePicker/TemplatePicker.vue";
 import type { EditorModalEmits, EditorModalProps } from "./type";
 
@@ -23,6 +27,10 @@ const title = computed(() => {
   if (props.mode === "manage") return "管理价位区";
   return "编辑器快捷键";
 });
+/** 当前生效的禁用座位显示颜色 */
+const effectiveDisabledColor = computed(() =>
+  resolveDisabledSeatColor(props.disabledSeatColor),
+);
 </script>
 
 <template>
@@ -96,6 +104,24 @@ const title = computed(() => {
           @click="emit('dropBand', b.id)"
         >
           <Trash2 />
+        </button>
+      </div>
+      <div class="entry disabled-color-row">
+        <EditorColor
+          label="禁用座位颜色"
+          :color="effectiveDisabledColor"
+          @change="(c) => emit('setDisabledSeatColor', c)"
+        />
+        <span>禁用座位颜色</span>
+        <span class="space" />
+        <small>{{ effectiveDisabledColor }}</small>
+        <button
+          v-if="effectiveDisabledColor !== DEFAULT_DISABLED_SEAT_COLOR"
+          type="button"
+          class="outline"
+          @click="emit('setDisabledSeatColor', DEFAULT_DISABLED_SEAT_COLOR)"
+        >
+          恢复默认
         </button>
       </div>
       <p v-if="message">{{ message }}</p>

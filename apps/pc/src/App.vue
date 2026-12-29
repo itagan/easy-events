@@ -23,6 +23,7 @@ import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
 import "element-plus/es/components/slider/style/css";
 import "element-plus/es/components/switch/style/css";
+import { resolveDisabledSeatColor } from "../../../config/seat-status";
 import { confirmAction } from "./utils/confirm";
 import {
   ref,
@@ -592,6 +593,24 @@ function resetOffsets() {
   ed.execute(Array.from(byBlock, ([blockId, changes]) => ({ op: "overrides", blockId, changes })));
 }
 
+/** 当前方案生效的物理禁用座位颜色 */
+const disabledSeatColor = computed(() =>
+  resolveDisabledSeatColor(
+    (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor,
+  ),
+);
+/**
+ * 更新当前方案的物理禁用座位统一显示颜色。
+ *
+ * @param color 六位十六进制颜色值
+ */
+function setDisabledSeatColor(color: string) {
+  const next = resolveDisabledSeatColor(color);
+  edit(() => {
+    (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor =
+      next;
+  });
+}
 /**
  * 切换座位排布局形态（linear / arc / fan）。
  *
@@ -2973,7 +2992,9 @@ function restoreSeats(key?: string) {
       :library="library"
       :bands="plan.bands"
       :band-counts="stats.counts"
+      :disabled-seat-color="disabledSeatColor"
       :message="message"
+      @set-disabled-seat-color="setDisabledSeatColor"
       :can-drop-band="(id) => ed.canDropBand(id)"
       @close="
         help = false;
