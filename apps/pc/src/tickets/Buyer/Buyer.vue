@@ -687,12 +687,12 @@ onBeforeUnmount(() => {
           ><button title="全图" @click="() => scene.fit()"><Maximize /></button>
         </div>
         <div class="mapHelp">
-          <b style="background: #9aa5ac" />预留或未开售
-          <b style="background: #8783b4" />锁座中
-          <b style="background: #385071" />已售
-          <template v-if="hasCinemaGuide">
+          <span><b style="background: #9aa5ac" />预留或未开售</span>
+          <span><b style="background: #8783b4" />锁座中</span>
+          <span><b style="background: #385071" />已售</span>
+          <span v-if="hasCinemaGuide">
             <b style="background: #d97706" />黄金观影区
-          </template>
+          </span>
         </div>
       </div>
       <BuyerSeatList
@@ -998,17 +998,32 @@ td {
   width: 11px;
   height: 11px;
   border-radius: 3px;
+  flex-shrink: 0;
+}
+.mapHelp span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
 }
 .mapHelp {
   display: flex;
-  gap: 6px;
+  gap: 12px;
   align-items: center;
   position: absolute;
   bottom: 20px;
   left: 18px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(21, 51, 50, 0.1);
+  box-shadow: 0 2px 10px rgba(15, 38, 37, 0.08);
+  backdrop-filter: blur(8px);
   color: #496761;
   font-size: 12px;
+  line-height: 1;
   pointer-events: none;
+  z-index: 2;
 }
 .summary,
 .bottom,

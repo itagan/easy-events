@@ -761,9 +761,14 @@ onBeforeUnmount(() => {
   background: white;
 }
 
+:global(.el-overlay:has(.ticketsDialog)) {
+  background: #fff;
+}
+
 :global(.ticketsDialog.el-dialog) {
   padding: 0;
   margin: 0;
+  background: #fff;
 }
 
 :global(.ticketsDialog .el-dialog__header) {
