@@ -15,11 +15,12 @@
 - **全场景制图能力**：支持多楼层/区域、直排/弧形/扇形/椭圆/跑道式体育场（1–5 层看台生成与接缝自动吸附）、多点曲线排座、智能填充边界、批量连号、过道与镜像编辑，内置 **8 套可编辑场馆模板**（镜框剧场、巨幕影厅、演唱会体育馆、宴会厅、音乐俱乐部、会议厅、三面舞台、扇形看台）。
 
 ### 2. 高性能渲染与同步
-- **PixiJS 8 WebGL 引擎**：PC 编辑器与 H5 观众端均基于 `@itagan/venue-engine`（`0.45.0`）的 WebGL 渲染内核，支持分层缓存、远景 LOD、局部重绘、相机同步叠加层与视口裁剪，从百席影厅平滑扩展至万级以上大型场馆。
+- **核心渲染依赖 · PixiJS 8（`pixi.js`）**：PC 编辑器与 H5 观众端均以 **PixiJS 8 WebGL** 作为核心渲染引擎，承担高性能画布绘制、分层缓存、远景 LOD、局部重绘、视口裁剪与相机同步叠加层，从百席影厅平滑扩展至万级以上大型场馆。
+- **辅助核心依赖 · `@itagan/venue-engine` & `@itagan/venue-seating`（`0.45.0`）**：独立、领域无关的场馆 SDK，围绕 PixiJS 提供数据模型、几何排布与校验、稳定座位 ID、投影与通用差异计算，以及可复用的编辑/选座内核能力。
 - **动静分离与增量更新**：场次静态底图快照（`GET /shows/:id/catalog`）可强缓存，实时座位状态（`GET /shows/:id/inventory?sinceVersion=N` + SSE）仅传递变更的 `placeId`，无需重拉或重绘整张大图。
 
 ### 3. 自定义可扩展
-- **领域无关内核**：底层几何模型、稳定座位 ID、投影与通用差异通过独立 SDK `@itagan/venue-engine` 与 `@itagan/venue-seating` 提供，不含任何票价、订单或特定行业逻辑。
+- **领域无关内核**：`pixi.js` + `@itagan/venue-engine` / `@itagan/venue-seating` 不含任何票价、订单或特定行业逻辑，便于按业务自由裁剪。
 - **开放扩展点**：支持自定义席位标签（`tags`）、方案级外观色板（如 `disabledSeatColor`）、世界坐标自定义叠加层（`registerLayer` + `toDraw` / `worldStrokeWidth`）、自定义业务字段透传以及多宿主适配（演出票务、体育赛事、会务排座等）。
 - **可插拔的场次与交易参考模块**：内置场次版本发布门禁（`dryRun` 冲突预检、未受影响锁座不阻塞）、`order_items` 自包含成交快照、防孤座、实名制、换座、退票与幂等实现；有自有订单系统的接入方可直接替换交易层，不影响设计器与渲染链路。
 
@@ -112,7 +113,9 @@ npm run test:mysql -w @ep/server  # 隔离 MySQL 8 并发抢座、配额与三�
 ## 开源说明与许可
 
 - **开源协议（License）**：当前仓库暂未附带独立 `LICENSE` 文件，源码目前仅用于项目展示、技术评审与学习交流；在正式添加开源许可证前，未经作者书面许可请勿用于商业分发或作为闭源产品核心模块再发布。
-- **底层 SDK 依赖**：本项目核心场馆几何模型与 PixiJS 渲染引擎通过 npm 包 `@itagan/venue-engine` 与 `@itagan/venue-seating` 引入，其许可与发布版本独立于本仓库管理。
+- **核心依赖与许可边界**：
+  - **PixiJS 8（`pixi.js`）**：MIT 开源协议，本项目核心 WebGL 2D 渲染引擎依赖；
+  - **`@itagan/venue-engine` / `@itagan/venue-seating`（`0.45.0`）**：辅助核心 SDK（数据模型、几何校验、投影、差异与编辑内核），通过 npm 引入，其许可与发布版本独立于本仓库管理。
 - **贡献与协作约定**：
   - 提交前请确保 `npm run typecheck`、`npm run test:docs` 与受影响模块的自动化测试通过；
   - 遵循 [开发规范](docs/development.md)、[前端编码约定](docs/coding-conventions.md) 与 [Agent 协作要求](AGENTS.md)；
