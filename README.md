@@ -1,10 +1,10 @@
 # EasyEvents
 
-**高性能、自定义可扩展的场馆座位设计器**，内置独立可控的场次发布、库存售控、订单交易与 H5 选座参考实现。
+**以验证高性能前端交互为核心的场馆座位设计器与 H5 选座项目**，配套提供可插拔的场次发布、库存售控、订单交易后端参考实现。
 
-基于**「座位设计为核心底座、场次发布衔接、库存订单可插拔」**的三层解耦架构：你可以将它作为**纯座位设计器**独立运行或嵌入自有业务系统，也可以按需启用内置的场次配价、售控打印、H5 选座与 Node.js + MySQL 8 交易闭环。
+基于**「前端座位设计与选座交互为核心、场次发布衔接、后端架构仅供参考与替换」**的三层解耦设计：你可以将它作为**纯前端座位设计器与选座交互演示**开箱运行或嵌入自有系统；仓库内置的 Node.js + MySQL 8 后端与交易流程仅作参考实现，**落地生产时请结合自身业务规模与安全要求设计自己的后端内容**。
 
-[开发手册](docs/README.md) · [三层解耦与版本发布](docs/api/decoupled-publishing.md) · [自研/替换 SDK 指南](docs/custom-sdk-guide.md) · [技术架构](docs/architecture.md) · [后端表设计](apps/server/ARCHITECTURE.md) · [功能与交互](docs/interactions.md) · [OpenAPI 3.1](docs/api/openapi.yaml) · [产品说明](PRODUCT.md) · [开发规范](docs/development.md)
+[开发手册](docs/README.md) · [三层解耦与版本发布](docs/api/decoupled-publishing.md) · [自研/替换 SDK 指南](docs/custom-sdk-guide.md) · [技术架构](docs/architecture.md) · [后端表设计参考](apps/server/ARCHITECTURE.md) · [功能与交互](docs/interactions.md) · [OpenAPI 3.1](docs/api/openapi.yaml) · [产品说明](PRODUCT.md) · [开发规范](docs/development.md)
 
 ---
 
@@ -16,13 +16,13 @@
 
 ### 2. 高性能渲染与同步
 - **核心渲染依赖 · PixiJS 8（`pixi.js`）**：PC 编辑器与 H5 观众端均以 **PixiJS 8 WebGL** 作为核心渲染引擎，承担高性能画布绘制、分层缓存、远景 LOD、局部重绘、视口裁剪与相机同步叠加层，从百席影厅平滑扩展至万级以上大型场馆。
-- **辅助核心依赖 · `@itagan/venue-engine` & `@itagan/venue-seating`（`0.45.0`）**：独立、领域无关的场馆 SDK，围绕 PixiJS 提供数据模型、几何排布与校验、稳定座位 ID、投影与通用差异计算，以及可复用的编辑/选座内核能力。
+- **辅助核心依赖 · `@itagan/venue-engine` & `@itagan/venue-seating`（`0.46.0`）**：独立、领域无关的场馆 SDK，围绕 PixiJS 提供数据模型、几何排布与校验、稳定座位 ID、投影与通用差异计算、原生禁用席主题渲染，以及可复用的编辑/选座内核能力。
 - **动静分离与增量更新**：场次静态底图快照（`GET /shows/:id/catalog`）可强缓存，实时座位状态（`GET /shows/:id/inventory?sinceVersion=N` + SSE）仅传递变更的 `placeId`，无需重拉或重绘整张大图。
 
 ### 3. 自定义可扩展
 - **领域无关内核**：`pixi.js` + `@itagan/venue-engine` / `@itagan/venue-seating` 不含任何票价、订单或特定行业逻辑，便于按业务自由裁剪。
 - **开放扩展点**：支持自定义席位标签（`tags`）、方案级外观色板（如 `disabledSeatColor`）、世界坐标自定义叠加层（`registerLayer` + `toDraw` / `worldStrokeWidth`）、自定义业务字段透传以及多宿主适配（演出票务、体育赛事、会务排座等）。
-- **可插拔的场次与交易参考模块**：内置场次版本发布门禁（`dryRun` 冲突预检、未受影响锁座不阻塞）、`order_items` 自包含成交快照、防孤座、实名制、换座、退票与幂等实现；有自有订单系统的接入方可直接替换交易层，不影响设计器与渲染链路。
+- **后端参考实现可整体替换**：`apps/server` 演示了场次版本发布门禁（`dryRun` 冲突预检、未受影响锁座不阻塞）、`order_items` 自包含成交快照、防孤座、实名制、换座、退票与幂等校验等常见设计思路。它**不是生产级票务系统**，实际接入时请根据自身业务规则、并发量级、权限体系与合规要求独立设计与实现后端服务，并直接对接或替换前端数据适配器。
 
 ---
 
@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | `apps/pc` | PC 座位设计器、场次发布、售控、打印与试选（默认 Mock，可切 HTTP） | `npm run dev:pc`（`5180`） |
 | `apps/h5` | H5 移动端观众选座与票夹（支持多场景/巡演切换与 SSE 增量库存） | `npm run dev:h5`（`5181`） |
-| `apps/server` | Hono + MySQL 8 (InnoDB) 三层解耦后端（15 张规范化表） | `npm run dev:server`（`3001`） |
+| `apps/server` | Hono + MySQL 8 (InnoDB) 三层解耦后端**参考实现**（15 张规范化表，建议按实际业务自建后端） | `npm run dev:server`（`3001`） |
 | `apps/scenarios` | 演出/会务场馆模板、推荐评分算法、视线分析与测试夹具 | 供各端按需引入 |
 | `docs` | 架构、数据字典、数据流、OpenAPI 3.1 契约与集成指南 | — |
 | `design/h5` | H5 静态交互设计原型 | 仅作参考 |
@@ -53,7 +53,9 @@ npm run dev:h5    # 打开 http://localhost:5181/
 
 PC 默认使用浏览器 `localStorage` + `Web Locks` 模拟草稿、不可变版本库、场次与同源跨标签页锁座（支持虚构数据演练）。
 
-### 方式 B：前后端联调模式（Node.js + MySQL 8）
+### 方式 B：前后端联调模式（可选参考，Node.js + MySQL 8）
+
+> 如仅体验或验证前端交互，使用方式 A 即可。以下模式仅用于跑通仓库内置的参考后端联调与接口契约示例。
 
 1. 在本机 MySQL 8 创建数据库并配置 `apps/server/.env`（参考 `apps/server/.env.example`）：
    ```sql
@@ -112,13 +114,13 @@ npm run test:mysql -w @ep/server  # 隔离 MySQL 8 并发抢座、配额与三�
 
 ## 开源说明与许可
 
-- **开源协议（License）**：当前仓库暂未附带独立 `LICENSE` 文件，源码目前仅用于项目展示、技术评审与学习交流；在正式添加开源许可证前，未经作者书面许可请勿用于商业分发或作为闭源产品核心模块再发布。
+- **开源协议（License）**：本项目采用 **[MIT License](LICENSE)** 开源协议。
 - **核心依赖与许可边界**：
   - **PixiJS 8（`pixi.js`）**：MIT 开源协议，本项目核心 WebGL 2D 渲染引擎依赖；
-  - **`@itagan/venue-engine` / `@itagan/venue-seating`（`0.45.0`）**：辅助核心 SDK（数据模型、几何校验、投影、差异与编辑内核），通过 npm 引入，其许可与发布版本独立于本仓库管理。
+  - **`@itagan/venue-engine` / `@itagan/venue-seating`（`0.46.0`）**：辅助核心 SDK（数据模型、几何校验、投影、差异与编辑内核），通过 npm 引入，其许可与发布版本独立于本仓库管理。
 - **贡献与协作约定**：
   - 提交前请确保 `npm run typecheck`、`npm run test:docs` 与受影响模块的自动化测试通过；
   - 遵循 [开发规范](docs/development.md)、[前端编码约定](docs/coding-conventions.md) 与 [Agent 协作要求](AGENTS.md)；
   - 涉及后端表结构、OpenAPI 契约或跨端字段变更时，请同步更新 [openapi.yaml](docs/api/openapi.yaml) 与 [三层解耦与版本发布指南](docs/api/decoupled-publishing.md)；
   - 请勿在仓库、测试数据或 `.env` 示例中提交真实密钥、个人实名信息或生产环境连接串。
-- **免责声明**：仓库内所有场馆模板、票价、库存、观众身份及订单流程（含现场售票处演示）均为模拟与参考实现，**未接入真实在线支付、发票税务或实名核验网关**；用于生产环境前请自行完成支付结算、安全审计、限流风控与合规评估。
+- **免责声明**：仓库内所有场馆模板、票价、库存、观众身份及订单流程（含 `apps/server` 后端及现场售票处演示）均为模拟与**架构参考实现**，**未接入真实在线支付、发票税务或实名核验网关**；用于生产环境前，请按自身业务重新设计与实现后端服务，并完成支付结算、安全审计、限流风控与合规评估。
