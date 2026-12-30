@@ -81,14 +81,16 @@ const viewport = computed(() => {
   };
 });
 
-/** 联合所有对象与当前视口计算鸟瞰图世界包围盒（复用 SDK documentBounds）。 */
+/** 仅基于场馆对象计算鸟瞰图世界包围盒，避免平移或缩放主画布时底图抖动变形（复用 SDK documentBounds）。 */
 const sdkWorldBox = computed(() =>
-  documentBounds(boundsInputs.value, 0.12, {
-    x: viewport.value.x,
-    z: viewport.value.y,
-    width: Math.max(200, viewport.value.w),
-    depth: Math.max(120, viewport.value.h),
-  }),
+  boundsInputs.value.length > 0
+    ? documentBounds(boundsInputs.value, 0.12)
+    : documentBounds([], 0.12, {
+        x: viewport.value.x,
+        z: viewport.value.y,
+        width: Math.max(200, viewport.value.w),
+        depth: Math.max(120, viewport.value.h),
+      }),
 );
 
 const worldBox = computed(() => ({
