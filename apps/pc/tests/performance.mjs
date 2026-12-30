@@ -32,8 +32,8 @@ try {
   const after = await page.locator(".minimap-view").getAttribute("x");
   assert.notEqual(before, after, "clicking minimap should move viewport rect");
 
-  // Reset via minimap fit button
-  await page.getByRole("button", { name: "适应全场" }).click();
+  // Reset via zoom bar fit button
+  await page.getByTitle("适应屏幕").click();
   assert.deepEqual(errors, []);
   console.log("PC minimap toggle, navigation and fit verified");
 } finally {

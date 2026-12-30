@@ -36,6 +36,7 @@ import {
   ArrowDown,
   ArrowRight,
   Ruler,
+  LocateFixed,
   Scan,
   MoveHorizontal,
   ArrowLeft,
@@ -1864,7 +1865,7 @@ function restoreSeats(key?: string) {
             title="聚焦选区 (F)"
             @click="focusSelection"
           >
-            <Scan />
+            <LocateFixed />
           </button>
           <button title="缩小" @click="scale(1 / 1.2)"><Minus /></button
           ><span>{{ zoom }}%</span

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Map as MapIcon, Maximize, Minimize2 } from "@lucide/vue";
+import { Map as MapIcon, Minimize2 } from "@lucide/vue";
 import type { Block } from "@itagan/venue-engine";
 import { geometry } from "@itagan/venue-engine/layout";
 import {
@@ -188,29 +188,15 @@ function onPointerUp(event: PointerEvent) {
       <span>鸟瞰</span>
     </button>
     <div v-else class="minimap-card">
-      <header class="minimap-head">
-        <span>鸟瞰导航</span>
-        <div class="minimap-actions">
-          <button
-            type="button"
-            class="minimap-icon-btn"
-            aria-label="适应全场"
-            title="适应全场"
-            @click="emit('fit')"
-          >
-            <Maximize :size="12" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            class="minimap-icon-btn"
-            aria-label="收起鸟瞰图"
-            title="收起鸟瞰图"
-            @click="emit('toggle', false)"
-          >
-            <Minimize2 :size="12" aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+      <button
+        type="button"
+        class="minimap-collapse-btn"
+        aria-label="收起鸟瞰图"
+        title="收起鸟瞰图"
+        @click.stop="emit('toggle', false)"
+      >
+        <Minimize2 :size="12" aria-hidden="true" />
+      </button>
       <svg
         ref="mapSvg"
         class="minimap-svg"
@@ -289,45 +275,40 @@ function onPointerUp(event: PointerEvent) {
   background: #f0fdf9;
 }
 .minimap-card {
-  display: grid;
-  gap: 4px;
-  padding: 5px 6px;
+  position: relative;
+  padding: 5px;
   border: 1px solid #d7e2df;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
 }
-.minimap-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  height: 18px;
-  padding: 0 2px;
-  font-size: 11px;
-  color: #475569;
-  font-weight: 500;
-}
-.minimap-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.minimap-icon-btn {
+.minimap-collapse-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 20px;
   height: 20px;
   padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
+  border: 1px solid rgba(203, 213, 225, 0.8);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(4px);
   color: #475569;
   cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
-.minimap-icon-btn:hover {
+.minimap-card:hover .minimap-collapse-btn,
+.minimap-collapse-btn:focus-visible {
+  opacity: 1;
+}
+.minimap-collapse-btn:hover {
   background: #e6f4f1;
+  border-color: #087764;
   color: #087764;
 }
 .minimap-svg {
