@@ -6,8 +6,10 @@
 
 ```mermaid
 erDiagram
-  WORKSPACES ||--o{ VENUE_PLACES : contains
-  WORKSPACES ||--o{ SHOWS : templates
+  VENUE_PLANS ||--o{ VENUE_PLAN_VERSIONS : freezes
+  VENUE_PLANS ||--o{ VENUE_PLAN_PLACES : indexes
+  VENUE_PLAN_VERSIONS ||--o{ SHOWS : binds
+  SERIES ||--o{ SHOWS : groups
   SHOWS ||--o{ SHOW_PLACES : snapshots
   SHOWS ||--o{ SHOW_PRICE_BANDS : defines
   SHOW_PLACES ||--o| SHOW_PLACE_BANDS : assigns
@@ -18,9 +20,10 @@ erDiagram
   SHOWS ||--o{ INVENTORY_PLACES : stocks
   SHOWS ||--o{ LOCKS : locks
   SHOWS ||--o{ ORDERS : sells
+  ORDERS ||--o{ ORDER_ITEMS : snapshots
 ```
 
-> 后端 MySQL 8 已在 [schema.sql](../apps/server/schema.sql) 中按四层拆表：场馆母图域（`workspaces`、`venue_places`）、场次独立物理座位快照域（`shows`、`show_places`）、场次票务与定价关联域（`show_price_bands`、`show_place_bands`、`show_tickets`、`show_band_ticket_links`）以及库存交易域（`inventory_places`、`locks`、`orders`、`idempotency_keys`）。`layout_json` 仅用于画布几何渲染与编辑器回显，业务真源均在关系表中。
+> 后端 MySQL 8 已在 [schema.sql](../apps/server/schema.sql) 中按**三层限界上下文拆为 15 张表**：座位设计域（`venue_plans`、`venue_plan_versions`、`venue_plan_places`）、场次与发布配价域（`series`、`shows`、`show_places`、`show_price_bands`、`show_place_bands`、`show_tickets`、`show_band_ticket_links`）以及库存交易域（`inventory_places`、`locks`、`orders`、`order_items`、`idempotency_keys`）。`shows` 通过 `(plan_id, plan_version)` 显式绑定不可变图纸版本，`published_layout_json` 仅作几何渲染快照；物理禁用 `disabled` 与标签 `tags_json` 在发布时固化到 `show_places`（并冗余同步 `inventory_places.disabled`）；历史成交席位与单价固化在 `order_items` 中。详细契约见 [三层解耦与版本发布指南](api/decoupled-publishing.md)。
 
 这是对象关系图。Place 在运行时推导。图库图和各场副本可能有相同的 Plan.id，不能只用图 ID 定位交易。正式后端建议使用组织、场次和位置的组合键，订单另存下单时的座号与价格。
 

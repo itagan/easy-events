@@ -49,18 +49,22 @@ flowchart LR
 
 ---
 
-## 2. 第三方推荐数据库表设计（6 张最小核心表）
+## 2. 第三方推荐数据库表设计（对齐三层解耦 15 表模型）
 
-对照仓库 [schema.sql](../apps/server/schema.sql)，第三方自建类似平台时建议至少落以下 6 张表（MySQL 8.x / InnoDB / `utf8mb4`）：
+对照仓库 [schema.sql](../apps/server/schema.sql)，第三方自建平台建议至少区分**设计草稿 / 不可变图纸版本 / 场次交易快照 / 自包含订单明细**（MySQL 8.x / InnoDB / `utf8mb4`）：
 
 | 表名 | 主键 / 关键索引 | 必备字段 | 说明 |
 | --- | --- | --- | --- |
-| `workspaces` | `PK(plan_id)` | `name`, `plan_json JSON`, `revision INT`, `updated_at DATETIME(3)` | 场馆设计稿（母版）。`revision` 用于保存时的乐观锁并发保护。 |
-| `shows` | `PK(show_id)`, `IDX(plan_id, starts_at)` | `plan_id`, `name`, `time_zone`, `starts_at`, `revision INT`, `map_json JSON`, `show_json JSON`, `stock_version INT` | 具体场次/活动。创建场次时从母版复制 `map_json` 快照，之后与母版解耦。 |
-| `inventory_places` | `PK(show_id, place_id)` | `kind ENUM('seat','standing')`, `capacity INT`, `held INT`, `locked INT`, `sold INT`, `hold_reason` | 最小库存单元。固定座 `capacity=1`；站立区 `capacity=核定人数`，余量 `GREATEST(0, capacity - held - locked - sold)`。 |
-| `locks` | `PK(lock_id)`, `IDX(show_id, consumed, expires_at)` | `show_id`, `owner_id`, `revision`, `items_json JSON`, `subtotal_cents INT`, `expires_at`, `consumed TINYINT(1)` | 临时锁座单。过期由事务清理或延迟队列释放，释放后 `stock_version + 1` 并广播 `RELEASED`。 |
-| `orders` | `PK(order_id)`, `UNIQUE(lock_id)` | `show_id`, `owner_id`, `revision`, `version`, `items_json JSON`, `extra_qty`, `extra_cents`, `total_cents`, `created_at` | 成交订单。`UNIQUE(lock_id)` 防止同一张锁座单重复生成两笔订单。 |
-| `idempotency_keys` | `PK(scope_key)` | `payload_hash CHAR(64)`, `status INT`, `response_json JSON` | 写操作幂等表。`scope_key` 建议格式：`METHOD:PATH:USER_ID:IDEMPOTENCY_KEY`。 |
+| `venue_plans` | `PK(plan_id)` | `name`, `draft_layout_json JSON`, `draft_revision INT`, `latest_version_no INT`, `updated_at` | 设计草稿表。`draft_revision` 仅作编辑器草稿乐观锁，保存不阻塞在售场次。 |
+| `venue_plan_versions` | `PK(plan_id, version_no)` | `label`, `layout_json JSON`, `seat_count`, `disabled_count`, `checksum CHAR(64)` | 不可变座位图版本表，只增不改，供场次显式绑定与差异比对。 |
+| `shows` | `PK(show_id)`, `IDX(plan_id, starts_at)` | `plan_id`, `plan_version INT`, `status`, `show_revision INT`, `published_layout_json JSON`, `stock_version INT` | 具体场次。外键绑定明确 `(plan_id, plan_version)`，维护独立 `show_revision`。 |
+| `show_places` | `PK(show_id, place_id)` | `kind`, `floor_name`, `section_name`, `row_label`, `seat_label`, `disabled`, `tags_json`, `capacity` | 场次交易生效席位快照（发布时固化物理禁用 `disabled` 与业务标签 `tags`）。 |
+| `inventory_places` | `PK(show_id, place_id)` | `kind`, `capacity`, `disabled`, `held`, `locked`, `sold`, `hold_reason` | 最小库存单元。`disabled=1` 时有效余量强制为 `0`。 |
+| `locks` | `PK(lock_id)`, `IDX(show_id, consumed, expires_at)` | `show_id`, `owner_id`, `channel`, `show_revision`, `items_json JSON`, `subtotal_cents`, `expires_at`, `consumed` | 临时锁座单。过期由事务清理释放并广播 `RELEASED`。 |
+| `orders` / `order_items` | `PK(order_id)` / `PK(order_id, line_no)` | `status`, `plan_version`, `show_revision`, `version`, `total_cents`；明细含 `floor_name`, `section_name`, `row_label`, `seat_label`, `band_name`, `ticket_name`, `unit_cents` | 成交订单与自包含票面明细快照，支持 `UNIQUE(lock_id)` 防重下单及退票释座。 |
+| `idempotency_keys` | `PK(scope_key)` | `payload_hash CHAR(64)`, `status INT`, `response_json JSON` | 写操作幂等表。 |
+
+> 完整 15 张表与发布门禁规则见 [后端架构](../apps/server/ARCHITECTURE.md) 与 [三层解耦与版本发布指南](api/decoupled-publishing.md)。
 
 ---
 
@@ -70,9 +74,9 @@ flowchart LR
 
 | 业务扩展场景 | 推荐扩展方式 | 关联键 |
 | --- | --- | --- |
-| **多租户 / 多主办方隔离** | 在 `workspaces`、`shows`、`orders` 增加 `tenant_id` / `org_id` 列并纳入所有唯一索引与鉴权条件 | `tenant_id` |
+| **多租户 / 多主办方隔离** | 在 `venue_plans`、`shows`、`orders` 增加 `tenant_id` / `org_id` 列并纳入所有唯一索引与鉴权条件 | `tenant_id` |
 | **实名制观演人 / 参会人绑定** | 新增 `attendees`（用户实名簿，脱敏/加密存储）与 `order_tickets`（每张票一行：`ticket_id`, `order_id`, `place_id`, `attendee_id`, `qr_code`, `checked_in_at`） | `order_id` + `place_id` |
-| **营销优惠 / 阶梯价 / 会员折扣** | 在 `orders` 增加 `original_cents`, `discount_cents`, `coupon_id`, `promo_snapshot JSON`；定价规则留在宿主 `show_json.pricingRules` 或独立营销服务 | `show_id` + `styleId` |
+| **营销优惠 / 阶梯价 / 会员折扣** | 在 `orders` 增加 `original_cents`, `discount_cents`, `coupon_id`, `promo_snapshot JSON`；定价规则留在宿主 `show_tickets` 或独立营销服务 | `show_id` + `styleId` |
 | **会务排座 / 嘉宾标签 / 签到** | 新增 `meeting_assignments`（`show_id`, `place_id`, `guest_id`, `role`, `dietary_note`, `checked_in_at`），通过 SDK 的 `meetingDocument(scene, status)` 渲染四态 | `show_id` + `place_id` |
 | **运营风控 / 渠道配额 / 赠票** | 在 `inventory_places` 或独立 `inventory_scopes` 表增加 `channel` (`BUYER`/`BOX_OFFICE`/`VIP_HOLD`), `quota_group`, `operator_id` | `(show_id, place_id)` |
 | **复杂退款 / 换座 / 改签** | 订单主表保留 `status` 状态机（`PAID`/`PARTIAL_REFUND`/`REFUNDED`/`RESCHEDULED`），流水记录到 `order_events`；换座走「原子锁新座 + 释放旧座 + 审计日志」 | `order_id` + `place_id` |
@@ -87,7 +91,8 @@ flowchart LR
 
 | 分组 | 方法与路径 | 关键请求/响应约定 |
 | --- | --- | --- |
-| **PC 设计端** | `GET /plans` · `GET /plans/:planId` · `PUT /plans/:planId` | `PUT` 必带 `revision`，冲突返回 `409`；**后端必须原样保留 `plan_json` 中的未知可选字段**（见第 5 节）。 |
+| **PC 设计端** | `GET /plans` · `GET /plans/:planId` · `PUT /plans/:planId` · `POST /plans/:planId/versions` | `PUT` 只保存草稿（必带 `draftRevision`，冲突返 `409`）；`POST /versions` 定版不可变版本；**后端必须原样保留 `draft_layout_json` 中的未知可选字段**。 |
+| **场次发布端** | `POST /shows` · `PUT /shows/:showId` · `POST /shows/:showId/apply-version` | 创建/切换场次必须绑定明确的 `(planId, planVersion)`；`apply-version` 支持 `dryRun: true` 预检冲突。 |
 | **场次目录** | `GET /plans/:planId/shows` | 返回 `showId`, `name`, `startsAt`, `timeZone`, `revision`。 |
 | **H5 只读快照** | `GET /shows/:showId/catalog` | 返回 `revision`、`map`（或投影后的 `VenueDocument`）、`show`（票种/限购/防孤座规则）。可按 `revision` 做 CDN 强缓存。 |
 | **库存与增量** | `GET /shows/:showId/inventory?sinceVersion=` | 版本一致返回空增量（零全表扫描）；窗口覆盖返回 `{ incremental: true, places: [...changedOnly] }`；窗口溢出自动回退全量 `{ incremental: false, ... }`。 |
@@ -104,10 +109,10 @@ flowchart LR
 座位设计器后续必然会持续增加新能力（例如：3D 视角/遮挡等级、多边形复杂舞台、连廊通道、新排座布局参数、视野评价标签、多语言区域名、动态分区样式等）。为保证第三方系统**无需每次跟着停机改表或破坏已开售订单**，建议遵循以下 6 条契约策略：
 
 1. **JSON 列承载演进结构，关系列只放索引字段**
-   - `workspaces.plan_json` 与 `shows.map_json` 使用 MySQL `JSON` 列存储完整 `Plan` / `VenueDocument`，**设计器新增几何参数、外观字段或图层属性时，后端无需执行 `ALTER TABLE`**。
+   - `venue_plans.draft_layout_json`、`venue_plan_versions.layout_json` 与 `shows.published_layout_json` 使用 MySQL `JSON` 列存储完整 `Plan`，**设计器新增几何参数、外观字段或图层属性时，后端无需执行 `ALTER TABLE`**。
    - 只有需要做 SQL 过滤、排序、唯一约束和聚合统计的字段（`tenant_id`, `show_id`, `place_id`, `revision`, `stock_version`, `expires_at`）才抽成独立关系列。
 2. **后端必须实现「未知字段原样透传（Round-Trip Passthrough）」**
-   - 后端校验 `plan_json` / `show_json` 时，**严禁使用会剥离未知字段的 DTO 白名单重建对象后覆盖写回数据库**。
+   - 后端校验 `layout_json` 时，**严禁使用会剥离未知字段的 DTO 白名单重建对象后覆盖写回数据库**。
    - 例如 SDK 未来新增 `seatNamespace`、`viewRating`、`restrictedSight`、`elevationProfile` 等可选字段，后端即使暂不理解其业务含义，也必须原样存储并原样回传，否则旧后端写回会导致新设计器数据静默丢失。
 3. **显式版本字段 + 仅做向后兼容的增量演进（Additive-Only）**
    - `Plan` 与 `VenueDocument` 均携带 `schemaVersion`（快照结构版本）和 `revision`（业务修订号）。

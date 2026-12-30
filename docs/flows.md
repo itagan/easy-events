@@ -2,38 +2,38 @@
 
 [开发手册](README.md) · [数据字典](model.md) · [后端迁移方案](api/README.md)
 
-本页描述当前实现。三个存储键共享同源 localStorage，没有服务端事务。
+本页描述当前本机 Mock 实现（HTTP 服务端三层解耦链路见 [三层解耦与版本发布指南](api/decoupled-publishing.md)）。四个存储键共享同源 localStorage，没有服务端事务。
 
 |键|内容|读写入口|
 |---|---|---|
-|`ep.plans.v1`|Plan 数组，首项作为初始图。无记录时使用 sample()。|[Mock](../apps/pc/src/data/mock/index.ts) 的 listPlans/savePlan，[editor.ts](../apps/pc/src/editor.ts) 的 persist 将当前图置顶|
-|`ep.shows.v1.<planId>`|同一图库图的 Binding 数组。无记录时创建两场示例。|[Mock](../apps/pc/src/data/mock/index.ts) 的 getWorkspace、saveWorkspace|
-|`ep.stock.v1.<showId>`|本场 holds、locks 与 orders。老记录缺 orders 时初始化为空。|[交易适配器](../apps/pc/src/data/mock/stock.ts) 的 readStock 和各写命令|
+|`ep.plans.v1`|设计草稿 `Plan` 数组，首项作为初始图。无记录时使用 `sample()`。|[Mock](../apps/pc/src/data/mock/index.ts) 的 `listPlans` / `savePlan`|
+|`ep.versions.v1.<planId>`|不可变座位图版本数组（`versionNo` 递增）。|[Mock](../apps/pc/src/data/mock/index.ts) 的 `publishPlanVersion`|
+|`ep.shows.v1.<planId>`|绑定明确 `planVersion` 的 `ShowRecord` 数组。无记录时创建两场示例。|[Mock](../apps/pc/src/data/mock/index.ts) 的 `getShowWorkspace`、`saveShows`、`applyVersionToShow`|
+|`ep.stock.v1.<showId>`|本场 `holds`、`locks` 与 `orders`。老记录缺 `orders` 时初始化为空。|[交易适配器](../apps/pc/src/data/mock/stock.ts) 的 `readStock` 和各写命令|
 
-## 1. 编辑与保存
+## 1. 编辑、定版与场次发布
 
 ```mermaid
 flowchart LR
-  A["图库 Plan"] -->|clone| B["当前编辑图"]
+  A["图库草稿 (ep.plans.v1)"] -->|clone| B["当前编辑图"]
   B --> C["鼠标或快捷键"]
   C --> D["内核编辑与历史"]
   D --> E["局部座位与几何缓存"]
   E --> F["PixiJS 绘制"]
-  D -->|校验后保存| A
-  B -->|首次关联或手动同步| G["场次 map 草稿"]
-  G -->|独立编辑并应用| G
-  G --> H["保存图与票务"]
-  H --> I["已保存 Binding"]
-  I --> J["售控与现场"]
+  D -->|"savePlan (纯草稿)"| A
+  D -->|"publishPlanVersion (不可变版本)"| V["版本库 (v1, v2...)"]
+  V -->|"绑定 / dryRun 预检 / 切换"| G["场次快照 (ShowRecord)"]
+  G --> H["保存场次票务 (saveShows)"]
+  H --> I["已保存场次快照"]
+  I --> J["售控、打印与现场"]
   G --> K["观众试选"]
   I -->|比对版本| K
 ```
 
-1. 加载时 clone 隔离图库。快照记录 plan、index 和 band。commit 比较前后快照，有变化才记入历史，最多 80 步，清空重做栈。dirty 单独比较当前图和上次保存的图。撤销不会回滚订单。
-2. 进入票务后 records 是可编辑数组，revision 为版本令牌，savedRecords 保存已持久化的副本。复制场次会复制当前配置和图，不复制库存。独立编辑走 snapshot 分支，应用回调 applyMap 只改本场草稿。
-3. 同步把图库编辑图复制到本场，按价位 ID 保留原 links，新增价位默认为空。比对不一致时提示同步。主动同步会覆盖本场布局。
-4. 保存图与票务先申请图库锁 ep.plans.v1，再申请按图命名的 showKey(planId) 锁。独立图库保存只取图库锁，库存写入只取后者。检查 revision 是否过时，再对已有场次执行 checkUpdate，校验所有场次及各自的图，最后先保存图库，再保存场次数组。
-5. 第二次写入失败时在锁内尝试恢复原图库，回滚失败会提示人工核对。保留页面草稿，排查空间、重试并刷新核实。图库写入时重新读取最新数组，检查目标图是否与打开时的基线一致，冲突则保留草稿并阻止继续保存票务。无冲突时只替换目标图，其余图沿用最新内容。不支持 Web Locks 的环境只能比较快照，无法保证同时写入时互斥，售控仍需 Web Locks。正式接口改为按图的版本化原子写入。
+1. 加载时 `clone` 隔离图库草稿。保存草稿（`savePlan`）只申请图库锁 `ep.plans.v1`，**不触碰场次或库存**。
+2. 进入「关联票务（场次与发布）」后，首次保存场次若尚未定版，自动将当前草稿定版为 `v1`；此后每场演出显式记录 `planVersion` 与独立 `showRevision`，取消了旧版单场次未版本化的私有几何分叉。
+3. 修改设计草稿后，点击「预检版本冲突」会通过 `ensureLatestVersion` 定版（复用已定版快照避免跳号）并调用 `applyVersionToShow({ dryRun: true })` 计算变更摘要与受影响占用冲突；点击「同步当前座位图」在无冲突时原子切换场次快照，冲突时仅阻止切换且保留草稿与版本。
+4. 写场次与库存锁的失败回滚逻辑保持隔离：若首次定版 `v1` 后写场次失败，锁内自动补偿恢复 `ep.plans.v1` 与 `ep.versions.v1.<planId>`。
 
 ## 2. 从图到可买位置
 

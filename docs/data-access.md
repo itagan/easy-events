@@ -21,23 +21,26 @@ PC 启动时只装配一个 DataApi。页面通过 Vue 注入取得它。默认 
 
 ```ts
 import { useData } from "./data"
-import type { Plan } from "@ep/venue-model"
+import type { Plan } from "@itagan/venue-engine"
 
 const api = useData()
-async function openPricing(plan: Plan) {
-  const draft = await api.getWorkspace(plan)
+async function saveDraftAndOpenShows(plan: Plan) {
+  // 1. 纯设计草稿保存（零场次锁、零库存依赖）
+  await api.savePlan(plan)
+  // 2. 打开场次与发布工作台
+  const ws = await api.getShowWorkspace(plan)
   return {
-    draft,
+    ws,
     async save() {
-      const result = await api.saveWorkspace(plan, draft)
-      Object.assign(draft, result.workspace)
-      return result.plans
+      const updated = await api.saveShows(plan, ws.shows)
+      Object.assign(ws, updated)
+      return updated
     },
   }
 }
 ```
 
-实际页面由 App 打开票务并把保存交给 editor.saveWorkspace，以便同步图库列表、冲突标记和已保存基线。revision 为 null 表示尚无已保存场次。Mock 将场次快照字符串作为版本令牌，外层只透传，不能解析、记录或拼入 URL。HTTP 实现在适配器内将数值版本转换成字符串。
+实际页面由 `App.vue` 调 `api.getShowWorkspace(plan.value)` 打开票务工作台，把草稿保存与不可变版本定版交给 `editor.save` / `editor.publishVersion`。每个场次记录（`ShowRecord`）显式记录 `planId`、`planVersion`、`showRevision` 与 `persisted`；切换场次绑定图纸版本统一调用 `api.applyVersionToShow(planId, showId, { planVersion, expectedShowRevision, dryRun })`。
 
 ## 场次操作
 
@@ -72,10 +75,10 @@ VITE_API_BASE_URL=/api/v1
 window.easyEventsAccessToken = () => session.getAccessToken()
 ```
 
-- [配置入口](../apps/pc/src/data/config.ts) 选择实现。[HTTP 客户端](../apps/pc/src/data/http/client.ts) 使用 openapi-fetch，对照 [OpenAPI](api/openapi.yaml) 生成的 paths 约束全部 15 个操作。开发、类型检查、构建前自动生成声明。每次请求读取 Bearer 凭据。单次请求超时 15 秒，网络异常、超时、502、503、504 自动重试一次，同一写请求复用 UUID 和正文。HttpError 保留状态码和 detail，包括 requestId、fields 和 placeIds。结果不明时先刷新核对，手动重提会生成新键。
-- [工作区](../apps/pc/src/data/http/index.ts) 每页 100 条，最多并发读取 4 份详情。当前图库需要完整图，图多时首次加载成本较高。空库打开空白草稿，首次保存传 revision=0。单图保存原样带回所有场次，配置编辑使用[金额和时间转换](../apps/pc/src/data/http/mapping.ts)。界面按浏览器当地时间编辑，提交 UTC，已有场次保留 timeZone，新场次采用浏览器时区。并发冲突保留草稿，刷新或另存后再编辑。
-- [场次库存](../apps/pc/src/data/http/stock.ts) 在已授权的 PC 工作区中运行。PREVIEW 离线核价。BUYER 和 COUNTER 读取聚合库存及 MINE 订单，CONTROL 读取售控和 ALL 订单。已保存场次的核单、下单、预留和换座会写入配置的服务器。联调只使用隔离测试账号和场次。listShows、getCatalog 已封装供后续独立观众端接入，PC 编辑器仍从工作区读取场次。
-- 每 15 秒、窗口恢复焦点及写入后刷新库存，拒绝旧 stockVersion 和不一致的配置版本。usage 使用聚合占用量，已知订单只补充归属，避免重复计数。锁座倒计时由 expiresAt 与 serverTime 校正。锁 ID 只在当前页面内存中保留。换座先核对订单版本，再提交 orderVersion。鉴权、核价、幂等和事务由服务端最终裁决。
+- [配置入口](../apps/pc/src/data/config.ts) 选择实现。[HTTP 客户端](../apps/pc/src/data/http/client.ts) 使用 openapi-fetch，对照 [OpenAPI](api/openapi.yaml) 生成的 `paths` 约束全部 25 个操作。开发、类型检查、构建前自动生成声明。每次请求读取 Bearer 凭据。单次请求超时 15 秒，网络异常、超时、502、503、504 自动重试一次，同一写请求复用 UUID 和正文。`HttpError` 保留状态码和 `detail`，包括 `requestId`、`fields`、`placeIds` 与 `context`。
+- [适配器](../apps/pc/src/data/http/index.ts) 按三层拆分为 `DesignerApi`（`listPlans`、`getPlanState`、`savePlan`、`publishPlanVersion`）、`ShowPublishApi`（`getShowWorkspace`、`saveShows`、`applyVersionToShow`）和 `StockApi`（`forShow`）。`savePlan` 只提交 `{ plan, draftRevision }`，**不携带任何场次 `bindings`**；`listPlans` 只拉取设计草稿，不再连带拉取全部场次配置。金额与时间转换见 [mapping.ts](../apps/pc/src/data/http/mapping.ts)。
+- [场次库存](../apps/pc/src/data/http/stock.ts) 在已授权的 PC 工作区中运行。`PREVIEW` 离线核价。`BUYER` 和 `COUNTER` 读取聚合库存及 `MINE` 订单，`CONTROL` 读取售控和 `ALL` 订单。已保存场次的核单、下单、预留、换座和退票会写入配置的服务器。
+- 每 15 秒、窗口恢复焦点及写入后刷新库存，拒绝旧 `stockVersion` 和不一致的场次配置版本。`usage` 使用聚合占用量，已知订单只补充归属，避免重复计数。锁座倒计时由 `expiresAt` 与 `serverTime` 校正。换座/退票先核对订单版本再提交 `orderVersion`。鉴权、核价、幂等和事务由服务端最终裁决。
 
 ## 验证
 
@@ -83,9 +86,9 @@ window.easyEventsAccessToken = () => session.getAccessToken()
 - `npm run test:data` 运行[数据层测试](../tests/data.mjs)，覆盖旧格式、失败回滚、版本冲突、渠道限制、重复提交、换座、库存隔离和页面存储访问边界。
 - `npm run test:pc` 包含[图库与读取重试](../apps/pc/tests/library.mjs)、[跨窗口抢座](../apps/pc/tests/stock.mjs)与[订单流程](../apps/pc/tests/parity.mjs)。均使用隔离浏览器上下文。
 
-## HTTP 场次改图保护
+## HTTP 场次版本发布保护
 
-更新已有场次前先核对所属场馆并清理过期锁。仍有临时锁时拒绝保存，已售及预留位置不得被删除、跨层移动或改变价区与座号等身份信息，站区容量不得低于已占用量。遇到 409 时保留草稿并核对最新场次。服务端仅在本地隔离数据库做集成验证。
+保存设计草稿（`PUT /plans/:planId`）和定版不可变图纸版本（`POST /plans/:planId/versions`）**完全不检查场次锁座或订单**。仅在显式调用 `POST /shows/:showId/apply-version` 将新版图纸应用到场次时，服务端才会锁定该场次、清理过期锁，并**针对发生删除、新增物理禁用、排座号/属性/价位区变化或站区缩容低于占用数的席位**核对 `sold / held / locked`。未受影响的活跃锁座不阻塞发布；若存在冲突则返回 `409 PUBLISH_CONFLICT`（草稿与图纸版本均完好保留）。详见 [三层解耦与版本发布指南](api/decoupled-publishing.md)。
 
 ### PC 本机图库跨窗口保存
 
