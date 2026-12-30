@@ -26,6 +26,48 @@
 
 ---
 
+## 技术架构概览
+
+本项目采用**前后端分离、契约驱动**的结构，前端交互为核心，后端仅作为可替换的架构参考：
+
+```mermaid
+flowchart LR
+  subgraph FE["前端（核心）"]
+    PC["PC 座位设计器 / 售控 / 试选\nVue 3 + TS + Element Plus"]
+    H5["H5 移动端选座 / 票夹\nVue 3 + TS + Vant 4 + Pinia"]
+    SDK["渲染与空间内核\nPixiJS 8 + venue-engine / venue-seating 0.46.0"]
+    PC --> SDK
+    H5 --> SDK
+  end
+
+  subgraph Adapter["数据访问与契约层"]
+    Mock["本机 Mock 模式\nlocalStorage + Web Locks"]
+    API["OpenAPI 3.1 强类型 HTTP 适配器\nopenapi-typescript + openapi-fetch"]
+  end
+
+  subgraph BE["后端（参考实现，可按需替换）"]
+    Srv["apps/server\nNode.js 22 + Hono + SSE"]
+    DB["MySQL 8 (InnoDB)\n15 张规范化表"]
+    Srv --> DB
+  end
+
+  PC --> Mock
+  H5 --> Mock
+  PC --> API
+  H5 --> API
+  API --> Srv
+```
+
+| 层面 | 技术选型 | 职责与说明 |
+| --- | --- | --- |
+| **PC 前端（`apps/pc`）** | Vue 3（`<script setup>`）、TypeScript、Vite、Element Plus、Lucide、PixiJS 8 | 高性能座位设计器、场次发布、售控、打印与购票试选；默认本机 Mock，可切 HTTP |
+| **H5 前端（`apps/h5`）** | Vue 3、TypeScript、Vite、Vant 4、Pinia、Vue Router、PixiJS 8 | 移动端选座、智能推荐、实名下单、换座与票夹；支持 SSE 增量库存同步 |
+| **场馆渲染与几何内核** | PixiJS 8（WebGL 核心渲染）+ `@itagan/venue-engine` / `@itagan/venue-seating`（`0.46.0`） | 分层缓存、LOD、视口裁剪、稳定座位 ID、投影、差分计算与禁用席原生主题 |
+| **接口契约与测试** | OpenAPI 3.1、`openapi-typescript`、`openapi-fetch`、Playwright、tsx | 前后端强类型契约校验、桌面/移动多视口 E2E 与并发基准 |
+| **后端参考（`apps/server`）** | Node.js 22、TypeScript、Hono、MySQL 8（InnoDB）、SSE | 仅作架构与联调参考（草稿/不可变版本、事务锁座、订单快照、防孤座、幂等）；**生产环境请结合自身技术栈（Java / Go / Node 等）与业务需求独立实现** |
+
+---
+
 ## 仓库结构
 
 使用 **npm workspaces** 管理依赖，开发环境要求 **Node.js 22** 与 **npm 10**。
