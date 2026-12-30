@@ -7,7 +7,22 @@ import {
   type CinemaSweetSpotGuide,
 } from "@ep/scenarios/performance";
 import { createViewerLabels } from "../../../../config/viewer-budget";
+import { resolveDisabledSeatColor } from "../../../../config/seat-status";
 import type { PaintState, SeatMapHandle, ViewportSnapshot } from "./port";
+
+/**
+ * 从当前调色板中提取物理禁用席位主题色。
+ *
+ * @param palette 查看器调色板条目
+ * @returns 合法的六位十六进制颜色字符串
+ */
+function resolveDisabledThemeColor(
+  palette: readonly { id: string; color: string }[],
+): string {
+  return resolveDisabledSeatColor(
+    palette.find((entry) => entry.id === "__disabled")?.color,
+  );
+}
 
 /**
  * 在指定 DOM 容器上挂载 H5 PixiJS 座位图查看器（自适应渲染档位 + Schema v2 迁移）。
@@ -33,6 +48,7 @@ export function attachMap(
   let appliedStyles: ReadonlyMap<string, string> | undefined;
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
+  let appliedDisabledColor: string | undefined;
   let isTweening = false;
   let snapshotRaf: number | undefined;
   const standing = new Set(
@@ -84,6 +100,19 @@ export function attachMap(
     }
     if (paletteChanged) {
       v.setPalette(state.palette);
+      const nextDisabledColor = resolveDisabledThemeColor(state.palette);
+      if (nextDisabledColor !== appliedDisabledColor) {
+        appliedDisabledColor = nextDisabledColor;
+        v.setTheme({
+          seat: {
+            disabled: {
+              color: nextDisabledColor,
+              strike: true,
+              showNote: false,
+            },
+          },
+        });
+      }
     }
     if (stylesChanged && (appliedStyles !== state.styles || !sceneSync?.seatStates.size)) {
       if (!appliedStyles || !sceneSync?.seatStates.size) {
@@ -206,11 +235,22 @@ export function attachMap(
           : "settle";
     const isCinemaVenue =
       state.sceneMode === "cinema" || cinemaGuidesByFloor.size > 0;
+    const initialDisabledColor = resolveDisabledThemeColor(state.palette);
+    appliedDisabledColor = initialDisabledColor;
     const current: Viewer = createSceneViewer(normalized, {
       profile: "compact",
       renderProfile: "auto",
       maxResolution: Math.min(2, Math.max(1, window.devicePixelRatio || 1)),
       minHitRadiusPx: 12,
+      theme: {
+        seat: {
+          disabled: {
+            color: initialDisabledColor,
+            strike: true,
+            showNote: false,
+          },
+        },
+      },
       lod: {
         deferDetailDuringTransition: true,
         seatLabelPolicy,

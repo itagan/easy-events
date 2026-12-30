@@ -127,6 +127,15 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       deferDetailDuringTransition: true,
       seatLabelPolicy: "settle",
     },
+    theme: {
+      seat: {
+        disabled: {
+          color: disabledSeatColor,
+          strike: true,
+          showNote: false,
+        },
+      },
+    },
     overlayLabelMode: "none",
     labels: createViewerLabels("购票试选场馆画布"),
   });

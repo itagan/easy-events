@@ -42,10 +42,22 @@ const {
   "CONTROL",
 );
 const doc = toVenueDocument(props.plan);
+const disabledSeatColor = resolveDisabledSeatColor(
+  (props.plan as Plan & { disabledSeatColor?: string }).disabledSeatColor,
+);
 const viewer = createSceneViewer(doc, {
   profile: "high-density",
   renderProfile: "auto",
   marquee: { enabled: true, modifier: "none" },
+  theme: {
+    seat: {
+      disabled: {
+        color: disabledSeatColor,
+        strike: true,
+        showNote: false,
+      },
+    },
+  },
   onMarqueeSelect(seatIds, event) {
     const valid = new Set(visible.value.map((p) => p.id));
     const hits = seatIds.filter((id) => valid.has(id));
@@ -110,9 +122,6 @@ const expires = computed(() => {
   return times;
 });
 const used = computed(() => usage(stock.value));
-const disabledSeatColor = resolveDisabledSeatColor(
-  (props.plan as Plan & { disabledSeatColor?: string }).disabledSeatColor,
-);
 const colors: Record<string, string> = {
   已售: "#385071",
   已禁用: disabledSeatColor,
