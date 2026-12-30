@@ -35,8 +35,11 @@ export function formatPlaceStatus(
 ): string {
   if (isSelected) return "已选";
   if (!inventory || inventory.status === "SOLD") return "已售";
+  if (place.disabled) return "已禁用";
   if (inventory.status === "LOCKED") return "锁定中";
-  if (inventory.status === "RESERVED") return "不可售";
+  if (inventory.status === "RESERVED" || inventory.status === "UNAVAILABLE") {
+    return "不可售";
+  }
   if (place.kind === "standing") {
     return `余 ${inventory.remaining ?? place.capacity}`;
   }

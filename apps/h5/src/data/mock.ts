@@ -119,10 +119,18 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
 
   /**
    * 内部释放单条锁座并恢复对应座位状态或站立区余量。
+   * 物理禁用座位不会恢复为 AVAILABLE。
    */
   function releaseLockInternal(lock: StoredLock) {
     const inv = inventories.get(lock.showId);
     if (!inv) return;
+    const cat = catalogs.get(lock.showId);
+    const disabledIds = new Set<string>();
+    if (cat) {
+      for (const s of buildPlaceIndex(readPlan(cat.plan).document).byId.values()) {
+        if (s.disabled) disabledIds.add(s.placeId);
+      }
+    }
     let changed = false;
     for (const item of lock.items) {
       const p = inv.get(item.placeId);
@@ -131,7 +139,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
         p.remaining += item.qty;
         changed = true;
       } else if (p.status === "LOCKED") {
-        p.status = "AVAILABLE";
+        p.status = disabledIds.has(item.placeId) ? "UNAVAILABLE" : "AVAILABLE";
         changed = true;
       }
     }
@@ -345,7 +353,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     for (const reqItem of input.items) {
       const place = places.byId.get(reqItem.placeId);
       const pInv = inv.get(reqItem.placeId);
-      if (!place || !pInv || pInv.status !== "AVAILABLE") {
+      if (!place || place.disabled || !pInv || pInv.status !== "AVAILABLE") {
         conflictIds.push(reqItem.placeId);
         continue;
       }
@@ -641,6 +649,12 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
       throw new BuyerApiError(422, "VALIDATION_FAILED", "请选择同价位区、同类型的空闲座位");
     }
 
+    if (toSeat.disabled) {
+      throw new BuyerApiError(409, "SEAT_UNAVAILABLE", "目标座位已物理禁用，无法换入", {
+        placeIds: [input.toPlaceId],
+      });
+    }
+
     const toInv = inv.get(input.toPlaceId);
     if (!toInv || toInv.status !== "AVAILABLE") {
       throw new BuyerApiError(409, "SEAT_UNAVAILABLE", "目标座位刚被抢占，请重新选择", {
@@ -653,6 +667,7 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
         .filter((p) => {
           if (
             p.kind !== "seat" ||
+            p.disabled ||
             whole.has(p.placeId) ||
             p.accessible ||
             p.companion
@@ -677,7 +692,9 @@ export function createMockBuyerApi(options: MockOptions = {}): BuyerApi & {
     }
 
     const fromInv = inv.get(input.fromPlaceId);
-    if (fromInv) fromInv.status = "AVAILABLE";
+    if (fromInv) {
+      fromInv.status = fromSeat.disabled ? "UNAVAILABLE" : "AVAILABLE";
+    }
     toInv.status = "SOLD";
 
     const nextItems = ord.items.map((it, idx) =>

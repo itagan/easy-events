@@ -377,7 +377,7 @@ function handleZoneSelect(zone: ZoneSummary) {
   }
   const seats = store.places?.seatsByEntity.get(zone.entityId) ?? [];
   const hasAvail = seats.some(
-    (s) => store.inventoryMap.get(s.id)?.status === "AVAILABLE",
+    (s) => !s.disabled && store.inventoryMap.get(s.id)?.status === "AVAILABLE",
   );
   if (!hasAvail) {
     showToast(`${zone.name} 已售罄`);

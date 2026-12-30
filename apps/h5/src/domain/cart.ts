@@ -144,6 +144,9 @@ export function validateAddOrUpdate(
     return { ok: false, reason: "指定座位每席最多选择 1 张" };
   }
 
+  if (place.disabled) {
+    return { ok: false, reason: "该座位已禁用（不可售）" };
+  }
   const inv = invMap.get(place.placeId);
   if (!inv) return { ok: false, reason: "暂无该位置库存信息" };
   if (inv.status !== "AVAILABLE") {
@@ -346,6 +349,9 @@ export function reconcileCartWithInventory(
     if (!place) {
       return { ...item, conflictReason: "该位置在当前版本已移除" };
     }
+    if (place.disabled) {
+      return { ...item, conflictReason: "该座位已禁用（不可售）" };
+    }
     const unit = resolveUnitCents(show, place.styleId, item.ticketId);
     if (unit === null) {
       return { ...item, conflictReason: "该票种已取消关联" };
@@ -400,6 +406,9 @@ export function validateCheckoutPairing(
   if (incomplete) return incomplete;
   if (cart.some((c) => !!c.conflictReason)) {
     return "购物车中存在冲突座位，请先处理后再确认";
+  }
+  if (cart.some((c) => places.byId.get(c.placeId)?.disabled)) {
+    return "购物车中存在已禁用座位，请先移除后再确认";
   }
   const { wheelchair, companion } = countAccessible(cart, places);
   if (companion > wheelchair) {
@@ -521,6 +530,7 @@ function availableSeats(
     if (
       whole.has(place.placeId) ||
       place.kind !== "seat" ||
+      place.disabled ||
       place.companion ||
       place.accessible ||
       invMap.get(place.placeId)?.status !== "AVAILABLE" ||
@@ -582,7 +592,12 @@ export function quoteGroup(
     .map((id) => places.byId.get(id))
     .sort((a, b) => Number(!!a?.companion) - Number(!!b?.companion));
   for (const p of ordered) {
-    if (!p || p.kind !== "seat" || inv.get(p.placeId)?.status !== "AVAILABLE")
+    if (
+      !p ||
+      p.kind !== "seat" ||
+      p.disabled ||
+      inv.get(p.placeId)?.status !== "AVAILABLE"
+    )
       return { error: "部分座位已不可售" } as const;
     if (trial.some((c) => c.placeId === p.placeId)) continue;
     const options = priceOptions(show, p.styleId).sort(

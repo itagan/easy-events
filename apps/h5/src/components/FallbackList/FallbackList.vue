@@ -78,7 +78,9 @@ const matchedPlaces = computed<PlaceRecord[]>(() => {
     if (onlyAvailable.value) {
       const inv = props.inventoryMap.get(p.placeId);
       const isAvail =
-        inv?.status === "AVAILABLE" && (p.kind !== "standing" || (inv.remaining ?? 0) > 0);
+        !p.disabled &&
+        inv?.status === "AVAILABLE" &&
+        (p.kind !== "standing" || (inv.remaining ?? 0) > 0);
       if (!isAvail && !selectedSet.value.has(p.placeId)) continue;
     }
     list.push(p);
@@ -211,7 +213,7 @@ function priceText(p: PlaceRecord): string {
         class="place-row"
         :class="{
           'is-selected': selectedSet.has(p.placeId),
-          'is-disabled': inventoryMap.get(p.placeId)?.status !== 'AVAILABLE',
+          'is-disabled': p.disabled || inventoryMap.get(p.placeId)?.status !== 'AVAILABLE',
         }"
         :data-testid="`list-place-${p.placeId}`"
         @click="emit('place', p.placeId)"

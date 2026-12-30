@@ -235,6 +235,10 @@ function generateInventoryForPlan(
       inv.push({ placeId: seat.id, status: "SOLD" });
       return;
     }
+    if (seat.disabled) {
+      inv.push({ placeId: seat.id, status: "UNAVAILABLE" });
+      return;
+    }
     if (seat.accessible || seat.companion) {
       inv.push({ placeId: seat.id, status: "AVAILABLE" });
       return;

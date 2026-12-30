@@ -14,6 +14,9 @@ import { createMockBuyerApi } from "../src/data/mock.ts";
 import { BuyerApiError } from "../src/data/buyer-api.ts";
 import { createHttpBuyerApi } from "../src/data/http.ts";
 import { decodeH5BundleParam, findStandingOverlaps } from "../src/data/bundle.ts";
+import { formatPlaceStatus } from "../src/utils/format.ts";
+import { block } from "@itagan/venue-engine/layout";
+import { buildCustomCatalogFromPlan } from "../src/fixtures/demos.ts";
 import pcDesignedRaw from "../src/fixtures/pc-designed.json" with { type: "json" };
 
 async function run() {
@@ -498,4 +501,119 @@ await run();
   assert.equal(pending.length, 1);
   pending.shift()();
   await next;
+}
+
+/** EE-046-002: Physical disabled seats must never be available, recommended, quoted, added, or locked. */
+{
+  // P0: All 32 seats disabled
+  const allDisabledBlock = block("rows", "A区", 0, 0, "vip", { rows: 4, cols: 8, gap: 20, step: 22 });
+  allDisabledBlock.id = "blk-all-dis";
+  allDisabledBlock.overrides = {};
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 8; c++) {
+      allDisabledBlock.overrides[`${r}-${c}`] = {
+        disabled: true,
+        ...(r === 0 && c === 0 ? { accessible: true } : {}),
+        ...(r === 0 && c === 1 ? { companion: true } : {}),
+      };
+    }
+  }
+  const allDisabledPlan = {
+    id: "ee046-002-all-disabled",
+    name: "全禁用回归",
+    version: 1,
+    metersPerUnit: 0.03,
+    bands: [{ id: "vip", name: "贵宾席", color: "#0ea5e9" }],
+    areas: [{ id: "f1", name: "正厅", elevation: 0, blocks: [allDisabledBlock] }],
+  };
+  const customApi = createMockBuyerApi();
+  customApi.importCustomPlan(JSON.stringify(allDisabledPlan));
+  const disCat = await customApi.getCatalog("pc-custom");
+  const disInv = await customApi.getInventory("pc-custom");
+  const disPlaces = buildPlaceIndex(disCat.document);
+  const disInvMap = new Map(disInv.places.map((p) => [p.placeId, p]));
+
+  assert.equal(disCat.document.seats.length, 32);
+  assert.equal(
+    disInv.places.filter((p) => p.status === "AVAILABLE").length,
+    0,
+    "All-disabled venue must have 0 AVAILABLE seats (including disabled accessible/companion)",
+  );
+  assert.deepEqual(
+    findBestContiguousSeats(2, disPlaces, disCat.show, disInvMap),
+    [],
+    "All-disabled venue must recommend 0 contiguous seats",
+  );
+
+  // P0: Forged AVAILABLE inventory still cannot add, quote, or lock disabled seat
+  const firstSeat = [...disPlaces.byId.values()][0];
+  const forgedMap = new Map([[firstSeat.placeId, { placeId: firstSeat.placeId, status: "AVAILABLE" }]]);
+  assert.equal(
+    validateAddOrUpdate([], firstSeat, disCat.show.tickets[0].id, 1, disPlaces, disCat.show, forgedMap).ok,
+    false,
+  );
+  assert.ok(
+    "error" in quoteGroup([firstSeat.placeId], [], disPlaces, disCat.show, forgedMap),
+  );
+  await assert.rejects(
+    () =>
+      customApi.createLock("pc-custom", {
+        revision: disCat.revision,
+        items: [{ placeId: firstSeat.placeId, ticketId: disCat.show.tickets[0].id, qty: 1 }],
+        idempotencyKey: "dis-lock-fail",
+      }),
+    (err) => err instanceof BuyerApiError && err.code === "SEAT_UNAVAILABLE",
+  );
+  assert.equal(
+    formatPlaceStatus(firstSeat, { placeId: firstSeat.placeId, status: "UNAVAILABLE" }, false),
+    "已禁用",
+  );
+  assert.equal(
+    formatPlaceStatus({ ...firstSeat, disabled: false }, { placeId: firstSeat.placeId, status: "UNAVAILABLE" }, false),
+    "不可售",
+  );
+
+  // P1: Mixed venue — disabled seat breaks contiguity: [normal, disabled, normal, normal, normal]
+  const mixedBlock = block("rows", "混合区", 0, 0, "vip", { rows: 1, cols: 5, gap: 20, step: 22 });
+  mixedBlock.id = "blk-mixed";
+  mixedBlock.overrides = {
+    "0-0": { disabled: false },
+    "0-1": { disabled: true },
+  };
+  const mixedPlan = {
+    id: "ee046-002-mixed",
+    name: "混合禁用回归",
+    version: 1,
+    metersPerUnit: 0.03,
+    bands: [{ id: "vip", name: "贵宾席", color: "#0ea5e9" }],
+    areas: [{ id: "f1", name: "正厅", elevation: 0, blocks: [mixedBlock] }],
+  };
+  const mixedCat = buildCustomCatalogFromPlan(mixedPlan);
+  const mixedPlaces = buildPlaceIndex(mixedCat.plan ? (await (() => {
+    const m = createMockBuyerApi();
+    m.importCustomPlan(JSON.stringify(mixedPlan));
+    return m.getCatalog("pc-custom");
+  })()).document : disCat.document);
+  const mixedSeatList = [...mixedPlaces.byId.values()];
+  const allAvailInv = new Map(mixedSeatList.map((p) => [p.placeId, { placeId: p.placeId, status: "AVAILABLE" }]));
+
+  // Even if inventory falsely marks all 5 AVAILABLE, rec(2) must skip [0, 1] and [1, 2]
+  const rec2 = findBestContiguousSeats(2, mixedPlaces, { ...mixedCat.show, preventSingles: false }, allAvailInv);
+  assert.equal(rec2.length, 2);
+  assert.ok(rec2.every((p) => !p.disabled));
+  assert.ok(!rec2.some((p) => p.columnIndex === 0 || p.columnIndex === 1));
+
+  // Group quote containing [normal, disabled] fails atomically and leaves cart untouched
+  const origCart = [];
+  const mixedGroup = quoteGroup([mixedSeatList[0].placeId, mixedSeatList[1].placeId], origCart, mixedPlaces, mixedCat.show, allAvailInv);
+  assert.ok("error" in mixedGroup);
+  assert.equal(origCart.length, 0);
+
+  // Reconcile marks previously selected seat as conflicted if disabled, and checkout rejects it
+  const cartWithDisabled = [{ placeId: mixedSeatList[1].placeId, kind: "seat", ticketId: mixedCat.show.tickets[0].id, qty: 1 }];
+  const reconciled = reconcileCartWithInventory(cartWithDisabled, mixedPlaces, mixedCat.show, allAvailInv);
+  assert.ok(reconciled[0].conflictReason);
+  assert.ok(validateCheckoutPairing(cartWithDisabled, mixedPlaces, mixedCat.show, allAvailInv));
+
+  console.log("EE-046-002 disabled seat domain, mock & contiguity regression tests passed");
 }
