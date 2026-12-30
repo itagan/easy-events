@@ -115,20 +115,33 @@ const projection = computed(() =>
   ),
 );
 
-const mapSize = computed(() => ({
-  width: projection.value.width,
-  height: projection.value.height,
-}));
+const MINIMAP_WIDTH = 160;
+const MINIMAP_HEIGHT = 96;
+
+const mapSize = {
+  width: MINIMAP_WIDTH,
+  height: MINIMAP_HEIGHT,
+};
 
 /**
- * 将小地图上的指针屏幕坐标换算为场馆世界坐标。
+ * 将小地图上的指针屏幕坐标换算为场馆世界坐标（兼容 xMidYMid meet 等比居中）。
  *
  * @param event 指针事件对象
  * @returns 世界坐标点；超出可映射范围时返回 undefined
  */
 function pointToWorld(event: PointerEvent): { x: number; y: number } | undefined {
-  const rect = mapSvg.value?.getBoundingClientRect();
-  if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
+  const svg = mapSvg.value;
+  if (!svg) return undefined;
+  const ctm = svg.getScreenCTM();
+  if (ctm) {
+    const pt = svg.createSVGPoint();
+    pt.x = event.clientX;
+    pt.y = event.clientY;
+    const world = pt.matrixTransform(ctm.inverse());
+    return { x: world.x, y: world.y };
+  }
+  const rect = svg.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return undefined;
   const rx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
   const ry = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
   const pt = projection.value.toWorld(
@@ -204,7 +217,7 @@ function onPointerUp(event: PointerEvent) {
         class="minimap-svg"
         :style="{ width: `${mapSize.width}px`, height: `${mapSize.height}px` }"
         :viewBox="`${worldBox.x} ${worldBox.y} ${worldBox.w} ${worldBox.h}`"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         role="application"
         aria-label="点击或拖动可快速平移主画布视口"
         @pointerdown.stop="onPointerDown"
@@ -316,6 +329,7 @@ function onPointerUp(event: PointerEvent) {
 .minimap-svg {
   display: block;
   cursor: crosshair;
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   touch-action: none;
