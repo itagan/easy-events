@@ -6,6 +6,8 @@
 
 [开发手册](docs/README.md) · [三层解耦与版本发布](docs/api/decoupled-publishing.md) · [自研/替换 SDK 指南](docs/custom-sdk-guide.md) · [技术架构](docs/architecture.md) · [后端表设计参考](apps/server/ARCHITECTURE.md) · [功能与交互](docs/interactions.md) · [OpenAPI 3.1](docs/api/openapi.yaml) · [产品说明](PRODUCT.md) · [开发规范](docs/development.md)
 
+> **在线预览（GitHub Pages，纯前端 Mock 模式）**：PC 座位设计器 `https://itagan.github.io/easy-events/` · H5 观众选座 `https://itagan.github.io/easy-events/h5/`（纯静态部署不含开发态 `/__bundle` 短码中转，超大场馆导出建议使用 JSON 导入 H5）。
+
 ---
 
 ## 核心定位与特性

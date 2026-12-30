@@ -41,6 +41,7 @@ export default ({ command }: { command: string }) => {
   const devLanIp = command === "serve" ? detectLanIpv4() : null;
   const devH5Origin = devLanIp ? `http://${devLanIp}:${H5_DEV_PORT}` : "";
   return {
+  base: process.env.VITE_BASE || "/",
   plugins: [vue()],
   define: {
     __EP_DEV_H5_ORIGIN__: JSON.stringify(devH5Origin),
