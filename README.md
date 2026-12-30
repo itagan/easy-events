@@ -4,7 +4,7 @@
 
 基于**「座位设计为核心底座、场次发布衔接、库存订单可插拔」**的三层解耦架构：你可以将它作为**纯座位设计器**独立运行或嵌入自有业务系统，也可以按需启用内置的场次配价、售控打印、H5 选座与 Node.js + MySQL 8 交易闭环。
 
-[开发手册](docs/README.md) · [三层解耦与版本发布](docs/api/decoupled-publishing.md) · [技术架构](docs/architecture.md) · [后端表设计](apps/server/ARCHITECTURE.md) · [功能与交互](docs/interactions.md) · [OpenAPI 3.1](docs/api/openapi.yaml) · [产品说明](PRODUCT.md) · [开发规范](docs/development.md)
+[开发手册](docs/README.md) · [三层解耦与版本发布](docs/api/decoupled-publishing.md) · [自研/替换 SDK 指南](docs/custom-sdk-guide.md) · [技术架构](docs/architecture.md) · [后端表设计](apps/server/ARCHITECTURE.md) · [功能与交互](docs/interactions.md) · [OpenAPI 3.1](docs/api/openapi.yaml) · [产品说明](PRODUCT.md) · [开发规范](docs/development.md)
 
 ---
 
