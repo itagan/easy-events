@@ -122,6 +122,8 @@ i:where(:not(.el-icon)) {
 .editor > header button {
   height: 34px;
   padding: 0 8px;
+  white-space: nowrap;
+  flex: none;
 }
 .editor > header .outline,
 .editor > header .primary {
@@ -379,26 +381,37 @@ body {
 }
 .brand {
   width: 34px;
+  flex: none;
 }
 .wordmark {
   font-size: 19px;
   letter-spacing: 1px;
   margin-right: 5px;
+  white-space: nowrap;
+  flex: none;
 }
 .editor > header {
   height: 52px;
   padding: 0 20px;
+}
+.editor > header > i {
+  flex: none;
 }
 .name {
   border: 0;
   font-size: 16px;
   font-weight: 600;
   width: auto;
+  min-width: 120px;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
   padding: 0 4px;
 }
 .total {
   font-size: 12px;
   color: #637977;
+  white-space: nowrap;
+  flex: none;
 }
 button:where(:not([class^="el-"])),
 .outline,
