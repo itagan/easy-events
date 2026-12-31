@@ -40,4 +40,9 @@ npm run dev:h5
 ```sh
 npm run build:h5   # 构建共享 SDK、生成 OpenAPI 类型并执行 vue-tsc + vite build
 npm run test:h5    # 运行领域规则/Mock 交易单测与 Playwright 移动端回归 (360/390/430px)
+npm run test:e2e:mobile -w @ep/h5   # 跑 Android Chrome (Pixel 7) 与 iOS WebKit (iPhone 15 / SE) 设备矩阵（含触摸、DPR 与双指缩放）
 ```
+
+运行设备矩阵前如未安装 Playwright WebKit，请先在 `apps/h5` 执行 `npx playwright install webkit`；可用 `E2E_PROFILES=ios-iphone-15` 筛选单个机型。脚本截图输出在本地 `apps/h5/test-results/`（不入库）。
+
+> 提示：Playwright WebKit 可近似验证 Safari 布局与触摸，但仍不能替代真机/iOS 模拟器上的 `safe-area-inset-bottom`、地址栏伸缩及真实 WebGL 显存限制。

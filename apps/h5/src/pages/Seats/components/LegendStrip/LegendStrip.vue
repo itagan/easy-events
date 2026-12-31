@@ -18,12 +18,15 @@ defineProps<{
 .legend-strip {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-around;
+  justify-content: center;
+  gap: 4px 12px;
   padding: 6px 10px;
   background: #ffffff;
   border-top: 1px solid #e5e7eb;
   font-size: 11px;
+  line-height: 1.3;
   color: #4b5563;
 }
 
@@ -31,11 +34,14 @@ defineProps<{
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .leg i {
   width: 10px;
   height: 10px;
+  flex-shrink: 0;
   border-radius: 3px;
   display: inline-block;
   box-sizing: border-box;
