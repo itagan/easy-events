@@ -6,7 +6,27 @@
 
 [开发手册](docs/README.md) · [三层解耦与版本发布](docs/api/decoupled-publishing.md) · [自研/替换 SDK 指南](docs/custom-sdk-guide.md) · [技术架构](docs/architecture.md) · [后端表设计参考](apps/server/ARCHITECTURE.md) · [功能与交互](docs/interactions.md) · [OpenAPI 3.1](docs/api/openapi.yaml) · [产品说明](PRODUCT.md) · [开发规范](docs/development.md)
 
-> **在线预览（GitHub Pages，纯前端 Mock 模式）**：PC 座位设计器 `https://itagan.github.io/easy-events/` · H5 观众选座 `https://itagan.github.io/easy-events/h5/`（纯静态部署不含开发态 `/__bundle` 短码中转，超大场馆导出建议使用 JSON 导入 H5）。
+---
+
+## 在线预览（GitHub Pages）
+
+仓库已自动部署纯前端 Mock 版本到 GitHub Pages（无需启动本地服务）：
+
+| 端 | 在线地址 | 说明 |
+| --- | --- | --- |
+| **PC 座位设计器** | `https://itagan.github.io/easy-events/` | 座位设计、场次发布、售控、打印与购票试选 |
+| **H5 观众选座** | `https://itagan.github.io/easy-events/h5/` | 手机可直接独立访问，默认进入 `#/shows/demo-a`（直达选座页 `#/shows/demo-a/seats`），点右上角「切场」可体验剧场、体育馆、Livehouse、万人竞技场等内置模板 |
+
+**两端关系与交互方式**：
+- PC 与 H5 同源部署，PC 构建时已将 `VITE_H5_ORIGIN` 指向线上 H5 地址 `https://itagan.github.io/easy-events/h5`。
+- **PC 设计 → H5 渲染测试**：
+  - **中小场馆**：在 PC 点击「导出给 H5」复制/打开 `?bundle=...` 直达链接，即可在 H5 上加载并交互选座；
+  - **大场馆**：在 PC 点击「下载 JSON」，再到 H5 导入快照即可完整体验，不受 URL 长度限制。
+- **不依赖 PC**：手机直接打开 H5 地址即可使用内置演示模板体验选座、智能推荐、实名锁座、模拟出票与自助换座。
+
+**纯静态部署限制**：
+- **数据仅本地保存**：运行在 Mock 模式（`localStorage` + `Web Locks`），无真实后端、跨设备数据不同步。
+- **无短码二维码中转**：GitHub Pages 不包含本地开发态的 `/__bundle` 中转接口，因此二维码会回退为直接编码完整 `?bundle=...` 链接；场馆较大时二维码会过密或超出容量上限（`> 2.9 KB`），请改用复制链接或下载 JSON 导入。
 
 ---
 
