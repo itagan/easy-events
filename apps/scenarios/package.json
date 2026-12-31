@@ -11,7 +11,7 @@
     "./fixtures": "./fixtures.ts"
   },
   "dependencies": {
-    "@itagan/venue-engine": "0.47.0"
+    "@itagan/venue-engine": "0.48.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --strict --skipLibCheck --module ESNext --moduleResolution Bundler --target ES2022 *.ts"

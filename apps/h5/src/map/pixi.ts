@@ -1,4 +1,4 @@
-import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
+import { getSeatPitchStats, type SeatVisualState, type VenueDocument } from "@itagan/venue-engine";
 import { createSceneSync, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker, SeatOverlay } from "@itagan/venue-engine/profiles";
 import {
@@ -71,21 +71,13 @@ export function attachMap(
   const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
   const entityIds = new Set(doc.entities.map((e) => e.id));
   /**
-   * 采样全场最小同行座距作为无命中席位及 projectRowRail 的回退值；
-   * 命中具体席位时优先调用 SDK viewer.getSeatPitchMeters(seatId) 获取局部座距。
+   * 仅在挂载时调用一次 SDK getSeatPitchStats 计算全场最小同行座距，
+   * 作为无命中席位及 projectRowRail 的回退值；避免在缩放、平移和逐帧渲染中重复统计。
+   * 命中具体席位时仍优先调用 SDK viewer.getSeatPitchMeters(seatId) 获取局部座距。
    */
-  const seatPitchMeters = (() => {
-    let minD = Infinity;
-    for (let i = 1; i < doc.seats.length && i < 600; i++) {
-      const a = doc.seats[i - 1];
-      const b = doc.seats[i];
-      if (a.entityId === b.entityId && a.rowIndex === b.rowIndex) {
-        const d = Math.hypot(b.position.x - a.position.x, b.position.z - a.position.z);
-        if (d > 0.1 && d < minD) minD = d;
-      }
-    }
-    return Number.isFinite(minD) ? minD : 0.95;
-  })();
+  const seatPitchStats = getSeatPitchStats(doc);
+  const seatPitchMeters =
+    seatPitchStats && seatPitchStats.min > 0.1 ? seatPitchStats.min : 0.95;
 
   /**
    * 将颜色键映射表转换为 SDK 所需的 SeatVisualState 映射。
