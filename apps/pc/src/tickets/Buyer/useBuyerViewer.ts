@@ -2,6 +2,7 @@ import { Graphics } from "pixi.js";
 import { ref, type ComputedRef, type Ref } from "vue";
 import {
   createSceneViewer,
+  drawDashedPolygon,
   type SeatOverlay,
 } from "@itagan/venue-engine/profiles";
 import { createSeatOverlaySync, createSeatStateSync } from "@itagan/venue-engine/scene";
@@ -45,37 +46,33 @@ export interface UseBuyerViewerOptions {
 }
 
 /**
- * 在 Pixi Graphics 上绘制世界坐标虚线折线。
+ * 在 Pixi Graphics 上绘制开放的两点世界坐标虚线线段（闭合多边形直接复用 SDK drawDashedPolygon）。
  *
  * @param g Pixi Graphics 实例
- * @param points 绘制单位坐标点数组
+ * @param a 起点（绘制单位）
+ * @param b 终点（绘制单位）
  * @param dashLen 虚线实线段长度
  * @param gapLen 虚线间隔长度
  */
-function drawDashedPath(
+function drawDashedLine(
   g: Graphics,
-  points: readonly { x: number; y: number }[],
+  a: { x: number; y: number },
+  b: { x: number; y: number },
   dashLen: number,
   gapLen: number,
-  close = false,
 ): void {
-  const count = close ? points.length : points.length - 1;
-  for (let i = 0; i < count; i++) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy);
-    if (len <= 1e-4) continue;
-    const ux = dx / len;
-    const uy = dy / len;
-    for (let t = 0; t < len; t += dashLen + gapLen) {
-      const end = Math.min(len, t + dashLen);
-      g.moveTo(a.x + ux * t, a.y + uy * t).lineTo(
-        a.x + ux * end,
-        a.y + uy * end,
-      );
-    }
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len <= 1e-4) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  for (let t = 0; t < len; t += dashLen + gapLen) {
+    const end = Math.min(len, t + dashLen);
+    g.moveTo(a.x + ux * t, a.y + uy * t).lineTo(
+      a.x + ux * end,
+      a.y + uy * end,
+    );
   }
 }
 
@@ -159,12 +156,12 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       /** 1. 银幕中轴虚线 */
       const p0 = frame.toDraw(guide.screenCenter.x, guide.screenCenter.z);
       const p1 = frame.toDraw(guide.axisEnd.x, guide.axisEnd.z);
-      drawDashedPath(
+      drawDashedLine(
         guideGraphics,
-        [p0, p1],
+        p0,
+        p1,
         frame.worldStrokeWidth(7),
         frame.worldStrokeWidth(5),
-        false,
       );
       guideGraphics.stroke({
         color: "#0d9488",
@@ -196,12 +193,11 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       }
       guideGraphics.closePath();
       guideGraphics.fill({ color: "#f59e0b", alpha: 0.055 });
-      drawDashedPath(
+      drawDashedPolygon(
         guideGraphics,
         rect,
         frame.worldStrokeWidth(8),
         frame.worldStrokeWidth(5),
-        true,
       );
       guideGraphics.stroke({
         color: "#d97706",

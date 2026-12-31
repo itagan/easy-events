@@ -49,6 +49,16 @@ export function attachMap(
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
   let appliedDisabledColor: string | undefined;
+  /** 缓存已同步的耦合席位集合引用，避免选座与库存更新时反复全量扫描 doc.seats */
+  let appliedCoupleSeatIds: PaintState["coupleSeatIds"];
+  /** 标记 seatOverlays 是否已完成首次全量同步 */
+  let overlaysSynced = false;
+  /** 已实际写入 overlay 的情侣席位 ID（不含备注席与禁用席），用于增量 patch 差分 */
+  let appliedCoupleOverlayIds = new Set<string>();
+  /** 延迟构建的非禁用备注席位与禁用席位索引（attachMap 生命周期内 doc 固定） */
+  let seatOverlayIndex:
+    | { noteIds: Set<string>; disabledIds: Set<string> }
+    | undefined;
   let isTweening = false;
   let snapshotRaf: number | undefined;
   const standing = new Set(
@@ -56,6 +66,10 @@ export function attachMap(
   );
   const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
   const entityIds = new Set(doc.entities.map((e) => e.id));
+  /**
+   * 采样全场最小同行座距作为无命中席位及 projectRowRail 的回退值；
+   * 命中具体席位时优先调用 SDK viewer.getSeatPitchMeters(seatId) 获取局部座距。
+   */
   const seatPitchMeters = (() => {
     let minD = Infinity;
     for (let i = 1; i < doc.seats.length && i < 600; i++) {
@@ -146,24 +160,67 @@ export function attachMap(
     if (sceneSync?.markers.update(next)) {
       v.select(nextSelected);
     }
-    if (sceneSync?.seatOverlays) {
-      const overlays = new Map<string, SeatOverlay>();
+    if (
+      sceneSync?.seatOverlays &&
+      (!overlaysSynced || state.coupleSeatIds !== appliedCoupleSeatIds)
+    ) {
+      if (!seatOverlayIndex) {
+        const noteIds = new Set<string>();
+        const disabledIds = new Set<string>();
+        for (const s of doc.seats) {
+          if (s.disabled) disabledIds.add(s.id);
+          else if (s.hasNote) noteIds.add(s.id);
+        }
+        seatOverlayIndex = { noteIds, disabledIds };
+      }
       const couples = state.coupleSeatIds;
-      for (const s of doc.seats) {
-        if (s.disabled) continue;
-        if (s.hasNote) {
-          overlays.set(s.id, {
+      const nextCoupleOverlayIds = new Set<string>();
+      if (couples) {
+        for (const id of couples) {
+          if (
+            !seatOverlayIndex.disabledIds.has(id) &&
+            !seatOverlayIndex.noteIds.has(id) &&
+            v.getSeat(id)
+          ) {
+            nextCoupleOverlayIds.add(id);
+          }
+        }
+      }
+      if (!overlaysSynced) {
+        const overlays = new Map<string, SeatOverlay>();
+        for (const id of seatOverlayIndex.noteIds) {
+          overlays.set(id, {
             badgeColor: "#f59e0b",
             ringColor: "#f59e0b",
           });
-        } else if (couples?.has(s.id)) {
-          overlays.set(s.id, {
+        }
+        for (const id of nextCoupleOverlayIds) {
+          overlays.set(id, {
             ringColor: "#ec4899",
             badgeColor: "#ec4899",
           });
         }
+        sceneSync.seatOverlays.update(overlays);
+        overlaysSynced = true;
+      } else {
+        const delta = new Map<string, SeatOverlay | null>();
+        for (const id of appliedCoupleOverlayIds) {
+          if (!nextCoupleOverlayIds.has(id)) delta.set(id, null);
+        }
+        for (const id of nextCoupleOverlayIds) {
+          if (!appliedCoupleOverlayIds.has(id)) {
+            delta.set(id, {
+              ringColor: "#ec4899",
+              badgeColor: "#ec4899",
+            });
+          }
+        }
+        if (delta.size > 0) {
+          sceneSync.seatOverlays.patch(delta);
+        }
       }
-      sceneSync.seatOverlays.update(overlays);
+      appliedCoupleOverlayIds = nextCoupleOverlayIds;
+      appliedCoupleSeatIds = couples;
     }
   }
 
@@ -191,7 +248,7 @@ export function attachMap(
    * 异步加载查看器模块、执行 Schema 迁移、挂载画布并绑定交互与压测回调。
    */
   async function start() {
-    const [{ createSceneViewer }, { Graphics }] = await Promise.all([
+    const [{ createSceneViewer, drawDashedPolygon }, { Graphics }] = await Promise.all([
       import("@itagan/venue-engine/profiles"),
       import("pixi.js"),
     ]);
@@ -273,30 +330,28 @@ export function attachMap(
     if (cinemaGuidesByFloor.size > 0) {
       type PixiGraphics = InstanceType<typeof Graphics>;
       let guideGfx: PixiGraphics | undefined;
-      const drawDashed = (
+      /**
+       * 在 Pixi Graphics 上绘制开放的两点虚线线段（闭合多边形直接复用 SDK drawDashedPolygon）。
+       */
+      const drawDashedLine = (
         g: PixiGraphics,
-        pts: readonly { x: number; y: number }[],
+        a: { x: number; y: number },
+        b: { x: number; y: number },
         dash: number,
         gap: number,
-        close = false,
       ) => {
-        const total = close ? pts.length : pts.length - 1;
-        for (let i = 0; i < total; i++) {
-          const a = pts[i];
-          const b = pts[(i + 1) % pts.length];
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const len = Math.hypot(dx, dy);
-          if (len <= 1e-4) continue;
-          const ux = dx / len;
-          const uy = dy / len;
-          for (let t = 0; t < len; t += dash + gap) {
-            const end = Math.min(len, t + dash);
-            g.moveTo(a.x + ux * t, a.y + uy * t).lineTo(
-              a.x + ux * end,
-              a.y + uy * end,
-            );
-          }
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (len <= 1e-4) return;
+        const ux = dx / len;
+        const uy = dy / len;
+        for (let t = 0; t < len; t += dash + gap) {
+          const end = Math.min(len, t + dash);
+          g.moveTo(a.x + ux * t, a.y + uy * t).lineTo(
+            a.x + ux * end,
+            a.y + uy * end,
+          );
         }
       };
       current.registerLayer("cinema-guides", {
@@ -311,12 +366,12 @@ export function attachMap(
           if (!guide) return;
           const p0 = frame.toDraw(guide.screenCenter.x, guide.screenCenter.z);
           const p1 = frame.toDraw(guide.axisEnd.x, guide.axisEnd.z);
-          drawDashed(
+          drawDashedLine(
             guideGfx,
-            [p0, p1],
+            p0,
+            p1,
             frame.worldStrokeWidth(6),
             frame.worldStrokeWidth(5),
-            false,
           );
           guideGfx.stroke({
             color: "#94a3b8",
@@ -347,12 +402,11 @@ export function attachMap(
           }
           guideGfx.closePath();
           guideGfx.fill({ color: "#f43f5e", alpha: 0.035 });
-          drawDashed(
+          drawDashedPolygon(
             guideGfx,
             rect,
             frame.worldStrokeWidth(7),
             frame.worldStrokeWidth(5),
-            true,
           );
           guideGfx.stroke({
             color: "#f43f5e",
