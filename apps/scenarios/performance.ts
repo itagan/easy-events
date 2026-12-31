@@ -323,7 +323,33 @@ export interface CinemaSweetSpotGuide {
 }
 
 /**
+ * 将引导框原始边界对齐到相邻座位之间的空隙中点，避免虚线框压住座位边缘。
+ * 若边界一侧无座位则保留原值；当空隙较大（如宽过道）时，可按单侧最大留白收敛。
+ *
+ * @param raw 原始边界值（米）
+ * @param values 参与对齐的座位投影坐标集合（米）
+ * @param maxEdgeOffset 距离较小侧相邻座位的最大偏移（米）
+ * @returns 对齐后的边界值（米）
+ */
+function snapToSeatGap(
+  raw: number,
+  values: readonly number[],
+  maxEdgeOffset?: number,
+): number {
+  let inner = -Infinity;
+  let outer = Infinity;
+  for (const v of values) {
+    if (v <= raw && v > inner) inner = v;
+    if (v > raw && v < outer) outer = v;
+  }
+  if (!Number.isFinite(inner) || !Number.isFinite(outer)) return raw;
+  const mid = (inner + outer) / 2;
+  return maxEdgeOffset !== undefined ? Math.min(mid, inner + maxEdgeOffset) : mid;
+}
+
+/**
  * 计算影厅银幕中轴线与黄金观影区（厅深 50%–78%、中心点 62%）的米制几何参数。
+ * 边界会自动对齐至相邻座位空隙中点，避免画布虚线框贴边或压住座位。
  *
  * @param objects 当前楼层物体列表（米制）
  * @param seatPoints 当前楼层所有座位的米制平面坐标
@@ -361,26 +387,41 @@ export function computeCinemaSweetSpot(
   let minDepth = Infinity;
   let maxDepth = -Infinity;
   let maxLateral = 0;
+  const projected: { d: number; absLat: number }[] = [];
   for (const p of seatPoints) {
     const dx = p.x - sx;
     const dz = p.z - sz;
     const d = dx * ux + dz * uz;
-    const lat = Math.abs(dx * lx + dz * lz);
+    const absLat = Math.abs(dx * lx + dz * lz);
+    projected.push({ d, absLat });
     if (d < minDepth) minDepth = d;
     if (d > maxDepth) maxDepth = d;
-    if (lat > maxLateral) maxLateral = lat;
+    if (absLat > maxLateral) maxLateral = absLat;
   }
   const span = Math.max(0.5, maxDepth - minDepth);
   const sweetDepth = minDepth + 0.62 * span;
-  const minSweet = minDepth + 0.46 * span;
-  const maxSweet = minDepth + 0.80 * span;
+  const rawMinSweet = minDepth + 0.46 * span;
+  const rawMaxSweet = minDepth + 0.80 * span;
   const screenHalf = screen.w ? screen.w * 0.32 : 0;
-  const sweetHalfWidth = Math.max(
+  const rawHalfWidth = Math.max(
     1.2,
     screenHalf > 0
       ? Math.min(maxLateral * 0.65 || screenHalf, screenHalf)
       : maxLateral * 0.55,
   );
+  const sweetLaterals = projected
+    .filter((p) => p.d >= rawMinSweet - 0.5 && p.d <= rawMaxSweet + 0.5)
+    .map((p) => p.absLat);
+  const sweetHalfWidth = snapToSeatGap(
+    rawHalfWidth,
+    sweetLaterals.length ? sweetLaterals : projected.map((p) => p.absLat),
+  );
+  const sweetDepths = projected
+    .filter((p) => p.absLat <= sweetHalfWidth)
+    .map((p) => p.d);
+  const depthValues = sweetDepths.length ? sweetDepths : projected.map((p) => p.d);
+  const minSweet = snapToSeatGap(rawMinSweet, depthValues);
+  const maxSweet = snapToSeatGap(rawMaxSweet, depthValues, 0.36);
   return {
     screenCenter: { x: sx, z: sz },
     depthAxis: { x: ux, z: uz },

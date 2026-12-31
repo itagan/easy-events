@@ -34,15 +34,27 @@ import { findBestContiguousSeats } from "../apps/h5/src/domain/cart.ts";
     objectType: b.objectType,
     x: b.x * cinema.metersPerUnit,
     z: b.y * cinema.metersPerUnit,
+    w: b.w * cinema.metersPerUnit,
+    h: b.h * cinema.metersPerUnit,
   }));
   assert.equal(resolveEffectiveSceneMode("auto", floorObjects), "cinema");
 
-  const guide = computeCinemaSweetSpot(
-    floorObjects,
-    document.seats.map((s) => ({ x: s.position.x, z: s.position.z })),
-  );
+  const seatPts = document.seats.map((s) => ({ x: s.position.x, z: s.position.z }));
+  const guide = computeCinemaSweetSpot(floorObjects, seatPts);
   assert.ok(guide, "应计算出影院黄金观影区几何信息");
   assert.ok(guide.sweetDepthRange[0] > 0 && guide.sweetDepthRange[1] > guide.sweetDepthRange[0]);
+  for (const p of seatPts) {
+    const dx = p.x - guide.screenCenter.x;
+    const dz = p.z - guide.screenCenter.z;
+    const d = dx * guide.depthAxis.x + dz * guide.depthAxis.z;
+    const absLat = Math.abs(dx * guide.lateralAxis.x + dz * guide.lateralAxis.z);
+    if (d >= guide.sweetDepthRange[0] && d <= guide.sweetDepthRange[1]) {
+      assert.ok(
+        Math.abs(absLat - guide.sweetHalfWidth) >= 0.4,
+        `黄金观影区侧边虚线应落在过道空隙而非贴近座位，当前最近距离: ${Math.abs(absLat - guide.sweetHalfWidth).toFixed(3)}m`,
+      );
+    }
+  }
 
   const coupleBlock = cinema.areas[0].blocks.find((b) => b.name === "情侣座区");
   assert.ok(coupleBlock);
