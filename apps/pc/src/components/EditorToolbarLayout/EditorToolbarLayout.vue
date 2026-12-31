@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Keyboard, Orbit, Scan, Settings } from "@lucide/vue";
+import { Keyboard, Orbit, Scan, ScanLine, Settings } from "@lucide/vue";
 import type { EditorToolbarEmits, EditorToolbarProps } from "./type";
 
 /** 组件外部传入属性 */
@@ -31,11 +31,20 @@ const emit = defineEmits<EditorToolbarEmits>();
     </template>
     <button
       aria-label="绘制分区边界"
-      title="绘制分区边界"
-      :class="{ primary: activeTool === 'boundary' }"
+      title="分区边界（框选 / 改价 / 智能填充座位）"
+      :class="{ primary: activeTool === 'boundary' && !guideMode }"
       @click="emit('choose', 'boundary')"
     >
       <Scan />边界
+    </button>
+    <button
+      aria-label="绘制引导参考区"
+      title="引导区（黄金观影区 / 视觉参考 / 遮挡提示，不生成座位）"
+      data-testid="btn-tool-guide"
+      :class="{ primary: activeTool === 'boundary' && guideMode }"
+      @click="emit('chooseGuide')"
+    >
+      <ScanLine />引导区
     </button>
     <div class="space" />
     <button

@@ -1,6 +1,7 @@
 import {
   createSceneSeatScorer,
   resolveEffectiveSceneMode,
+  resolveSweetSpotGuide,
   stageMetric,
   type SceneFocalObject,
 } from "@ep/scenarios/performance";
@@ -121,14 +122,21 @@ export function buildPlaceIndex(doc: VenueDocument): PlaceIndex {
     ]),
   );
   const cinemaScorers = new Map(
-    doc.floors.map((f) => [
-      f.id,
-      createSceneSeatScorer(
-        targets.get(f.id) ?? [],
-        seatPtsByFloor.get(f.id) ?? [],
-        "cinema",
-      ),
-    ]),
+    doc.floors.map((f) => {
+      const floorObjs = targets.get(f.id) ?? [];
+      const floorPts = seatPtsByFloor.get(f.id) ?? [];
+      const customGuide = resolveSweetSpotGuide(
+        f.id,
+        doc.features,
+        floorObjs,
+        floorPts,
+        doc.entities,
+      );
+      return [
+        f.id,
+        createSceneSeatScorer(floorObjs, floorPts, "cinema", customGuide),
+      ];
+    }),
   );
   const concertScorers = new Map(
     doc.floors.map((f) => [

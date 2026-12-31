@@ -320,6 +320,297 @@ export interface CinemaSweetSpotGuide {
   sweetHalfWidth: number;
   /** 中轴线终点坐标（米） */
   axisEnd: { x: number; z: number };
+  /** 来源于手动编辑的空间参考区时保留其 ID 与样式 */
+  featureId?: string;
+  /** 可选不规则多边形顶点（米制世界坐标，来自可拖拽顶点的 boundary 实体） */
+  polygon?: { x: number; z: number }[];
+  /** 可选覆盖样式（来自 VenueSpatialFeature.style 或 boundary.color） */
+  style?: {
+    fill?: string;
+    fillAlpha?: number;
+    stroke?: string;
+    strokeWidth?: number;
+    strokeAlpha?: number;
+    dashed?: boolean;
+    dashPx?: number;
+    gapPx?: number;
+  };
+  /** 标识是否为手动创建的参考区/多边形覆盖结果 */
+  source?: "auto" | "feature" | "polygon";
+}
+
+/** 与 SDK VenueEntity(kind: "boundary") 兼容的轻量多边形边界描述 */
+export interface SweetSpotBoundaryLike {
+  /** 实体 ID */
+  id: string;
+  /** 所属楼层 ID */
+  floorId: string;
+  /** 实体类型 */
+  kind: string;
+  /** 实体名称 */
+  name: string;
+  /** 外观扩展信息 */
+  appearance?: {
+    objectType?: string;
+    color?: string;
+  };
+  /** 世界米制轮廓顶点 */
+  outline?: readonly { x: number; y?: number; z: number }[];
+}
+
+/**
+ * 射线法判断点是否落在闭合多边形内部（支持任意凹/凸不规则多边形）。
+ *
+ * @param x 待检点 X 坐标（米）
+ * @param z 待检点 Z 坐标（米）
+ * @param polygon 闭合多边形顶点列表
+ * @returns 点在多边形内部时返回 `true`
+ */
+export function pointInPolygon(
+  x: number,
+  z: number,
+  polygon: readonly { x: number; z: number }[],
+): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x;
+    const zi = polygon[i].z;
+    const xj = polygon[j].x;
+    const zj = polygon[j].z;
+    const intersect =
+      zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * 判断 `boundary` 实体是否被标记为影院「黄金观影区」。
+ *
+ * @param entity 场馆实体
+ * @returns 是黄金观影区多边形则返回 `true`
+ */
+export function isSweetSpotBoundary(entity: SweetSpotBoundaryLike): boolean {
+  return (
+    entity.kind === "boundary" &&
+    entity.appearance?.objectType === "sweet-spot" &&
+    Boolean(entity.outline && entity.outline.length >= 3)
+  );
+}
+
+/** 与 SDK VenueSpatialFeature 结构兼容的轻量输入接口 */
+export interface SpatialFeatureLike {
+  /** 参考区唯一 ID */
+  id: string;
+  /** 所属楼层 ID */
+  floorId: string;
+  /** 语义角色 */
+  role: "boundary" | "zone" | "obstacle" | "corridor" | "entrance" | "exit";
+  /** 名称（含「观影」或「sweet」视为黄金观影区覆盖） */
+  name: string;
+  /** 世界米制中心坐标 */
+  position: { x: number; y: number; z: number };
+  /** 顺时针旋转角（度） */
+  rotation: number;
+  /** 宽度（米） */
+  width: number;
+  /** 纵深（米） */
+  depth: number;
+  /** 是否锁定防误触 */
+  locked?: boolean;
+  /** 视觉样式 */
+  style?: CinemaSweetSpotGuide["style"];
+}
+
+/**
+ * 判断空间参考区是否标记为影院「黄金观影区」。
+ *
+ * @param feature 待检测的空间参考区
+ * @returns 若属于黄金观影区覆盖则返回 `true`
+ */
+export function isSweetSpotFeature(feature: SpatialFeatureLike): boolean {
+  if (feature.role !== "zone") return false;
+  const name = feature.name.trim().toLowerCase();
+  return (
+    name.includes("观影") ||
+    name.includes("黄金") ||
+    name.includes("sweet") ||
+    feature.id.startsWith("sweet-spot-")
+  );
+}
+
+/**
+ * 将黄金观影区引导几何转换为 SDK 原生 `VenueSpatialFeature`（默认锁定防误触）。
+ *
+ * @param floorId 所属楼层 ID
+ * @param guide 自动或自定义观影区几何
+ * @param options 可选覆盖 ID、名称与锁定状态
+ * @returns 不含或含 id 的空间参考区对象
+ */
+export function guideToSpatialFeature(
+  floorId: string,
+  guide: CinemaSweetSpotGuide,
+  options?: { id?: string; name?: string; locked?: boolean },
+): SpatialFeatureLike {
+  const [dMin, dMax] = guide.sweetDepthRange;
+  const midDepth = (dMin + dMax) / 2;
+  const cx = guide.screenCenter.x + guide.depthAxis.x * midDepth;
+  const cz = guide.screenCenter.z + guide.depthAxis.z * midDepth;
+  const rotation =
+    (Math.atan2(guide.lateralAxis.z, guide.lateralAxis.x) * 180) / Math.PI;
+  return {
+    id: options?.id ?? `sweet-spot-${floorId}`,
+    floorId,
+    role: "zone",
+    name: options?.name ?? "黄金观影区",
+    position: { x: cx, y: 0, z: cz },
+    rotation,
+    width: Math.max(0.5, guide.sweetHalfWidth * 2),
+    depth: Math.max(0.5, dMax - dMin),
+    locked: options?.locked ?? true,
+    style: guide.style ?? {
+      fill: "#f43f5e",
+      fillAlpha: 0.04,
+      stroke: "#f43f5e",
+      strokeWidth: 1.4,
+      strokeAlpha: 0.68,
+      dashed: true,
+      dashPx: 7,
+      gapPx: 5,
+    },
+  };
+}
+
+/**
+ * 将手动编辑的黄金观影区 `VenueSpatialFeature` 解析为统一渲染与推荐引导几何。
+ *
+ * @param feature 黄金观影区参考区
+ * @param baseGuide 可选的基础自动引导（用于继承银幕中心与中轴线终点）
+ * @returns 统一的黄金观影区引导描述
+ */
+export function featureToSweetSpotGuide(
+  feature: SpatialFeatureLike,
+  baseGuide?: CinemaSweetSpotGuide,
+): CinemaSweetSpotGuide {
+  const rad = (feature.rotation * Math.PI) / 180;
+  const lx = baseGuide ? baseGuide.lateralAxis.x : Math.cos(rad);
+  const lz = baseGuide ? baseGuide.lateralAxis.z : Math.sin(rad);
+  const ux = baseGuide ? baseGuide.depthAxis.x : -lz;
+  const uz = baseGuide ? baseGuide.depthAxis.z : lx;
+  const screenCenter = baseGuide
+    ? baseGuide.screenCenter
+    : {
+        x: feature.position.x - ux * (feature.depth * 1.5),
+        z: feature.position.z - uz * (feature.depth * 1.5),
+      };
+  const centerDepth =
+    (feature.position.x - screenCenter.x) * ux +
+    (feature.position.z - screenCenter.z) * uz;
+  const halfDepth = Math.max(0.25, feature.depth / 2);
+  const dMin = centerDepth - halfDepth;
+  const dMax = centerDepth + halfDepth;
+  return {
+    screenCenter,
+    depthAxis: { x: ux, z: uz },
+    lateralAxis: { x: lx, z: lz },
+    sweetCenter: { x: feature.position.x, z: feature.position.z },
+    sweetDepthRange: [dMin, dMax],
+    sweetHalfWidth: Math.max(0.25, feature.width / 2),
+    axisEnd: baseGuide?.axisEnd ?? {
+      x: screenCenter.x + ux * (dMax + 0.8),
+      z: screenCenter.z + uz * (dMax + 0.8),
+    },
+    featureId: feature.id,
+    style: feature.style,
+    source: "feature",
+  };
+}
+
+/**
+ * 统一解析楼层黄金观影区：
+ * 优先级：可自由编辑的不规则 `boundary(objectType="sweet-spot")` 多边形
+ *       > 矩形 `VenueSpatialFeature`
+ *       > 自动推算 `computeCinemaSweetSpot()`。
+ *
+ * @param floorId 当前楼层 ID
+ * @param features 文档空间参考区列表
+ * @param objects 当前楼层物体摘要（米制）
+ * @param seatPoints 当前楼层座位米制坐标
+ * @param entities 可选文档实体列表（用于识别不规则 boundary 观影区）
+ * @returns 生效的黄金观影区引导几何，无则返回 `undefined`
+ */
+export function resolveSweetSpotGuide(
+  floorId: string,
+  features: readonly SpatialFeatureLike[] | undefined,
+  objects: readonly SceneFocalObject[],
+  seatPoints: readonly { x: number; z: number }[],
+  entities?: readonly SweetSpotBoundaryLike[],
+): CinemaSweetSpotGuide | undefined {
+  const autoGuide = computeCinemaSweetSpot(objects, seatPoints);
+  const boundary = entities?.find(
+    (e) => e.floorId === floorId && isSweetSpotBoundary(e),
+  );
+  if (boundary?.outline && boundary.outline.length >= 3) {
+    const polygon = boundary.outline.map((p) => ({ x: p.x, z: p.z }));
+    let cx = 0;
+    let cz = 0;
+    for (const p of polygon) {
+      cx += p.x;
+      cz += p.z;
+    }
+    cx /= polygon.length;
+    cz /= polygon.length;
+    const ux = autoGuide?.depthAxis.x ?? 0;
+    const uz = autoGuide?.depthAxis.z ?? 1;
+    const lx = autoGuide?.lateralAxis.x ?? -uz;
+    const lz = autoGuide?.lateralAxis.z ?? ux;
+    const screenCenter = autoGuide?.screenCenter ?? { x: cx, z: cz - 6 };
+    let dMin = Infinity;
+    let dMax = -Infinity;
+    let maxLat = 0;
+    for (const p of polygon) {
+      const dx = p.x - screenCenter.x;
+      const dz = p.z - screenCenter.z;
+      const d = dx * ux + dz * uz;
+      const lat = Math.abs(dx * lx + dz * lz);
+      if (d < dMin) dMin = d;
+      if (d > dMax) dMax = d;
+      if (lat > maxLat) maxLat = lat;
+    }
+    const color = boundary.appearance?.color || "#f43f5e";
+    return {
+      screenCenter,
+      depthAxis: { x: ux, z: uz },
+      lateralAxis: { x: lx, z: lz },
+      sweetCenter: { x: cx, z: cz },
+      sweetDepthRange: [dMin, dMax],
+      sweetHalfWidth: Math.max(0.25, maxLat),
+      axisEnd: autoGuide?.axisEnd ?? {
+        x: screenCenter.x + ux * (dMax + 0.8),
+        z: screenCenter.z + uz * (dMax + 0.8),
+      },
+      featureId: boundary.id,
+      polygon,
+      style: {
+        fill: color,
+        fillAlpha: 0.055,
+        stroke: color,
+        strokeWidth: 1.5,
+        strokeAlpha: 0.72,
+        dashed: true,
+        dashPx: 7,
+        gapPx: 5,
+      },
+      source: "polygon",
+    };
+  }
+  const matched = features?.find(
+    (f) => f.floorId === floorId && isSweetSpotFeature(f),
+  );
+  if (matched) {
+    return featureToSweetSpotGuide(matched, autoGuide);
+  }
+  return autoGuide ? { ...autoGuide, source: "auto" } : undefined;
 }
 
 /**
@@ -445,17 +736,27 @@ export function computeCinemaSweetSpot(
  * @param objects 当前楼层物体摘要（米制坐标）
  * @param seatPoints 当前楼层全部座位的米制坐标
  * @param mode 场次场景模式（默认 `"auto"`）
+ * @param customGuide 可选覆盖的黄金观影区引导几何（来自手动编辑的空间参考区）
  * @returns 接收座位米制坐标与退化局部偏移并返回推荐代价值的评分器
  */
 export function createSceneSeatScorer(
   objects: readonly SceneFocalObject[],
   seatPoints: readonly { x: number; z: number }[],
   mode: SceneMode | undefined = "auto",
+  customGuide?: CinemaSweetSpotGuide,
 ): (x: number, z: number, fallbackDistance: number) => number {
   const effective = resolveEffectiveSceneMode(mode, objects);
   if (effective === "cinema") {
-    const guide = computeCinemaSweetSpot(objects, seatPoints);
+    const guide = customGuide ?? computeCinemaSweetSpot(objects, seatPoints);
     if (guide) {
+      if (guide.polygon && guide.polygon.length >= 3) {
+        const poly = guide.polygon;
+        const { sweetCenter } = guide;
+        return (x: number, z: number) => {
+          const dist = Math.hypot(x - sweetCenter.x, z - sweetCenter.z);
+          return pointInPolygon(x, z, poly) ? dist : dist + 100;
+        };
+      }
       const { screenCenter, depthAxis, lateralAxis, sweetCenter } = guide;
       let minDepth = Infinity;
       let maxDepth = -Infinity;
@@ -480,7 +781,9 @@ export function createSceneSeatScorer(
         const weightedDepth =
           depthDiff < 0 ? Math.abs(depthDiff) * 1.85 : depthDiff * 1.05;
         const neckPenalty =
-          depth < frontThreshold ? (frontThreshold - depth) * 1.6 + 0.35 * span : 0;
+          guide.source !== "feature" && depth < frontThreshold
+            ? (frontThreshold - depth) * 1.6 + 0.35 * span
+            : 0;
         return Math.hypot(weightedDepth, lateral * 0.85) + neckPenalty;
       };
     }

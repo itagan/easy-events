@@ -1,4 +1,5 @@
 import type { Plan } from "@itagan/venue-engine";
+import type { FloorEnvelopeConfig } from "@ep/scenarios/envelope";
 import type { VenueTemplate } from "@ep/scenarios/templates";
 
 /**
@@ -32,6 +33,8 @@ export interface EditorModalProps {
   bandCounts: Record<string, number>;
   /** 物理禁用座位的统一显示颜色 */
   disabledSeatColor?: string;
+  /** 楼层矢量外轮廓（大麦风圆角白底边界）配置 */
+  floorEnvelope?: FloorEnvelopeConfig;
   /** 价位区管理内的提示消息 */
   message: string;
   /** 判断指定价位区是否允许删除 */
@@ -62,6 +65,8 @@ export interface EditorModalEmits {
   (event: "setBandColor", band: BandItem, color: string): void;
   /** 修改禁用座位统一颜色 */
   (event: "setDisabledSeatColor", color: string): void;
+  /** 更新楼层矢量外轮廓配置 */
+  (event: "setFloorEnvelope", next: Partial<FloorEnvelopeConfig>): void;
   /** 修改价位区名称 */
   (event: "editBandName", band: BandItem, e: Event): void;
   /** 删除价位区 */

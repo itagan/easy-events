@@ -22,6 +22,8 @@ export interface EditorToolbarProps {
   items: ToolbarItem[];
   /** 当前激活的工具标识 */
   activeTool: string;
+  /** 是否处于轻量引导区绘制模式（区别于填充用分区边界） */
+  guideMode?: boolean;
   /** 是否按住空格临时切换为平移工具 */
   spacePressed: boolean;
 }
@@ -32,6 +34,8 @@ export interface EditorToolbarProps {
 export interface EditorToolbarEmits {
   /** 选择指定工具 */
   (event: "choose", tool: string): void;
+  /** 切换到轻量引导区绘制模式（复用多边形边界交互，不混入排座功能） */
+  (event: "chooseGuide"): void;
   /** 打开体育场看台生成弹窗 */
   (event: "openRing"): void;
   /** 打开快捷键说明弹窗 */

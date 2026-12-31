@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from "vue";
-import { ElButton, ElDialog } from "element-plus";
+import { ElButton, ElDialog, ElInputNumber, ElSwitch } from "element-plus";
 import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/dialog/style/css";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "@lucide/vue";
+import {
+  DEFAULT_FLOOR_ENVELOPE,
+  resolveFloorEnvelopeConfig,
+} from "@ep/scenarios/envelope";
 import {
   DEFAULT_DISABLED_SEAT_COLOR,
   resolveDisabledSeatColor,
@@ -31,6 +35,10 @@ const title = computed(() => {
 /** 当前生效的禁用座位显示颜色 */
 const effectiveDisabledColor = computed(() =>
   resolveDisabledSeatColor(props.disabledSeatColor),
+);
+/** 当前生效的楼层矢量外轮廓配置 */
+const effectiveEnvelope = computed(() =>
+  resolveFloorEnvelopeConfig(props.floorEnvelope),
 );
 </script>
 
@@ -134,6 +142,65 @@ const effectiveDisabledColor = computed(() =>
           恢复默认
         </button>
       </div>
+      <div class="entry disabled-color-row">
+        <span>楼层矢量外轮廓（大麦风）</span>
+        <span class="space" />
+        <ElSwitch
+          :model-value="effectiveEnvelope.enabled"
+          size="small"
+          data-testid="switch-floor-envelope"
+          @change="(v) => emit('setFloorEnvelope', { enabled: Boolean(v) })"
+        />
+      </div>
+      <template v-if="effectiveEnvelope.enabled">
+        <div class="entry disabled-color-row">
+          <span>外扩留白 (m)</span>
+          <span class="space" />
+          <ElInputNumber
+            :model-value="effectiveEnvelope.paddingM"
+            size="small"
+            :min="0.2"
+            :max="4"
+            :step="0.1"
+            controls-position="right"
+            @change="(v) => typeof v === 'number' && emit('setFloorEnvelope', { paddingM: v })"
+          />
+        </div>
+        <div class="entry disabled-color-row">
+          <span>圆角半径 (m)</span>
+          <span class="space" />
+          <ElInputNumber
+            :model-value="effectiveEnvelope.cornerRadiusM"
+            size="small"
+            :min="0"
+            :max="3"
+            :step="0.05"
+            controls-position="right"
+            @change="(v) => typeof v === 'number' && emit('setFloorEnvelope', { cornerRadiusM: v })"
+          />
+        </div>
+        <div class="entry disabled-color-row">
+          <EditorColor
+            label="外轮廓底色"
+            :color="effectiveEnvelope.fill"
+            @change="(c) => emit('setFloorEnvelope', { fill: c })"
+          />
+          <span>底色 / 描边色</span>
+          <span class="space" />
+          <EditorColor
+            label="外轮廓描边色"
+            :color="effectiveEnvelope.stroke"
+            @change="(c) => emit('setFloorEnvelope', { stroke: c })"
+          />
+          <button
+            type="button"
+            class="outline"
+            @click="emit('setFloorEnvelope', { ...DEFAULT_FLOOR_ENVELOPE, enabled: true })"
+          >
+            恢复默认
+          </button>
+        </div>
+      </template>
       <div class="actions">
         <ElButton type="primary" @click="emit('close')">完成</ElButton>
       </div>

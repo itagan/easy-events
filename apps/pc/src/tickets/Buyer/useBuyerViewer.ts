@@ -12,8 +12,13 @@ import {
   type SeatVisualState,
 } from "@itagan/venue-engine";
 import {
-  computeCinemaSweetSpot,
+  computeFloorEnvelope,
+  resolveFloorEnvelopeConfig,
+  type FloorEnvelopeConfig,
+} from "@ep/scenarios/envelope";
+import {
   resolveEffectiveSceneMode,
+  resolveSweetSpotGuide,
   type CinemaSweetSpotGuide,
 } from "@ep/scenarios/performance";
 import { resolveDisabledSeatColor } from "../../../../../config/seat-status";
@@ -112,7 +117,13 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
     const seatPts = doc.seats
       .filter((s) => s.floorId === floor.id)
       .map((s) => ({ x: s.position.x, z: s.position.z }));
-    const guide = computeCinemaSweetSpot(floorObjects, seatPts);
+    const guide = resolveSweetSpotGuide(
+      floor.id,
+      doc.features,
+      floorObjects,
+      seatPts,
+      doc.entities,
+    );
     if (guide) cinemaGuidesByFloor.set(floor.id, guide);
   }
 
@@ -139,6 +150,41 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
 
   /** 当前楼层是否处于影院黄金观影区引导模式 */
   const hasCinemaGuide = ref(cinemaGuidesByFloor.has(scene.floorId));
+
+  const envConfig = resolveFloorEnvelopeConfig(
+    (options.plan as Plan & { floorEnvelope?: Partial<FloorEnvelopeConfig> })
+      .floorEnvelope,
+  );
+  if (envConfig.enabled) {
+    let envGfx: Graphics | undefined;
+    scene.registerLayer("floor-envelope", {
+      before: "venue",
+      draw(container, frame) {
+        if (!envGfx || envGfx.destroyed) {
+          envGfx = new Graphics();
+          container.addChild(envGfx);
+        }
+        envGfx.clear();
+        const pts = doc.seats
+          .filter((s) => s.floorId === frame.floorId)
+          .map((s) => ({ x: s.position.x, z: s.position.z }));
+        const poly = computeFloorEnvelope(pts, envConfig);
+        if (poly.length < 3) return;
+        const drawn = poly.map((p) => frame.toDraw(p.x, p.z));
+        envGfx.moveTo(drawn[0].x, drawn[0].y);
+        for (let i = 1; i < drawn.length; i++) {
+          envGfx.lineTo(drawn[i].x, drawn[i].y);
+        }
+        envGfx.closePath();
+        envGfx.fill({ color: envConfig.fill, alpha: 0.92 });
+        envGfx.stroke({
+          color: envConfig.stroke,
+          width: frame.worldStrokeWidth(envConfig.strokeWidth),
+          alpha: 0.95,
+        });
+      },
+    });
+  }
 
   /** 注册影院银幕中轴虚线与黄金观影区虚线框世界图层 */
   let guideGraphics: Graphics | undefined;
@@ -169,7 +215,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
         alpha: 0.42,
       });
 
-      /** 2. 黄金观影区虚线矩形框 */
+      /** 2. 黄金观影区虚线多边形（支持任意不规则多边形或自动推算矩形） */
       const [dMin, dMax] = guide.sweetDepthRange;
       const hw = guide.sweetHalfWidth;
       const corner = (depth: number, lat: number) =>
@@ -181,29 +227,43 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
             guide.depthAxis.z * depth +
             guide.lateralAxis.z * lat,
         );
-      const rect = [
-        corner(dMin, -hw),
-        corner(dMin, hw),
-        corner(dMax, hw),
-        corner(dMax, -hw),
-      ];
+      const rect = guide.polygon?.length
+        ? guide.polygon.map((p) => frame.toDraw(p.x, p.z))
+        : [
+            corner(dMin, -hw),
+            corner(dMin, hw),
+            corner(dMax, hw),
+            corner(dMax, -hw),
+          ];
       guideGraphics.moveTo(rect[0].x, rect[0].y);
       for (let i = 1; i < rect.length; i++) {
         guideGraphics.lineTo(rect[i].x, rect[i].y);
       }
       guideGraphics.closePath();
-      guideGraphics.fill({ color: "#f59e0b", alpha: 0.055 });
-      drawDashedPolygon(
-        guideGraphics,
-        rect,
-        frame.worldStrokeWidth(8),
-        frame.worldStrokeWidth(5),
-      );
-      guideGraphics.stroke({
-        color: "#d97706",
-        width: frame.worldStrokeWidth(1.5),
-        alpha: 0.52,
+      const st = guide.style;
+      guideGraphics.fill({
+        color: st?.fill ?? "#f59e0b",
+        alpha: st?.fillAlpha ?? 0.055,
       });
+      if (st?.dashed === false) {
+        guideGraphics.stroke({
+          color: st?.stroke ?? "#d97706",
+          width: frame.worldStrokeWidth(st?.strokeWidth ?? 1.5),
+          alpha: st?.strokeAlpha ?? 0.52,
+        });
+      } else {
+        drawDashedPolygon(
+          guideGraphics,
+          rect,
+          frame.worldStrokeWidth(st?.dashPx ?? 8),
+          frame.worldStrokeWidth(st?.gapPx ?? 5),
+        );
+        guideGraphics.stroke({
+          color: st?.stroke ?? "#d97706",
+          width: frame.worldStrokeWidth(st?.strokeWidth ?? 1.5),
+          alpha: st?.strokeAlpha ?? 0.52,
+        });
+      }
     },
   });
 

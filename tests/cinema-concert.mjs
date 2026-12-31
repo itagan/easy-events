@@ -5,9 +5,13 @@ import { readPlan } from "@itagan/venue-engine";
 import { createVenueTemplate } from "@ep/scenarios/templates";
 import {
   computeCinemaSweetSpot,
+  createSceneSeatScorer,
+  guideToSpatialFeature,
   pairAdjacentSeats,
   resolveEffectiveSceneMode,
+  resolveSweetSpotGuide,
 } from "@ep/scenarios/performance";
+import { computeFloorEnvelope } from "@ep/scenarios/envelope";
 import { analyzeFloorSightlines } from "@ep/scenarios/sightlines";
 import {
   checkTicketOrderRules,
@@ -86,6 +90,65 @@ import { findBestContiguousSeats } from "../apps/h5/src/domain/cart.ts";
   assert.ok(
     pickedRows.every((r) => r >= 5 && r <= 8),
     `影院黄金位推荐应落在 5-8 排而非第 1-2 排，实际排号: ${pickedRows.join(",")}`,
+  );
+
+  // Reference feature override & floor envelope geometry regression
+  const autoGuide = resolveSweetSpotGuide(cinema.areas[0].id, undefined, floorObjects, seatPts);
+  assert.equal(autoGuide?.source, "auto");
+  const feat = guideToSpatialFeature(cinema.areas[0].id, guide, { locked: true });
+  feat.position.z = guide.screenCenter.z + 3.2;
+  const customGuide = resolveSweetSpotGuide(cinema.areas[0].id, [feat], floorObjects, seatPts);
+  assert.equal(customGuide?.source, "feature");
+  assert.ok(Math.abs(customGuide.sweetCenter.z - feat.position.z) < 1e-6);
+  const customScorer = createSceneSeatScorer(floorObjects, seatPts, "cinema", customGuide);
+  assert.ok(
+    customScorer(feat.position.x, feat.position.z, 0) <
+      customScorer(guide.sweetCenter.x, guide.sweetCenter.z, 0),
+    "联动手动观影区后，自定义区中心得分应优于旧自动区中心",
+  );
+  assert.deepEqual(computeFloorEnvelope([]), []);
+  assert.ok(computeFloorEnvelope([{ x: 0, z: 0 }]).length >= 4);
+  const hallEnv = computeFloorEnvelope(seatPts, { paddingM: 0.7, cornerRadiusM: 0.6 });
+  assert.ok(hallEnv.length >= 12, "巨幕影厅圆角外轮廓应生成平滑闭合点集");
+  // Irregular concave wing shape: middle row is much narrower than top & bottom rows
+  const wingPts = [
+    { x: -5, z: 0 }, { x: 5, z: 0 },
+    { x: -2, z: 1.5 }, { x: 2, z: 1.5 },
+    { x: -5, z: 3 }, { x: 5, z: 3 },
+  ];
+  const wingEnv = computeFloorEnvelope(wingPts, { paddingM: 0.4, cornerRadiusM: 0.2 });
+  const midXs = wingEnv.filter((p) => p.z > 1.2 && p.z < 1.8).map((p) => Math.abs(p.x));
+  assert.ok(
+    midXs.length > 0 && Math.max(...midXs) < 3.5,
+    "凹包外轮廓应贴合中间内凹看台，而非像凸包那样拉直",
+  );
+  // Irregular polygon boundary override for sweet-spot guide & scorer
+  const irregularEntity = {
+    id: "poly-sweet",
+    floorId: cinema.areas[0].id,
+    kind: "boundary",
+    name: "黄金观影区",
+    appearance: { objectType: "sweet-spot", color: "#f43f5e" },
+    outline: [
+      { x: -2, y: 0, z: 1 },
+      { x: 2, y: 0, z: 1 },
+      { x: 3, y: 0, z: 4 },
+      { x: 0, y: 0, z: 2.5 },
+      { x: -3, y: 0, z: 4 },
+    ],
+  };
+  const polyGuide = resolveSweetSpotGuide(
+    cinema.areas[0].id,
+    undefined,
+    floorObjects,
+    seatPts,
+    [irregularEntity],
+  );
+  assert.equal(polyGuide?.source, "polygon");
+  const polyScorer = createSceneSeatScorer(floorObjects, seatPts, "cinema", polyGuide);
+  assert.ok(
+    polyScorer(0, 1.8, 0) < polyScorer(0, 3.6, 0),
+    "不规则观影区多边形内部点得分应显著优于外部凹陷处点",
   );
 
   // H5 parity on cinema sweet-spot recommendation

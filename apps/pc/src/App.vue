@@ -24,11 +24,21 @@ import "element-plus/es/components/select/style/css";
 import "element-plus/es/components/slider/style/css";
 import "element-plus/es/components/switch/style/css";
 import { resolveDisabledSeatColor } from "../../../config/seat-status";
+import {
+  resolveFloorEnvelopeConfig,
+  type FloorEnvelopeConfig,
+} from "@ep/scenarios/envelope";
+import {
+  computeCinemaSweetSpot,
+  isCinemaScreenObject,
+} from "@ep/scenarios/performance";
+import GuideZonePanel from "./components/GuideZonePanel/GuideZonePanel.vue";
 import { confirmAction } from "./utils/confirm";
 import {
   ref,
   watch,
   computed,
+  onBeforeUnmount,
   defineAsyncComponent,
 } from "vue";
 import {
@@ -611,6 +621,259 @@ function setDisabledSeatColor(color: string) {
   edit(() => {
     (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor =
       next;
+  });
+}
+/** 引导区绘制模式（复用 native boundary 多边形交互，但在工具栏与属性面板中与排座边界明确区分） */
+const guideZoneMode = ref(false);
+/** 待转换的新绘引导区标记（在 SDK 提交新 boundary 块时消费） */
+let guideDrawingPending = false;
+/** 判断当前选中的块是否为轻量引导区（不用于生成座位） */
+const isGuideBoundary = computed(() => {
+  const b = current.value;
+  if (!b || b.kind !== "boundary") return false;
+  return (
+    b.objectType === "guide" ||
+    b.objectType === "sweet-spot" ||
+    b.objectType === "sightline-note"
+  );
+});
+/** 切换到轻量引导区绘制模式 */
+function chooseGuideTool() {
+  guideZoneMode.value = true;
+  guideDrawingPending = true;
+  choose("boundary");
+}
+watch(tool, (next) => {
+  if (next !== "boundary") {
+    guideZoneMode.value = false;
+  }
+});
+/**
+ * 将引导区边界置于当前楼层 blocks 数组最前，确保在画布中始终渲染在所有座位下方。
+ *
+ * @param blockId 目标边界块 ID
+ */
+function moveBoundaryToBottom(blockId: string) {
+  const blocks = area.value.blocks;
+  const idx = blocks.findIndex((b) => b.id === blockId);
+  if (idx > 0) {
+    const [blk] = blocks.splice(idx, 1);
+    blocks.unshift(blk);
+  }
+}
+/** 监听 SDK 变更事件，在「引导区」模式下新绘制的 boundary 提交后自动打标为 guide 并沉底 */
+onBeforeUnmount(
+  ed.on("change", (change) => {
+    if (!guideDrawingPending || !change?.blockIds?.length) return;
+    if (change.source === "preview") return;
+    const target = area.value.blocks.find(
+      (b) =>
+        change.blockIds.includes(b.id) &&
+        b.kind === "boundary" &&
+        !b.objectType,
+    );
+    if (!target) return;
+    guideDrawingPending = false;
+    guideZoneMode.value = false;
+    const targetId = target.id;
+    queueMicrotask(() => {
+      const blk = area.value.blocks.find((b) => b.id === targetId);
+      if (!blk || blk.kind !== "boundary" || blk.objectType) return;
+      edit(() => {
+        blk.objectType = "guide";
+        if (
+          !blk.name ||
+          blk.name.startsWith("区域边界") ||
+          blk.name.startsWith("边界")
+        ) {
+          blk.name = "引导区";
+        }
+        if (!blk.color) blk.color = "#f43f5e";
+        moveBoundaryToBottom(blk.id);
+      });
+      ed.select([targetId]);
+    });
+  }),
+);
+/** 当前方案生效的楼层矢量外轮廓（大麦风）配置 */
+const floorEnvelope = computed(() =>
+  resolveFloorEnvelopeConfig(
+    (plan.value as Plan & { floorEnvelope?: Partial<FloorEnvelopeConfig> })
+      .floorEnvelope,
+  ),
+);
+/**
+ * 更新当前方案的楼层矢量外轮廓配置（随场馆文档保存并导出至 H5）。
+ *
+ * @param patch 需要更新的字段增量
+ */
+function setFloorEnvelope(patch: Partial<FloorEnvelopeConfig>) {
+  const next = resolveFloorEnvelopeConfig({
+    ...floorEnvelope.value,
+    ...patch,
+  });
+  edit(() => {
+    (plan.value as Plan & { floorEnvelope?: FloorEnvelopeConfig }).floorEnvelope =
+      next;
+  });
+}
+/** 当前楼层是否包含影院银幕物体 */
+const hasCinemaScreen = computed(() =>
+  area.value.blocks.some((b) =>
+    isCinemaScreenObject({
+      kind: b.kind,
+      name: b.name,
+      objectType: b.objectType,
+    }),
+  ),
+);
+/**
+ * 将块内局部座位坐标转换为画布平面坐标。
+ *
+ * @param b 所属块对象
+ * @param s 局部座位点
+ * @returns 平面坐标（绘图单位）
+ */
+function toPlanPoint(
+  b: { x: number; y: number; rotation: number; mirrored?: boolean },
+  s: { x: number; y: number },
+): { x: number; y: number } {
+  const rad = (b.rotation * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const lx = s.x * (b.mirrored ? -1 : 1);
+  return { x: b.x + lx * c - s.y * sin, y: b.y + lx * sin + s.y * c };
+}
+/**
+ * 按当前楼层银幕与座位分布一键生成可自由拖顶点、增删角点的「黄金观影区」多边形（native boundary）。
+ */
+function generateSweetSpotPolygon() {
+  const mpu = plan.value.metersPerUnit;
+  const floorObjects = area.value.blocks.map((b) => ({
+    id: b.id,
+    kind: b.kind,
+    name: b.name,
+    objectType: b.objectType,
+    x: b.x * mpu,
+    z: b.y * mpu,
+    w: b.w * mpu,
+    h: b.h * mpu,
+    rotation: b.rotation,
+  }));
+  const seatPts = ed.shapes.value.flatMap((o) =>
+    o.list.map((s) => {
+      const p = toPlanPoint(o.b, s);
+      return { x: p.x * mpu, z: p.y * mpu };
+    }),
+  );
+  const guide = computeCinemaSweetSpot(floorObjects, seatPts);
+  if (!guide) return;
+  const [dMin, dMax] = guide.sweetDepthRange;
+  const hw = guide.sweetHalfWidth;
+  const corner = (depth: number, lat: number) => ({
+    x:
+      (guide.screenCenter.x +
+        guide.depthAxis.x * depth +
+        guide.lateralAxis.x * lat) /
+      mpu,
+    y:
+      (guide.screenCenter.z +
+        guide.depthAxis.z * depth +
+        guide.lateralAxis.z * lat) /
+      mpu,
+  });
+  const corners = [
+    corner(dMin, -hw),
+    corner(dMin, hw),
+    corner(dMax, hw),
+    corner(dMax, -hw),
+  ];
+  const cx = corners.reduce((s, p) => s + p.x, 0) / corners.length;
+  const cy = corners.reduce((s, p) => s + p.y, 0) / corners.length;
+  const localPts = corners.map((p) => ({ x: p.x - cx, y: p.y - cy }));
+  const xs = localPts.map((p) => p.x);
+  const ys = localPts.map((p) => p.y);
+  const w = Math.max(20, Math.max(...xs) - Math.min(...xs));
+  const h = Math.max(20, Math.max(...ys) - Math.min(...ys));
+  const normalizedPolygon = localPts.map((p) => ({ x: p.x / w, y: p.y / h }));
+  const id = `sweet-spot-${area.value.id}`;
+  edit(() => {
+    const existing = area.value.blocks.find((b) => b.id === id);
+    const nextBlock = {
+      id,
+      kind: "boundary" as const,
+      name: "黄金观影区",
+      objectType: "sweet-spot",
+      color: "#f43f5e",
+      x: cx,
+      y: cy,
+      z: 0,
+      w,
+      h,
+      height: 0.1,
+      rotation: 0,
+      band: plan.value.bands[0]?.id ?? "",
+      rows: 0,
+      cols: 0,
+      gap: 0,
+      step: 0,
+      curve: 0,
+      rise: 0,
+      pitch: 0,
+      roll: 0,
+      start: 1,
+      first: 1,
+      letters: false,
+      reverse: false,
+      aisles: "",
+      overrides: {},
+      extra: 0,
+      numbering: "continuous" as const,
+      capacity: 0,
+      polygon: normalizedPolygon,
+    };
+    if (existing) {
+      Object.assign(existing, nextBlock);
+      moveBoundaryToBottom(existing.id);
+    } else {
+      area.value.blocks.unshift(nextBlock);
+    }
+  });
+  ed.select([id]);
+}
+/**
+ * 切换边界块用途（通用引导区 / 黄金观影区 / 遮挡提示 / 普通分区边界）。
+ *
+ * @param purpose 目标用途值
+ */
+function setBoundaryPurpose(purpose: string) {
+  const b = current.value;
+  if (!b || b.kind !== "boundary") return;
+  edit(() => {
+    if (purpose === "sweet-spot") {
+      b.objectType = "sweet-spot";
+      if (!b.color) b.color = "#f43f5e";
+      if (b.name.startsWith("边界") || b.name.startsWith("区域边界") || b.name === "引导区") {
+        b.name = "黄金观影区";
+      }
+      moveBoundaryToBottom(b.id);
+    } else if (purpose === "guide") {
+      b.objectType = "guide";
+      if (!b.color) b.color = "#0ea5e9";
+      if (b.name.startsWith("边界") || b.name.startsWith("区域边界")) {
+        b.name = "引导区";
+      }
+      moveBoundaryToBottom(b.id);
+    } else if (purpose === "sightline-note") {
+      b.objectType = "sightline-note";
+      if (!b.color) b.color = "#f59e0b";
+      if (b.name.startsWith("边界") || b.name.startsWith("区域边界") || b.name === "引导区") {
+        b.name = "遮挡提示区";
+      }
+      moveBoundaryToBottom(b.id);
+    } else {
+      delete b.objectType;
+    }
   });
 }
 /**
@@ -1709,8 +1972,10 @@ function restoreSeats(key?: string) {
         v-if="!preview"
         :items="toolbarItems"
         :active-tool="tool"
+        :guide-mode="guideZoneMode"
         :space-pressed="space"
-        @choose="(t) => choose(t as Parameters<typeof choose>[0])"
+        @choose="(t) => { guideZoneMode = false; guideDrawingPending = false; choose(t as Parameters<typeof choose>[0]); }"
+        @choose-guide="chooseGuideTool"
         @open-ring="ringOpen = true"
         @open-settings="settings = true"
         @open-help="help = true"
@@ -1878,7 +2143,7 @@ function restoreSeats(key?: string) {
       </div>
       <aside
         v-if="!preview"
-        :key="area.id + tool + (current ? current.id : '')"
+        :key="area.id + tool + (current ? current.id : '') + (isGuideBoundary ? ':g' : ':p')"
       >
         <ElAlert
           v-if="conflictAtSelection"
@@ -2226,10 +2491,25 @@ function restoreSeats(key?: string) {
           </p>
           <p>按图纸比例换算，仅供布局参考，不计入保存和撤销。</p>
         </section>
+        <section v-else-if="tool === 'boundary' && !current && guideZoneMode" data-testid="guide-tool-panel">
+          <h3><Scan />引导参考区</h3>
+          <p>
+            单击添加角点，点首点或回车闭合，也可拖出矩形。用于绘制黄金观影区、VIP 体验区、遮挡提示等纯视觉引导轮廓，不生成或修改座位。
+          </p>
+          <button
+            v-if="hasCinemaScreen"
+            type="button"
+            class="outline wide"
+            data-testid="btn-generate-sweet-spot"
+            @click="generateSweetSpotPolygon"
+          >
+            按银幕生成黄金观影区
+          </button>
+        </section>
         <section v-else-if="tool === 'boundary' && !current">
           <h3><Scan />分区边界</h3>
           <p>
-            单击添加角点，点首点或回车闭合。也可以拖出矩形。边界不增加容量，绘制后可选中内部座位统一分配价位。
+            单击添加角点，点首点或回车闭合，也可拖出矩形。用于框选内部座位、统一改价位、智能填充与联动排座。
           </p>
         </section>
         <section v-else-if="tool === 'brush'">
@@ -2293,6 +2573,18 @@ function restoreSeats(key?: string) {
               选中{{ scope.label }}
             </button>
           </div>
+        </section>
+        <section v-else-if="isGuideBoundary && current">
+          <GuideZonePanel
+            :block="current"
+            :enclosed-count="enclosed.length"
+            @rename="(name) => edit(() => (current!.name = name))"
+            @set-purpose="(purpose) => setBoundaryPurpose(purpose)"
+            @set-color="(color) => edit(() => (current!.color = color))"
+            @select-enclosed="selectEnclosed"
+            @send-to-back="edit(() => moveBoundaryToBottom(current!.id))"
+            @remove="ed.remove()"
+          />
         </section>
         <section v-else-if="current">
           <h3>
@@ -2767,7 +3059,7 @@ function restoreSeats(key?: string) {
         />
         <section
           class="move-area"
-          v-if="selected.length && plan.areas.length > 1"
+          v-if="selected.length && plan.areas.length > 1 && !isGuideBoundary"
         >
           <ElSelect
             aria-label="移至区域"
@@ -2961,7 +3253,7 @@ function restoreSeats(key?: string) {
             @change="seatChange('note', $event)"
           />
         </section>
-        <section class="actions" v-if="selected.length || tool === 'seat'">
+        <section class="actions" v-if="(selected.length || tool === 'seat') && !isGuideBoundary">
           <button
             v-if="selected.length"
             class="outline"
@@ -3006,8 +3298,10 @@ function restoreSeats(key?: string) {
       :bands="plan.bands"
       :band-counts="stats.counts"
       :disabled-seat-color="disabledSeatColor"
+      :floor-envelope="floorEnvelope"
       :message="message"
       @set-disabled-seat-color="setDisabledSeatColor"
+      @set-floor-envelope="setFloorEnvelope"
       :can-drop-band="(id) => ed.canDropBand(id)"
       @close="
         help = false;

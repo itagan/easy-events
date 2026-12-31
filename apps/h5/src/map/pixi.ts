@@ -2,8 +2,12 @@ import type { SeatVisualState, VenueDocument } from "@itagan/venue-engine";
 import { createSceneSync, diffSeatStates, migrateVenueDocument, type VenueMarker } from "@itagan/venue-engine/scene";
 import type { ProjectedMarker, SeatOverlay } from "@itagan/venue-engine/profiles";
 import {
-  computeCinemaSweetSpot,
+  computeFloorEnvelope,
+  resolveFloorEnvelopeConfig,
+} from "@ep/scenarios/envelope";
+import {
   resolveEffectiveSceneMode,
+  resolveSweetSpotGuide,
   type CinemaSweetSpotGuide,
 } from "@ep/scenarios/performance";
 import { createViewerLabels } from "../../../../config/viewer-budget";
@@ -275,7 +279,13 @@ export function attachMap(
       const pts = normalized.seats
         .filter((s) => s.floorId === floor.id)
         .map((s) => ({ x: s.position.x, z: s.position.z }));
-      const guide = computeCinemaSweetSpot(floorObjects, pts);
+      const guide = resolveSweetSpotGuide(
+        floor.id,
+        normalized.features,
+        floorObjects,
+        pts,
+        normalized.entities,
+      );
       if (guide) cinemaGuidesByFloor.set(floor.id, guide);
     }
     const seatNumberEnv = import.meta.env.VITE_H5_SEAT_NUMBERS;
@@ -326,6 +336,52 @@ export function attachMap(
     });
     viewer = current;
     sceneSync = createSceneSync(current);
+
+    const envConfig = resolveFloorEnvelopeConfig(
+      (
+        normalized as typeof normalized & {
+          floorEnvelope?: {
+            enabled?: boolean;
+            paddingM?: number;
+            cornerRadiusM?: number;
+            fill?: string;
+            stroke?: string;
+            strokeWidth?: number;
+          };
+        }
+      ).floorEnvelope,
+    );
+    if (envConfig.enabled) {
+      type PixiGraphics = InstanceType<typeof Graphics>;
+      let envGfx: PixiGraphics | undefined;
+      current.registerLayer("floor-envelope", {
+        before: "venue",
+        draw(container, frame) {
+          if (!envGfx || envGfx.destroyed) {
+            envGfx = new Graphics();
+            container.addChild(envGfx);
+          }
+          envGfx.clear();
+          const pts = normalized.seats
+            .filter((s) => s.floorId === frame.floorId)
+            .map((s) => ({ x: s.position.x, z: s.position.z }));
+          const poly = computeFloorEnvelope(pts, envConfig);
+          if (poly.length < 3) return;
+          const drawn = poly.map((p) => frame.toDraw(p.x, p.z));
+          envGfx.moveTo(drawn[0].x, drawn[0].y);
+          for (let i = 1; i < drawn.length; i++) {
+            envGfx.lineTo(drawn[i].x, drawn[i].y);
+          }
+          envGfx.closePath();
+          envGfx.fill({ color: envConfig.fill, alpha: 0.92 });
+          envGfx.stroke({
+            color: envConfig.stroke,
+            width: frame.worldStrokeWidth(envConfig.strokeWidth),
+            alpha: 0.95,
+          });
+        },
+      });
+    }
 
     if (cinemaGuidesByFloor.size > 0) {
       type PixiGraphics = InstanceType<typeof Graphics>;
@@ -390,29 +446,43 @@ export function attachMap(
                 guide.depthAxis.z * depth +
                 guide.lateralAxis.z * lat,
             );
-          const rect = [
-            corner(dMin, -hw),
-            corner(dMin, hw),
-            corner(dMax, hw),
-            corner(dMax, -hw),
-          ];
+          const rect = guide.polygon?.length
+            ? guide.polygon.map((p) => frame.toDraw(p.x, p.z))
+            : [
+                corner(dMin, -hw),
+                corner(dMin, hw),
+                corner(dMax, hw),
+                corner(dMax, -hw),
+              ];
           guideGfx.moveTo(rect[0].x, rect[0].y);
           for (let i = 1; i < rect.length; i++) {
             guideGfx.lineTo(rect[i].x, rect[i].y);
           }
           guideGfx.closePath();
-          guideGfx.fill({ color: "#f43f5e", alpha: 0.035 });
-          drawDashedPolygon(
-            guideGfx,
-            rect,
-            frame.worldStrokeWidth(7),
-            frame.worldStrokeWidth(5),
-          );
-          guideGfx.stroke({
-            color: "#f43f5e",
-            width: frame.worldStrokeWidth(1.4),
-            alpha: 0.62,
+          const st = guide.style;
+          guideGfx.fill({
+            color: st?.fill ?? "#f43f5e",
+            alpha: st?.fillAlpha ?? 0.035,
           });
+          if (st?.dashed === false) {
+            guideGfx.stroke({
+              color: st?.stroke ?? "#f43f5e",
+              width: frame.worldStrokeWidth(st?.strokeWidth ?? 1.4),
+              alpha: st?.strokeAlpha ?? 0.62,
+            });
+          } else {
+            drawDashedPolygon(
+              guideGfx,
+              rect,
+              frame.worldStrokeWidth(st?.dashPx ?? 7),
+              frame.worldStrokeWidth(st?.gapPx ?? 5),
+            );
+            guideGfx.stroke({
+              color: st?.stroke ?? "#f43f5e",
+              width: frame.worldStrokeWidth(st?.strokeWidth ?? 1.4),
+              alpha: st?.strokeAlpha ?? 0.62,
+            });
+          }
         },
       });
     }
