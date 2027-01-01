@@ -93,7 +93,7 @@ function triggerCustomRecommend(): void {
       data-testid="cross-floor-hint"
       @click="emit('selectFloor', crossFloorHint.floorId)"
     >
-      本层暂无该价位，点击切换至「{{ crossFloorHint.floorName }}」（余 {{ crossFloorHint.count }} 席）→
+      切至「{{ crossFloorHint.floorName }}」余 {{ crossFloorHint.count }} 席 →
     </button>
 
     <div
@@ -146,6 +146,7 @@ function triggerCustomRecommend(): void {
 
 <style scoped lang="less">
 .controls-bar {
+  position: relative;
   flex-shrink: 0;
   background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
@@ -153,6 +154,7 @@ function triggerCustomRecommend(): void {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  z-index: 14;
 }
 
 .floor-tabs {
@@ -215,18 +217,26 @@ function triggerCustomRecommend(): void {
 }
 
 .cross-floor-hint {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  margin-top: 2px;
-  padding: 4px 10px;
+  margin-top: 8px;
+  padding: 4px 12px;
   border: 1px solid #c7d2fe;
   border-radius: 999px;
-  background: #eef2ff;
+  background: rgba(238, 242, 255, 0.96);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgba(67, 56, 202, 0.14);
   color: #4338ca;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  z-index: 12;
 }
 
 .recommend-row {
@@ -234,6 +244,7 @@ function triggerCustomRecommend(): void {
   align-items: center;
   gap: 6px;
   padding-top: 2px;
+  min-height: 28px;
 }
 
 .rec-label {

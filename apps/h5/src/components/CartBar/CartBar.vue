@@ -81,37 +81,42 @@ function canSwitchTicket(item: CartItem): boolean {
 <template>
   <div class="cart-bar safe-bottom">
     <div
-      v-if="orphanWarning"
-      class="orphan-warning-bar"
-      role="alert"
-      data-testid="orphan-warning-bar"
+      v-if="orphanWarning || cart.length > 0"
+      class="cart-floating-tray"
     >
-      {{ orphanWarning }}
-    </div>
-    <div v-if="cart.length > 0" class="quick-chips" data-testid="quick-seat-chips">
       <div
-        v-for="item in cart"
-        :key="`chip-${item.placeId}:${item.ticketId}`"
-        class="seat-chip"
-        :class="{ 'is-conflict': !!item.conflictReason }"
+        v-if="orphanWarning"
+        class="orphan-warning-bar"
+        role="alert"
+        data-testid="orphan-warning-bar"
       >
-        <button
-          type="button"
-          class="chip-label"
-          @click="item.kind === 'seat' && emit('locate', item.placeId)"
+        {{ orphanWarning }}
+      </div>
+      <div v-if="cart.length > 0" class="quick-chips" data-testid="quick-seat-chips">
+        <div
+          v-for="item in cart"
+          :key="`chip-${item.placeId}:${item.ticketId}`"
+          class="seat-chip"
+          :class="{ 'is-conflict': !!item.conflictReason }"
         >
-          <span v-if="item.conflictReason" class="chip-conflict-tag">冲突</span>
-          <span>{{ placeTitle(item) }}</span>
-          <span class="chip-price tnum">{{ linePrice(item) }}</span>
-        </button>
-        <button
-          type="button"
-          class="chip-del"
-          aria-label="移除"
-          @click.stop="emit('remove', item.placeId, item.ticketId)"
-        >
-          ×
-        </button>
+          <button
+            type="button"
+            class="chip-label"
+            @click="item.kind === 'seat' && emit('locate', item.placeId)"
+          >
+            <span v-if="item.conflictReason" class="chip-conflict-tag">冲突</span>
+            <span>{{ placeTitle(item) }}</span>
+            <span class="chip-price tnum">{{ linePrice(item) }}</span>
+          </button>
+          <button
+            type="button"
+            class="chip-del"
+            aria-label="移除"
+            @click.stop="emit('remove', item.placeId, item.ticketId)"
+          >
+            ×
+          </button>
+        </div>
       </div>
     </div>
 
@@ -238,6 +243,18 @@ function canSwitchTicket(item: CartItem): boolean {
   z-index: 15;
 }
 
+.cart-floating-tray {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid #e5e7eb;
+  box-shadow: 0 -4px 12px rgba(17, 24, 39, 0.06);
+  z-index: 16;
+}
+
 .orphan-warning-bar {
   padding: 6px 12px;
   background: #fffbeb;
@@ -251,7 +268,7 @@ function canSwitchTicket(item: CartItem): boolean {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px 2px;
+  padding: 8px 12px;
   overflow-x: auto;
   scrollbar-width: none;
 }

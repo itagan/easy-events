@@ -560,8 +560,7 @@ async function handleSimClaim() {
         :bands="bandsWithMinPrice"
         :cross-floor-hint="crossFloorHint"
         :show-recommend="
-          store.totalQty === 0 &&
-          (store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode)
+          store.show.mode !== 'zone-first' || !!store.activeZoneId || store.fallbackListMode
         "
         v-model:rec-count="recCount"
         :rec-mode-label="recModeLabel"
@@ -675,7 +674,14 @@ async function handleSimClaim() {
             @pan-to="(x, z) => seatMapRef?.panToWorld(x, z)"
           />
 
-          <div class="zoom-fab-group" aria-label="画布缩放控制">
+          <div
+            class="zoom-fab-group"
+            :class="{
+              'is-above-chips': store.cart.length > 0 && !orphanWarning,
+              'is-above-warning': !!orphanWarning,
+            }"
+            aria-label="画布缩放控制"
+          >
             <button
               type="button"
               class="zoom-fab"
@@ -877,6 +883,15 @@ async function handleSimClaim() {
   backdrop-filter: blur(8px);
   border: 1px solid rgba(15, 23, 42, 0.1);
   box-shadow: 0 3px 12px rgba(15, 23, 42, 0.14);
+  transition: bottom 0.16s ease;
+}
+
+.zoom-fab-group.is-above-chips {
+  bottom: 30px;
+}
+
+.zoom-fab-group.is-above-warning {
+  bottom: 60px;
 }
 
 .zoom-fab {
