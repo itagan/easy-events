@@ -38,6 +38,8 @@ export interface ShowConfig {
   requireRealName?: boolean;
   limit: number | null;
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
+  /** 防孤座规则模式（off 关闭 / warn 仅弱提示不阻断 / block 强拦截） */
+  preventSinglesMode?: "off" | "warn" | "block";
   preventSingles?: boolean;
   extra?: { name: string; priceCents: number };
   tickets: TicketRule[];
@@ -47,6 +49,19 @@ export interface ShowConfig {
 
 export interface ResolvedTicketOption extends TicketRule {
   unitCents: number;
+}
+
+/**
+ * 规整场次防孤座规则模式（向后兼容旧版布尔字段 `preventSingles`）。
+ *
+ * @param show 场次配置
+ * @returns 生效的防孤座模式（`"off"` | `"warn"` | `"block"`）
+ */
+export function resolvePreventSinglesMode(
+  show?: Pick<ShowConfig, "preventSingles" | "preventSinglesMode"> | null,
+): "off" | "warn" | "block" {
+  if (show?.preventSinglesMode) return show.preventSinglesMode;
+  return show?.preventSingles ? "block" : "off";
 }
 
 /**

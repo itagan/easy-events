@@ -1,4 +1,4 @@
-import { selectEp, setEpCheckbox } from "./ep.mjs";
+import { selectEp } from "./ep.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -34,7 +34,7 @@ const shot = (p, s) => p.screenshot({ path: out + s + ".png" });
 const select = (p, i) => selectEp(p, "studio-show-select", { index: i });
 try {
   await open(first);
-  await setEpCheckbox(first, "避免留下单个空座", true);
+  await selectEp(first, "show-prevent-singles-mode", "强拦截（阻断孤座下单）");
   await click(first, "保存场次票务");
   await text(first, "场次票务配置已保存到本机");
   await click(first, "场次售控");

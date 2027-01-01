@@ -13,6 +13,7 @@ import {
 import { useBuyerStore } from "../../session/useBuyer";
 import {
   countAccessible,
+  getOrphanSeatNotice,
   quoteGroup,
   validateCheckoutPairing,
 } from "../../domain/cart";
@@ -21,6 +22,7 @@ import {
   formatCents,
   minBandCents,
   priceOptions,
+  resolvePreventSinglesMode,
   type ResolvedTicketOption,
 } from "../../domain/pricing";
 import SeatMap from "../../components/SeatMap/SeatMap.vue";
@@ -53,8 +55,18 @@ const pendingFocusSeatId = ref<string | null>(null);
 const sessionSheetOpen = ref(false);
 const checkingOut = ref(false);
 
+const orphanBlocking = computed(
+  () => resolvePreventSinglesMode(store.show) === "block",
+);
 const orphanWarning = computed(() => {
   if (!store.places || !store.show || !store.cart.length) return null;
+  const notice = getOrphanSeatNotice(
+    store.cart,
+    store.places,
+    store.show,
+    store.inventoryMap,
+  );
+  if (notice) return notice;
   return validateCheckoutPairing(
     store.cart,
     store.places,
@@ -207,11 +219,10 @@ async function handlePlacePick(placeId: string) {
   const place = store.places.byId.get(placeId);
   if (!place) return;
 
-  // Toggle off if already selected seat
+  // Toggle off if already selected seat (no blocking center toast; bottom tray shows orphan status)
   const existing = store.cart.find((c) => c.placeId === placeId);
   if (existing && place.kind === "seat") {
-    const warn = store.removeItem(placeId);
-    if (warn) showToast(warn);
+    store.removeItem(placeId);
     return;
   }
 
@@ -321,8 +332,6 @@ async function handlePlacePick(placeId: string) {
   const res = store.addOrUpdateItem(placeId, opts[0].id, 1);
   if (!res.ok) {
     showToast(res.reason || "无法选择该座位");
-  } else if (res.warning) {
-    showToast(res.warning);
   }
 }
 
@@ -338,8 +347,6 @@ function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
   if (res.ok) lastTicketId.value = ticketId;
   if (!res.ok) {
     showToast(res.reason || "操作失败");
-  } else if (res.warning) {
-    showToast(res.warning);
   }
 }
 
@@ -723,6 +730,7 @@ async function handleSimClaim() {
         :subtotal-cents="store.subtotalCents"
         :has-conflicts="store.hasConflicts"
         :orphan-warning="orphanWarning"
+        :orphan-blocking="orphanBlocking"
         :submitting="checkingOut"
         :cinema="isCinema"
         @locate="handleLocateSeat"

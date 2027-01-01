@@ -1,9 +1,10 @@
 import { mergeInventory, normalizeInventory } from "../src/data/normalize.ts";
 import assert from "node:assert/strict";
 import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
-import { formatCents, priceOptions } from "../src/domain/pricing.ts";
+import { formatCents, priceOptions, resolvePreventSinglesMode } from "../src/domain/pricing.ts";
 import {
   findCartOrphanSeat,
+  getOrphanSeatNotice,
   quoteGroup,
   findBestContiguousSeats,
   reconcileCartWithInventory,
@@ -202,7 +203,7 @@ async function run() {
   assert.equal(ord1Replay.orderId, ord1.orderId);
   assert.equal(ord1.totalCents, 58000 + 3000);
 
-  // 4b. Precise orphan-seat message in cart validation
+  // 4b. Precise orphan-seat message and 3-mode policy (off / warn / block)
   {
     const rowSeats = stdSeats
       .filter((s) => s.entityId === stdSeats[0].entityId && s.rowIndex === stdSeats[0].rowIndex)
@@ -210,14 +211,26 @@ async function run() {
     if (rowSeats.length >= 4) {
       const invAfter = normalizeInventory(await api.getInventory("demo-a"));
       const invMapAfter = mergeInventory(new Map(), invAfter);
-      const showPrevent = { ...catA.show, preventSingles: true };
+      const showBlock = { ...catA.show, preventSingles: true };
+      const showWarn = { ...catA.show, preventSingles: true, preventSinglesMode: "warn" };
+      const showOff = { ...catA.show, preventSingles: true, preventSinglesMode: "off" };
+      assert.equal(resolvePreventSinglesMode(showBlock), "block");
+      assert.equal(resolvePreventSinglesMode(showWarn), "warn");
+      assert.equal(resolvePreventSinglesMode(showOff), "off");
+      assert.equal(resolvePreventSinglesMode({ ...catA.show, preventSingles: false }), "off");
+
       const orphanCart = [
         { placeId: rowSeats[1].placeId, kind: "seat", ticketId: "adult", qty: 1 },
       ];
-      const stranded = findCartOrphanSeat(orphanCart, placesA, invMapAfter, showPrevent);
+      const stranded = findCartOrphanSeat(orphanCart, placesA, invMapAfter, showBlock);
       if (stranded) {
-        const err = validateCheckoutPairing(orphanCart, placesA, showPrevent, invMapAfter);
-        assert.ok(err && err.includes("请勿留下单个空座位：") && err.includes(`${stranded.seatLabel}座`));
+        const blockErr = validateCheckoutPairing(orphanCart, placesA, showBlock, invMapAfter);
+        assert.ok(blockErr && blockErr.includes("请勿留下单个空座位：") && blockErr.includes(`${stranded.seatLabel}座`));
+        const warnNotice = getOrphanSeatNotice(orphanCart, placesA, showWarn, invMapAfter);
+        assert.ok(warnNotice && warnNotice.includes("请勿留下单个空座位："));
+        assert.equal(validateCheckoutPairing(orphanCart, placesA, showWarn, invMapAfter), null);
+        assert.equal(getOrphanSeatNotice(orphanCart, placesA, showOff, invMapAfter), null);
+        assert.equal(validateCheckoutPairing(orphanCart, placesA, showOff, invMapAfter), null);
       }
     }
   }

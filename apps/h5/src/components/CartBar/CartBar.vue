@@ -13,6 +13,8 @@ const props = defineProps<{
   subtotalCents: number;
   hasConflicts: boolean;
   orphanWarning?: string | null;
+  /** 是否在存在孤座提示时阻断确认选座（warn 模式为 false，block 模式为 true） */
+  orphanBlocking?: boolean;
   submitting: boolean;
   cinema?: boolean;
 }>();
@@ -87,6 +89,7 @@ function canSwitchTicket(item: CartItem): boolean {
       <div
         v-if="orphanWarning"
         class="orphan-warning-bar"
+        :class="{ 'is-soft': orphanBlocking === false }"
         role="alert"
         data-testid="orphan-warning-bar"
       >
@@ -139,7 +142,7 @@ function canSwitchTicket(item: CartItem): boolean {
         round
         class="checkout-btn"
         :class="{ 'is-cinema-cta': cinema }"
-        :disabled="totalQty === 0 || hasConflicts || !!orphanWarning"
+        :disabled="totalQty === 0 || hasConflicts || (!!orphanWarning && orphanBlocking !== false)"
         :loading="submitting"
         data-testid="btn-checkout"
         @click="emit('checkout')"
@@ -262,6 +265,12 @@ function canSwitchTicket(item: CartItem): boolean {
   color: #b45309;
   font-size: 12px;
   font-weight: 600;
+}
+
+.orphan-warning-bar.is-soft {
+  background: #f0f9ff;
+  border-bottom-color: #bae6fd;
+  color: #0369a1;
 }
 
 .quick-chips {

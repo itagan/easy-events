@@ -793,12 +793,21 @@ onBeforeUnmount(() => {
               style="width: 100%; margin-top: 6px"
               @update:model-value="show.limit = nullableNumber($event)"
           /></label>
-          <ElCheckbox
-            v-model="show.preventSingles"
-            label="避免留下单个空座"
-            style="margin-top: 12px"
-          />
-          <p>同区同价位仍有不留孤座的连座方案时，核单前提示具体孤立座位并阻断。</p>
+          <label style="display: block; margin-top: 12px"
+            >防孤座策略<ElSelect
+              :model-value="show.preventSinglesMode || (show.preventSingles ? 'block' : 'off')"
+              size="small"
+              aria-label="防孤座策略"
+              data-testid="show-prevent-singles-mode"
+              style="width: 100%; margin-top: 6px"
+              @change="(v: 'off' | 'warn' | 'block') => { show.preventSinglesMode = v; show.preventSingles = v === 'block'; }"
+            >
+              <ElOption value="off" label="关闭（自由选座）" />
+              <ElOption value="warn" label="弱提示（不阻断下单）" />
+              <ElOption value="block" label="强拦截（阻断孤座下单）" />
+            </ElSelect>
+          </label>
+          <p>弱提示仅在底部提示条提醒；强拦截会在核单前提示具体孤立座位并阻断。</p>
           <ElCheckbox
             v-model="show.requireRealName"
             label="启用实名制观演（一票一证）"

@@ -10,6 +10,7 @@ import type { PlaceIndex, PlaceRecord } from "./places";
 import {
   getTicketSaleStatus,
   priceOptions,
+  resolvePreventSinglesMode,
   resolveUnitCents,
   type ShowConfig,
 } from "./pricing";
@@ -385,6 +386,26 @@ export function reconcileCartWithInventory(
 }
 
 /**
+ * 返回当前购物车的孤座提示文案（不区分 warn / block，供 UI 底部轻量展示）。
+ *
+ * @param cart 当前购物车条目列表
+ * @param places 场馆位置索引
+ * @param show 场次配置
+ * @param invMap 最新库存映射
+ * @returns 提示文案；关闭防孤座或无孤座时返回 `null`
+ */
+export function getOrphanSeatNotice(
+  cart: readonly CartItem[],
+  places: PlaceIndex,
+  show?: ShowConfig | null,
+  invMap?: ReadonlyMap<string, PlaceInventory>,
+): string | null {
+  if (!show || !invMap || resolvePreventSinglesMode(show) === "off") return null;
+  const stranded = findCartOrphanSeat(cart, places, invMap, show);
+  return stranded ? formatOrphanSeatWarning(stranded, places) : null;
+}
+
+/**
  * 在提交锁座前对整笔购物车执行组合销售、冲突状态、无障碍配对与孤座规则校验。
  *
  * @param cart 当前购物车条目列表
@@ -433,7 +454,7 @@ export function validateCheckoutPairing(
       }
     }
   }
-  if (show?.preventSingles && invMap) {
+  if (resolvePreventSinglesMode(show) === "block" && invMap) {
     const stranded = findCartOrphanSeat(cart, places, invMap, show);
     if (stranded) return formatOrphanSeatWarning(stranded, places);
   }

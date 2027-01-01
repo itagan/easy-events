@@ -12,6 +12,7 @@ import {
 } from "@ep/scenarios/performance";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import { resolveDisabledSeatColor } from "../../../../config/seat-status";
+import { createSeatSkinHooks, resolveSeatSkin } from "./seatSkins";
 import type { PaintState, SeatMapHandle, ViewportSnapshot } from "./port";
 
 /**
@@ -294,6 +295,10 @@ export function attachMap(
           : "settle";
     const isCinemaVenue =
       state.sceneMode === "cinema" || cinemaGuidesByFloor.size > 0;
+    const seatSkin = resolveSeatSkin(
+      isCinemaVenue ? "cinema" : state.sceneMode,
+    );
+    const renderHooks = createSeatSkinHooks(seatSkin);
     const initialDisabledColor = resolveDisabledThemeColor(state.palette);
     appliedDisabledColor = initialDisabledColor;
     const current: Viewer = createSceneViewer(normalized, {
@@ -301,6 +306,7 @@ export function attachMap(
       renderProfile: "auto",
       maxResolution: Math.min(2, Math.max(1, window.devicePixelRatio || 1)),
       minHitRadiusPx: 12,
+      renderHooks,
       theme: {
         seat: {
           disabled: {

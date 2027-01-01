@@ -89,8 +89,10 @@ export type Show = {
   extra?: { name: string; price: number };
   /** 整组套票定义 */
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
-  /** 是否启用防孤座规则 */
+  /** 是否启用防孤座规则（向后兼容旧字段） */
   preventSingles?: boolean;
+  /** 防孤座规则力度（off 关闭 / warn 弱提示不拦截 / block 强拦截） */
+  preventSinglesMode?: "off" | "warn" | "block";
   /** 场次票种列表 */
   tickets: Ticket[];
   /**
