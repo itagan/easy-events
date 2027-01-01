@@ -129,9 +129,13 @@ export function attachMap(
       if (!appliedStyles || !sceneSync?.seatStates.size) {
         sceneSync?.seatStates.update(toVisualStates(state.styles));
       } else {
-        /** 使用 SDK 0.43 diffSeatStates 生成颜色键增量补丁，避免手写循环分配临时集合。 */
-        const changes = diffSeatStates(appliedStyles, state.styles, {
-          getState: () => undefined,
+        /** 使用 SDK diffSeatStates 生成颜色键增量补丁，并传入上一帧状态以正确清除被移除的 __dimmed/__sold 等覆盖。 */
+        const prev = appliedStyles;
+        const changes = diffSeatStates(prev, state.styles, {
+          getState: (id) => {
+            const colorKey = prev.get(id);
+            return colorKey === undefined ? undefined : { colorKey };
+          },
         });
         sceneSync.seatStates.patch(changes);
       }

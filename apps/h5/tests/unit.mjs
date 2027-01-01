@@ -17,6 +17,7 @@ import { createHttpBuyerApi } from "../src/data/http.ts";
 import { decodeH5BundleParam, findStandingOverlaps } from "../src/data/bundle.ts";
 import { formatPlaceStatus } from "../src/utils/format.ts";
 import { block } from "@itagan/venue-engine/layout";
+import { diffSeatStates } from "@itagan/venue-engine/scene";
 import { buildCustomCatalogFromPlan } from "../src/fixtures/demos.ts";
 import pcDesignedRaw from "../src/fixtures/pc-designed.json" with { type: "json" };
 
@@ -627,6 +628,23 @@ await run();
   const reconciled = reconcileCartWithInventory(cartWithDisabled, mixedPlaces, mixedCat.show, allAvailInv);
   assert.ok(reconciled[0].conflictReason);
   assert.ok(validateCheckoutPairing(cartWithDisabled, mixedPlaces, mixedCat.show, allAvailInv));
+
+  // Price-filter diff regression: removing __dimmed must emit [id, null] so restored seats regain color
+  {
+    const prev = new Map([["s1", "__sold"], ["s2", "__dimmed"]]);
+    const next = new Map([["s1", "__sold"], ["s3", "__dimmed"]]);
+    const patch = new Map(
+      diffSeatStates(prev, next, {
+        getState: (id) => {
+          const colorKey = prev.get(id);
+          return colorKey === undefined ? undefined : { colorKey };
+        },
+      }),
+    );
+    assert.equal(patch.get("s2"), null);
+    assert.equal(patch.get("s3")?.colorKey, "__dimmed");
+    assert.equal(patch.has("s1"), false);
+  }
 
   console.log("EE-046-002 disabled seat domain, mock & contiguity regression tests passed");
 }
