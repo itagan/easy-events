@@ -115,6 +115,9 @@ export function attachMap(
       if (nextDisabledColor !== appliedDisabledColor) {
         appliedDisabledColor = nextDisabledColor;
         v.setTheme({
+          text: {
+            seatNumber: { rotation: "seat" },
+          },
           seat: {
             disabled: {
               color: nextDisabledColor,
@@ -312,6 +315,9 @@ export function attachMap(
       minHitRadiusPx: 12,
       renderHooks,
       theme: {
+        text: {
+          seatNumber: { rotation: "seat" },
+        },
         seat: {
           disabled: {
             color: initialDisabledColor,
