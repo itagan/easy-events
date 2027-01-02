@@ -10,6 +10,7 @@ import {
   type ResolvedTicketOption,
 } from "../../domain/pricing";
 import type { ViewportSnapshot } from "../../map/port";
+import { resolveOneTapZoomTarget } from "../../map/viewport";
 
 /** 购票会话 Store 实例类型 */
 type BuyerStore = ReturnType<typeof useBuyerStore>;
@@ -317,16 +318,19 @@ export function useSeatSelection(options: UseSeatSelectionOptions) {
   }
 
   /**
-   * 大麦风格两级点击放大：按真实座位屏幕像素间距自适应计算目标倍率，
-   * 概览下确保每座间距 ≥ 22px（中景），再次点击放大至 ≥ 36px（最佳拇指选座）。
+   * 一次点击自动适配到最佳选座尺度：按真实座位屏幕像素间距一步放大至 ≥ 36px，
+   * 避免概览模式下需要两轮点击才能达到适合拇指点选的大小。
    */
   function handleCanvasTap(point: { clientX: number; clientY: number }): void {
     if (!mapReady.value) return;
     const seatPx = viewportSnapshot.value?.seatPx ?? 0;
-    if (mapZoomPct.value < 150 || (seatPx > 0 && seatPx < 19)) {
-      seatMapRef.value?.zoomToSeatSize(22, 180, point);
-    } else if (mapZoomPct.value < 230 || (seatPx > 0 && seatPx < 31)) {
-      seatMapRef.value?.zoomToSeatSize(36, 260, point);
+    const target = resolveOneTapZoomTarget(mapZoomPct.value, seatPx);
+    if (target) {
+      seatMapRef.value?.zoomToSeatSize(
+        target.targetSeatPx,
+        target.minZoomPct,
+        point,
+      );
     }
   }
 

@@ -93,3 +93,43 @@ export function computeBoundsForZoomAt(
     maxZ: wz + halfH,
   };
 }
+
+/** 一次点击放大后期望达到的舒适拇指选座间距（CSS px） */
+export const OPTIMAL_SEAT_PICK_PX = 36;
+/** 触发一次点击自动放大的当前座位间距上限（CSS px），小于该值时直接一步到位放大 */
+export const ONE_TAP_ZOOM_TRIGGER_PX = 30;
+/** 已测得 seatPx 时的最小目标缩放百分比，避免小剧场过度放大丢失周边视野 */
+const ONE_TAP_MIN_ZOOM_PCT = 160;
+/** 尚未测得 seatPx 时的兜底目标缩放百分比 */
+const ONE_TAP_FALLBACK_ZOOM_PCT = 260;
+
+/**
+ * 计算 H5 画布轻点时的一次性自动放大目标参数。
+ * 在概览/中景（`seatPx < 30`）下直接一步放大至适合拇指点选的 `36px` 座位间距，
+ * 避免用户需要连续两次点击才能进入舒适选座尺度。
+ *
+ * @param currentZoomPct 当前相对适屏的缩放百分比
+ * @param seatPx 当前楼层最小同行座距对应的屏幕像素（未测得时传 0）
+ * @returns 目标 `{ targetSeatPx, minZoomPct }`；若已处于合适尺度则返回 `undefined`
+ */
+export function resolveOneTapZoomTarget(
+  currentZoomPct: number,
+  seatPx: number,
+): { targetSeatPx: number; minZoomPct: number } | undefined {
+  if (seatPx > 0) {
+    if (seatPx < ONE_TAP_ZOOM_TRIGGER_PX) {
+      return {
+        targetSeatPx: OPTIMAL_SEAT_PICK_PX,
+        minZoomPct: ONE_TAP_MIN_ZOOM_PCT,
+      };
+    }
+    return undefined;
+  }
+  if (currentZoomPct < 180) {
+    return {
+      targetSeatPx: OPTIMAL_SEAT_PICK_PX,
+      minZoomPct: ONE_TAP_FALLBACK_ZOOM_PCT,
+    };
+  }
+  return undefined;
+}

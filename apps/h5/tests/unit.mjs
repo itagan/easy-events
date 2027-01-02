@@ -864,3 +864,35 @@ await run();
   assert.equal(unsellable.fill, "#ffffff");
   console.log("H5 sold vs unsellable seat tone checks passed");
 }
+
+{
+  // One-tap auto-zoom target calculation for comfortable thumb seat picking
+  const {
+    ONE_TAP_ZOOM_TRIGGER_PX,
+    OPTIMAL_SEAT_PICK_PX,
+    resolveOneTapZoomTarget,
+  } = await import("../src/map/viewport.ts");
+  assert.deepEqual(resolveOneTapZoomTarget(100, 8), {
+    targetSeatPx: OPTIMAL_SEAT_PICK_PX,
+    minZoomPct: 160,
+  });
+  assert.deepEqual(resolveOneTapZoomTarget(100, 22), {
+    targetSeatPx: OPTIMAL_SEAT_PICK_PX,
+    minZoomPct: 160,
+  });
+  assert.deepEqual(
+    resolveOneTapZoomTarget(180, ONE_TAP_ZOOM_TRIGGER_PX - 0.1),
+    {
+      targetSeatPx: OPTIMAL_SEAT_PICK_PX,
+      minZoomPct: 160,
+    },
+  );
+  assert.equal(resolveOneTapZoomTarget(100, ONE_TAP_ZOOM_TRIGGER_PX), undefined);
+  assert.equal(resolveOneTapZoomTarget(220, 38), undefined);
+  assert.deepEqual(resolveOneTapZoomTarget(100, 0), {
+    targetSeatPx: OPTIMAL_SEAT_PICK_PX,
+    minZoomPct: 260,
+  });
+  assert.equal(resolveOneTapZoomTarget(180, 0), undefined);
+  console.log("H5 one-tap auto-zoom target checks passed");
+}
