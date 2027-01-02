@@ -605,6 +605,9 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   const b = block("rows", "B", 100, 0, "1", { cols: 3 });
   engine.add(a);
   engine.add(b);
+  const liveA = engine.area.value.blocks.find((o) => o.id === a.id);
+  const liveB = engine.area.value.blocks.find((o) => o.id === b.id);
+  assert.ok(liveA && liveB);
   const gesture = createInteraction(engine, {
     worldAt: (e) => ({ x: e.clientX, y: e.clientY }),
     screenAt: (x, y) => ({ x, y }),
@@ -618,15 +621,17 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   });
   engine.choose("seat");
   engine.seatMove.value = true;
-  engine.select([seats(a)[1].id, seats(b)[1].id]);
+  engine.select([seats(liveA)[1].id, seats(liveB)[1].id]);
   const origin = { ...at, clientX: 0, clientY: 0 },
     dest = { ...origin, clientX: 36, clientY: 34 };
   gesture.down(origin);
   gesture.move(dest);
-  for (const o of [a, b]) {
+  for (const o of [liveA, liveB]) {
     const q = world(o, seats(o)[1]);
     assert.ok(Math.abs(q.x - o.x - 36) < 1e-6 && Math.abs(q.y - 34) < 1e-6);
   }
+  assert.deepEqual(a.overrides, {}, "add() input must stay isolated from editor state");
+  assert.deepEqual(b.overrides, {}, "add() input must stay isolated from editor state");
   gesture.cancel();
   assert.deepEqual(a.overrides, {});
   assert.deepEqual(b.overrides, {});
@@ -871,5 +876,88 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
   assert.equal(a.overrides["0-1"].accessible, true);
   console.log(
     "Fixed center parity, gaps, mirrored variable rows and section sequence verified",
+  );
+}
+{
+  // SDK 0.50.0 regressions: active transaction CONFLICT, wide fan (>150 cols), frozen history, single-mirror polygonPoints
+  const { block, seats } = await import("@itagan/venue-engine/layout");
+  const { fitFanArc } = await import("@itagan/venue-engine/core");
+  const { polygonPoints } = await import("@itagan/venue-engine/geometry");
+  const plan50 = {
+    version: 1,
+    id: "sdk-050-reg",
+    name: "SDK 0.50 Regression",
+    metersPerUnit: 0.05,
+    bands: [{ id: "0", name: "A", color: "#3b82f6" }],
+    areas: [
+      { id: "a1", name: "一楼", elevation: 0, blocks: [] },
+      { id: "a2", name: "二楼", elevation: 4, blocks: [] },
+    ],
+  };
+  const ed50 = createEditor(plan50);
+  const tx = ed50.beginTransaction("tx-conflict-check");
+  assert.throws(
+    () => ed50.add("rows"),
+    (err) => err instanceof VenueError && err.code === "CONFLICT",
+  );
+  assert.throws(
+    () => ed50.switchArea("a2"),
+    (err) => err instanceof VenueError && err.code === "CONFLICT",
+  );
+  tx.cancel();
+  assert.equal(ed50.area.value.id, "a1");
+  assert.equal(ed50.area.value.blocks.length, 0);
+  assert.equal(Object.isFrozen(ed50.past.value), true);
+  assert.equal(Object.isFrozen(ed50.future.value), true);
+
+  const wideFan = block("rows", "宽扇区", 0, 0, "0", {
+    layout: "fan",
+    rows: 2,
+    cols: 180,
+    fanAngle: 120,
+    gap: 20,
+    step: 28,
+    innerRadius: 120,
+    aisles: "90",
+  });
+  wideFan.overrides["0-10"] = { disabled: true };
+  const beforeIds = seats(wideFan).map((s) => s.id);
+  const fitted = { ...wideFan, fanAngle: 130 };
+  fitFanArc(wideFan, fitted);
+  assert.equal(fitted.cols, 180, "cols > 150 must not be truncated");
+  assert.equal(fitted.aisles, "90");
+  assert.equal(fitted.overrides["0-10"]?.disabled, true);
+  assert.deepEqual(
+    seats(fitted).map((s) => s.id),
+    beforeIds,
+    "seatId must remain stable after fitFanArc",
+  );
+
+  const polyBlock = {
+    x: 100,
+    y: 200,
+    w: 80,
+    h: 40,
+    rotation: 30,
+    mirrored: true,
+    polygon: [
+      { x: -0.5, y: -0.5 },
+      { x: 0.4, y: -0.5 },
+      { x: 0.5, y: 0.5 },
+      { x: -0.5, y: 0.5 },
+    ],
+  };
+  const localMirrored = polygonPoints(polyBlock);
+  assert.equal(localMirrored.length, 4);
+  assert.equal(localMirrored[0].x, 40);
+  assert.equal(localMirrored[1].x, -32);
+  const w0 = world(polyBlock, localMirrored[0]);
+  const rad = (30 * Math.PI) / 180;
+  const ex0 = 100 + 40 * Math.cos(rad) - -20 * Math.sin(rad);
+  const ey0 = 200 + 40 * Math.sin(rad) + -20 * Math.cos(rad);
+  assert.ok(Math.hypot(w0.x - ex0, w0.y - ey0) < 1e-9);
+  ed50.destroy();
+  console.log(
+    "SDK 0.50.0 transaction CONFLICT, wide fan (>150 cols), frozen history, and single-mirror polygonPoints verified",
   );
 }

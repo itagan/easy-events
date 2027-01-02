@@ -1,6 +1,7 @@
 import { Graphics } from "pixi.js";
 import { watch, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { createScene } from "@itagan/venue-engine/editor";
+import { polygonPoints, world } from "@itagan/venue-engine/geometry";
 import type { Plan } from "@itagan/venue-engine";
 import {
   resolveFloorEnvelopeConfig,
@@ -109,24 +110,16 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
           continue;
         }
         const color = b.color || "#f43f5e";
-        const rad = (b.rotation * Math.PI) / 180;
-        const c = Math.cos(rad);
-        const s = Math.sin(rad);
         const mirror = b.mirrored ? -1 : 1;
-        const rawPts = b.polygon?.length
-          ? b.polygon.map((p) => ({ x: p.x * b.w, y: p.y * b.h }))
-          : [
-              { x: -b.w / 2, y: -b.h / 2 },
-              { x: b.w / 2, y: -b.h / 2 },
-              { x: b.w / 2, y: b.h / 2 },
-              { x: -b.w / 2, y: b.h / 2 },
-            ];
-        const pts = rawPts.map((p) => {
-          const lx = p.x * mirror;
-          return frame.toDraw(
-            (b.x + lx * c - p.y * s) * mpu,
-            (b.y + lx * s + p.y * c) * mpu,
-          );
+        const localPts = polygonPoints(b) ?? [
+          { x: (-b.w / 2) * mirror, y: -b.h / 2 },
+          { x: (b.w / 2) * mirror, y: -b.h / 2 },
+          { x: (b.w / 2) * mirror, y: b.h / 2 },
+          { x: (-b.w / 2) * mirror, y: b.h / 2 },
+        ];
+        const pts = localPts.map((p) => {
+          const wp = world(b, p);
+          return frame.toDraw(wp.x * mpu, wp.y * mpu);
         });
         if (pts.length < 3) continue;
         guideGfx.moveTo(pts[0].x, pts[0].y);
@@ -149,7 +142,7 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
         .filter((o) => o.b.kind === "boundary")
         .map(
           (o) =>
-            `${o.b.id}:${o.b.objectType ?? ""}:${o.b.color ?? ""}:${o.b.x}:${o.b.y}:${o.b.w}:${o.b.h}:${o.b.rotation}:${o.b.polygon?.map((p) => `${p.x},${p.y}`).join(";") ?? ""}`,
+            `${o.b.id}:${o.b.objectType ?? ""}:${o.b.color ?? ""}:${o.b.x}:${o.b.y}:${o.b.w}:${o.b.h}:${o.b.rotation}:${o.b.mirrored ? 1 : 0}:${o.b.polygon?.map((p) => `${p.x},${p.y}`).join(";") ?? ""}`,
         )
         .join("|"),
     () => {
