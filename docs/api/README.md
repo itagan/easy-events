@@ -58,6 +58,11 @@ type ApiError = components["schemas"]["Error"]
 
 ## 契约约定
 
+- **链路追踪与响应头**：全站支持透传或自动生成 `X-Request-Id` 响应头，并在错误体 `Error.requestId` 中返回同一值。
+- **错误与保护码**：除 400/401/403/404/409/410/422 外，支持 `413 PAYLOAD_TOO_LARGE`（超出 `MAX_BODY_BYTES`）、`429 RATE_LIMITED`（附 `Retry-After` 与 `X-RateLimit-*` 响应头）和 `503 SERVICE_BUSY`（如 SSE 连接达到上限）。
+- **SSE 实时推送鉴权**：`GET /api/v1/shows/{showId}/events` 优先读取 `Authorization: Bearer <token>`，并为浏览器原生 `EventSource` 兼容 `?token=<token>`。结构化访问日志仅记录 `path`，不打印令牌与查询参数。
+- **健康探针与数据库迁移**：`GET /health` 返回进程存活、`uptimeSec` 与 `sseSubscribers`；`GET /healthz` 执行数据库就绪探测（`?requireDb=1` 时未配置 `DATABASE_URL` 返回 503）。存量库升级执行 `npm run migrate -w @ep/server` 幂等补齐新增列与 `CHECK` 约束。
+
 |边界|约定|
 |---|---|
 |配置版本|Plan.version 是图格式，Workspace.revision 是后台并发版本。客户端生成 planId，创建传 revision=0。更新提交读取时的版本，整图与所有场次一次提交，成功版本加一。路径与正文 ID 一致，禁止遗漏已有场次。独立图库保存也需带原 bindings，不得自动覆盖副本。|

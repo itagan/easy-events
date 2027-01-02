@@ -44,6 +44,34 @@ export async function closePool(): Promise<void> {
 }
 
 /**
+ * 轻量探测 MySQL 连通性（用于 `/healthz` 就绪探针）。
+ */
+export async function pingDatabase(): Promise<void> {
+  await getPool().query("SELECT 1");
+}
+
+/**
+ * 查询当前存在已过期未消费临时锁的去重 `show_id` 列表（复用 `idx_locks_show_exp` 索引）。
+ *
+ * @param db 连接池或事务连接
+ * @param limit 单轮最多返回的场次数
+ * @returns 存在过期锁的场次 ID 数组
+ */
+export async function listShowsWithExpiredLocks(
+  db: Pool | PoolConnection,
+  limit = 50,
+): Promise<string[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT DISTINCT show_id
+     FROM locks
+     WHERE consumed = 0 AND expires_at <= UTC_TIMESTAMP(3)
+     LIMIT ?`,
+    [Math.max(1, Math.min(500, Math.trunc(limit)))],
+  );
+  return rows.map((r) => String(r.show_id));
+}
+
+/**
  * 在数据库事务内执行回调，成功自动提交，异常自动回滚并释放连接。
  *
  * @param fn 接收事务连接的异步业务函数

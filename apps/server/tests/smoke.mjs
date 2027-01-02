@@ -1,15 +1,34 @@
 import assert from "node:assert/strict";
 import { createApp } from "../src/index.ts";
+import { resetRateLimiter } from "../src/middleware/rate-limit.ts";
 import { normalizeInventory } from "../../h5/src/data/normalize.ts";
 
 async function run() {
+  resetRateLimiter();
   const app = createApp();
 
-  // 1. Health check
+  // 1. Health & readiness probes
   const healthRes = await app.request("/health");
   assert.equal(healthRes.status, 200);
   const healthBody = await healthRes.json();
   assert.equal(healthBody.ok, true);
+  assert.equal(typeof healthBody.uptimeSec, "number");
+  assert.equal(typeof healthBody.sseSubscribers, "number");
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    const readyUnconf = await app.request("/healthz");
+    assert.equal(readyUnconf.status, 200);
+    assert.equal((await readyUnconf.json()).db, "unconfigured");
+
+    const readyRequired = await app.request("/healthz?requireDb=1");
+    assert.equal(readyRequired.status, 503);
+    assert.equal((await readyRequired.json()).ok, false);
+  } finally {
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
 
   // 2. Unauthenticated request returns 401 with unified error shape
   const unauthRes = await app.request("/api/v1/plans");
@@ -60,7 +79,51 @@ async function run() {
     else process.env.MAX_BODY_BYTES = prevMax;
   }
 
-  // 6. H5 normalizeInventory compatibility with MySQL/OpenAPI native format
+  // 6. Rate limiting -> 429 RATE_LIMITED with Retry-After header
+  resetRateLimiter();
+  const prevWriteMax = process.env.RATE_LIMIT_WRITE_MAX;
+  process.env.RATE_LIMIT_WRITE_MAX = "2";
+  try {
+    const rlApp = createApp();
+    const reqInit = {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer dev-buyer-1",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    };
+    const r1 = await rlApp.request("/api/v1/shows", reqInit);
+    const r2 = await rlApp.request("/api/v1/shows", reqInit);
+    const r3 = await rlApp.request("/api/v1/shows", reqInit);
+    assert.notEqual(r1.status, 429);
+    assert.notEqual(r2.status, 429);
+    assert.equal(r3.status, 429);
+    assert.ok(Number(r3.headers.get("Retry-After")) >= 1);
+    assert.equal((await r3.json()).code, "RATE_LIMITED");
+  } finally {
+    resetRateLimiter();
+    if (prevWriteMax === undefined) delete process.env.RATE_LIMIT_WRITE_MAX;
+    else process.env.RATE_LIMIT_WRITE_MAX = prevWriteMax;
+  }
+
+  // 7. Custom EP_API_TOKENS authentication accepted (and rejected when wrong role)
+  const prevApiTokens = process.env.EP_API_TOKENS;
+  process.env.EP_API_TOKENS = "smoke-buyer-tok:smoke-b:buyer";
+  try {
+    const customApp = createApp();
+    const customRes = await customApp.request("/api/v1/plans", {
+      headers: { Authorization: "Bearer smoke-buyer-tok" },
+    });
+    // Token is valid buyer, so plans admin route responds 403 rather than 401
+    assert.equal(customRes.status, 403);
+  } finally {
+    resetRateLimiter();
+    if (prevApiTokens === undefined) delete process.env.EP_API_TOKENS;
+    else process.env.EP_API_TOKENS = prevApiTokens;
+  }
+
+  // 8. H5 normalizeInventory compatibility with MySQL/OpenAPI native format
   const norm = normalizeInventory(
     {
       revision: 3,
@@ -82,7 +145,9 @@ async function run() {
   assert.equal(norm.places[4].status, "AVAILABLE");
   assert.equal(norm.places[4].remaining, 95);
 
-  console.log("@ep/server smoke, auth & H5 OpenAPI inventory normalization tests passed");
+  console.log(
+    "@ep/server smoke, probes, auth, rate-limit, body-limit & H5 OpenAPI inventory normalization tests passed",
+  );
 }
 
 await run();

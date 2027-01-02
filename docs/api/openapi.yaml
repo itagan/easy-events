@@ -1097,6 +1097,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    "413":
+      description: 请求体超出服务端允许上限（PAYLOAD_TOO_LARGE）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     "422":
       description: 业务规则校验不通过
       content:
@@ -1104,7 +1110,25 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     "429":
-      description: 请求过于频繁
+      description: 请求过于频繁（RATE_LIMITED）
+      headers:
+        Retry-After:
+          description: 建议等待重试的秒数
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    "503":
+      description: 服务繁忙或依赖不可用（如 SSE 连接已满 SERVICE_BUSY、数据库未就绪）
+      headers:
+        Retry-After:
+          description: 建议等待重试的秒数
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:
@@ -2539,6 +2563,12 @@ components:
             - CONFIRMED
             - REFUNDED
             - CANCELLED
+        refundReason:
+          type: string
+          maxLength: 255
+        refundedAt:
+          type: string
+          format: date-time
         simulated:
           type: boolean
         counter:
