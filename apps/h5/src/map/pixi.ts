@@ -70,7 +70,7 @@ function resolveDisabledThemeColor(
  * @param onMarkers 外部选区编号标记投影回调
  * @param onFocus 键盘长按焦点提示回调
  * @param onViewport 视口快照与固定排号条同步回调
- * @param onCanvasTap 画布轻点坐标回调（用于双级点击放大）
+ * @param onCanvasTap 画布轻点坐标回调（用于一次点击自动放大）
  * @returns 查看器控制句柄
  */
 export function attachMap(
