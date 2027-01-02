@@ -20,11 +20,47 @@ async function run() {
 
   // 3. Buyer token rejected on admin route (403)
   const forbiddenRes = await app.request("/api/v1/plans", {
-    headers: { Authorization: "Bearer dev-buyer-1" },
+    headers: { Authorization: "Bearer dev-buyer-1", "X-Request-Id": "req-smoke-403" },
   });
   assert.equal(forbiddenRes.status, 403);
+  assert.equal(forbiddenRes.headers.get("X-Request-Id"), "req-smoke-403");
+  const forbiddenBody = await forbiddenRes.json();
+  assert.equal(forbiddenBody.requestId, "req-smoke-403");
 
-  // 4. H5 normalizeInventory compatibility with MySQL/OpenAPI native format
+  // 4. SSE auth: missing token -> 401; valid query token -> 200 text/event-stream
+  const sseUnauth = await app.request("/api/v1/shows/show-1/events");
+  assert.equal(sseUnauth.status, 401);
+  const sseController = new AbortController();
+  const sseOk = await app.request("/api/v1/shows/show-1/events?token=dev-buyer-1", {
+    signal: sseController.signal,
+  });
+  assert.equal(sseOk.status, 200);
+  assert.match(sseOk.headers.get("Content-Type") || "", /text\/event-stream/);
+  sseController.abort();
+  await sseOk.body?.cancel();
+
+  // 5. Request body limit -> 413 PAYLOAD_TOO_LARGE
+  const prevMax = process.env.MAX_BODY_BYTES;
+  process.env.MAX_BODY_BYTES = "64";
+  try {
+    const limitedApp = createApp();
+    const tooLargeRes = await limitedApp.request("/api/v1/shows", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer dev-pc",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ padding: "x".repeat(200) }),
+    });
+    assert.equal(tooLargeRes.status, 413);
+    const tooLargeBody = await tooLargeRes.json();
+    assert.equal(tooLargeBody.code, "PAYLOAD_TOO_LARGE");
+  } finally {
+    if (prevMax === undefined) delete process.env.MAX_BODY_BYTES;
+    else process.env.MAX_BODY_BYTES = prevMax;
+  }
+
+  // 6. H5 normalizeInventory compatibility with MySQL/OpenAPI native format
   const norm = normalizeInventory(
     {
       revision: 3,
