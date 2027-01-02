@@ -1,138 +1,44 @@
-import { remainingTickets } from "../quota";
 import { findOrphanSeat, incompleteGroup, orphanChecker, wholeSeatIds } from "@ep/scenarios/performance";
 import crypto from "node:crypto";
 import { Hono } from "hono";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { requireAuth } from "../auth";
-import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
+import { getPool, parseJson, sweepExpiredLocks, withTx, type SweepExpiredLocksResult } from "../db";
 import { ApiError } from "../errors";
 import { publishInventoryEvent } from "../events";
+import { remainingTickets } from "../quota";
 import {
   formatPlaceLabel,
   loadShowPlaces,
   loadShowPricing,
-  type Queryable,
   type WireShow,
 } from "../repo";
+import {
+  assembleOrders,
+  buildOrphanInput,
+  resolveEffectivePreventSinglesMode,
+  resolveLockTtlSeconds,
+  sha256,
+  validateCounterSettlement,
+  validateExtraQty,
+  type CounterReceipt,
+  type SnapshotLine,
+} from "../services/trade-helpers";
 
 /**
  * 库存与订单交易模块（Bounded Context 3）：
- * 仅按 (show_id, place_id) 只读场次已固化的生效快照（show_places + inventory_places + 配价四表），
- * 绝不读取设计草稿表，零 layout_json 解析，并在 order_items 中固化自包含成交票面与价格快照。
+ * 仅按 `(show_id, place_id)` 只读场次已固化的生效快照（`show_places` + `inventory_places` + 配价四表），
+ * 绝不读取设计草稿表，零 `layout_json` 解析，并在 `order_items` 中固化自包含成交票面与价格快照。
  */
 export const tradeRoute = new Hono();
 
-interface CounterReceipt {
-  method: "CASH" | "CARD_TERMINAL" | "COMPLIMENTARY";
-  discountPercent: number;
-  overrideCents?: number;
-}
-
-interface SnapshotLine {
-  placeId: string;
-  ticketId: string;
-  qty: number;
-  unitCents: number;
-  lineCents: number;
-  bandId: string;
-  bandName: string;
-  ticketName: string;
-  kind: "seat" | "standing";
-  floorName: string;
-  sectionName?: string;
-  rowLabel?: string;
-  seatLabel?: string;
-  label: string;
-}
-
 /**
- * 计算请求体 SHA-256 摘要用于幂等一致性校验。
+ * 在事务提交后广播过期锁释放事件。
  */
-function sha256(data: string): string {
-  return crypto.createHash("sha256").update(data).digest("hex");
-}
-
-/**
- * 从 `orders` 与自包含 `order_items` 明细表组装标准 `Order` 响应对象（无需反查最新场次图或票价）。
- */
-async function assembleOrders(
-  db: Queryable,
-  orderRows: RowDataPacket[],
-) {
-  if (!orderRows.length) return [];
-  const orderIds = orderRows.map((o) => String(o.order_id));
-  const [itemRows] = await db.query<RowDataPacket[]>(
-    `SELECT order_id, line_no, place_id, kind, floor_name, section_name,
-            row_label, seat_label, label, band_id, band_name,
-            ticket_id, ticket_name, qty, unit_cents, line_cents
-     FROM order_items
-     WHERE order_id IN (?)
-     ORDER BY order_id ASC, line_no ASC`,
-    [orderIds],
-  );
-  const itemsByOrder = new Map<string, SnapshotLine[]>();
-  for (const r of itemRows) {
-    const oid = String(r.order_id);
-    let list = itemsByOrder.get(oid);
-    if (!list) {
-      list = [];
-      itemsByOrder.set(oid, list);
-    }
-    list.push({
-      placeId: String(r.place_id),
-      ticketId: String(r.ticket_id),
-      qty: Number(r.qty),
-      unitCents: Number(r.unit_cents),
-      lineCents: Number(r.line_cents),
-      bandId: String(r.band_id),
-      bandName: String(r.band_name ?? ""),
-      ticketName: String(r.ticket_name ?? ""),
-      kind: r.kind === "standing" ? "standing" : "seat",
-      floorName: String(r.floor_name ?? ""),
-      ...(r.section_name ? { sectionName: String(r.section_name) } : {}),
-      ...(r.row_label ? { rowLabel: String(r.row_label) } : {}),
-      ...(r.seat_label ? { seatLabel: String(r.seat_label) } : {}),
-      label: String(r.label),
-    });
+function emitSweptEvent(showId: string, swept: SweepExpiredLocksResult | undefined): void {
+  if (swept && swept.sweptCount > 0 && swept.stockVersion !== undefined) {
+    publishInventoryEvent(showId, "RELEASED", swept.stockVersion, swept.placeIds);
   }
-
-  return orderRows.map((ord) => {
-    const oid = String(ord.order_id);
-    const attendees = ord.attendees_json
-      ? parseJson<{ name: string; idNo: string; placeId?: string }[]>(ord.attendees_json)
-      : undefined;
-    const counter = ord.counter_json
-      ? parseJson<CounterReceipt>(ord.counter_json)
-      : undefined;
-    const extraQty = Number(ord.extra_qty ?? 0);
-    const extraCents = Number(ord.extra_cents ?? 0);
-    const extraUnitCents = Number(ord.extra_unit_cents ?? 0);
-    const extraName = ord.extra_name ? String(ord.extra_name) : undefined;
-    return {
-      id: oid,
-      orderId: oid,
-      lockId: String(ord.lock_id),
-      showId: String(ord.show_id),
-      planVersion: Number(ord.plan_version),
-      revision: Number(ord.show_revision),
-      version: Number(ord.version),
-      status: String(ord.status) as "CONFIRMED" | "REFUNDED" | "CANCELLED",
-      currency: "CNY" as const,
-      stockVersion: Number(ord.stock_version ?? 1),
-      guestLabel: attendees?.[0]?.name || String(ord.owner_id),
-      ...(attendees?.length ? { attendees } : {}),
-      ...(counter ? { counter } : {}),
-      items: itemsByOrder.get(oid) ?? [],
-      ...(extraQty > 0 && extraName
-        ? { extra: { name: extraName, qty: extraQty, unitCents: extraUnitCents } }
-        : {}),
-      extraQty,
-      extraCents,
-      totalCents: Number(ord.total_cents),
-      createdAt: new Date(ord.created_at).toISOString(),
-      simulated: true,
-    };
-  });
 }
 
 tradeRoute.post("/shows/:showId/locks", async (c) => {
@@ -158,9 +64,10 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
   const scopeKey = `POST:/shows/${showId}/locks:${user.id}:${idemKey}`;
   const payloadHash = sha256(JSON.stringify(body));
 
-  const result = await withTx(async (conn) => {
+  const outcome = await withTx(async (conn) => {
     const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT status, show_revision, stock_version, order_limit, prevent_singles, sale_groups_json
+      `SELECT status, show_revision, stock_version, order_limit,
+              prevent_singles, prevent_singles_mode, sale_groups_json
        FROM shows WHERE show_id = ? FOR UPDATE`,
       [showId],
     );
@@ -175,7 +82,11 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       if (String(idemRows[0].payload_hash) !== payloadHash) {
         throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "幂等键与请求内容不一致");
       }
-      return parseJson<Record<string, unknown>>(idemRows[0].response_json);
+      return {
+        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        replayed: true,
+        swept: undefined as SweepExpiredLocksResult | undefined,
+      };
     }
 
     const showStatus = String(showRows[0].status);
@@ -190,10 +101,13 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       });
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const orderLimit = showRows[0].order_limit == null ? null : Number(showRows[0].order_limit);
-    const preventSingles = Boolean(showRows[0].prevent_singles);
+    const preventSinglesMode = resolveEffectivePreventSinglesMode(
+      showRows[0].prevent_singles,
+      showRows[0].prevent_singles_mode,
+    );
     const saleGroups = showRows[0].sale_groups_json
       ? parseJson<WireShow["saleGroups"]>(showRows[0].sale_groups_json)
       : undefined;
@@ -301,47 +215,51 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       });
     }
 
-    if (preventSingles) {
-      const [free] = await conn.query<RowDataPacket[]>(
-        `SELECT place_id FROM inventory_places
-         WHERE show_id = ? AND kind = 'seat' AND disabled = 0 AND locked = 0 AND sold = 0 AND held = 0
-         FOR UPDATE`,
-        [showId],
-      );
-      const available = new Set(
-        free.map((r) => String(r.place_id)).filter((id) => !seatById.get(id)?.disabled),
-      );
-      const whole = wholeSeatIds(saleGroups);
-      const locateOrphan = findOrphanSeat(
-        [...seatById.values()]
-          .filter((p) => {
-            const bandId = pricing.placeBandMap.get(p.placeId) ?? "";
-            return (
-              !p.disabled &&
-              available.has(p.placeId) &&
-              !whole.has(p.placeId) &&
-              !p.accessible &&
-              !p.companion &&
-              Object.keys(pricing.linksCents[bandId] ?? {}).length > 0
-            );
-          })
-          .map((p) => ({
-            id: p.placeId,
-            index: p.floorId,
-            block: p.entityId,
-            row: p.rowIndex ?? p.rowLabel ?? "",
-            col: p.columnIndex ?? NaN,
-            band: pricing.placeBandMap.get(p.placeId) ?? "",
-            aisle: p.aisleBefore,
-          })),
-      );
-      const stranded = locateOrphan(uniquePlaceIds);
-      if (stranded) {
-        const sRow = seatById.get(stranded.id);
-        const label = sRow ? formatPlaceLabel(sRow) : stranded.id;
-        throw new ApiError(422, "ORPHAN_SEAT", `请勿留下单个空座位：${label}`, {
-          placeIds: [stranded.id],
-        });
+    if (preventSinglesMode === "block") {
+      const targetEntityIds = new Set<string>();
+      for (const pid of uniquePlaceIds) {
+        const s = seatById.get(pid);
+        if (s) targetEntityIds.add(s.entityId);
+      }
+      if (targetEntityIds.size > 0) {
+        /** 仅锁定本次选座所在排块（entity_id）内的空闲座位，避免全馆扫描加锁 */
+        const [free] = await conn.query<RowDataPacket[]>(
+          `SELECT ip.place_id
+           FROM inventory_places ip
+           JOIN show_places sp ON sp.show_id = ip.show_id AND sp.place_id = ip.place_id
+           WHERE ip.show_id = ?
+             AND ip.kind = 'seat'
+             AND ip.disabled = 0
+             AND ip.locked = 0
+             AND ip.sold = 0
+             AND ip.held = 0
+             AND sp.entity_id IN (?)
+           ORDER BY ip.place_id ASC
+           FOR UPDATE`,
+          [showId, [...targetEntityIds]],
+        );
+        const available = new Set(
+          free.map((r) => String(r.place_id)).filter((id) => !seatById.get(id)?.disabled),
+        );
+        const whole = wholeSeatIds(saleGroups);
+        const locateOrphan = findOrphanSeat(
+          buildOrphanInput(
+            [...seatById.values()],
+            targetEntityIds,
+            available,
+            whole,
+            pricing.placeBandMap,
+            pricing.linksCents,
+          ),
+        );
+        const stranded = locateOrphan(uniquePlaceIds);
+        if (stranded) {
+          const sRow = seatById.get(stranded.id);
+          const label = sRow ? formatPlaceLabel(sRow) : stranded.id;
+          throw new ApiError(422, "ORPHAN_SEAT", `请勿留下单个空座位：${label}`, {
+            placeIds: [stranded.id],
+          });
+        }
       }
     }
 
@@ -392,7 +310,7 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       [showId],
     );
 
-    const ttlSec = Number(process.env.LOCK_TTL_SECONDS || 900);
+    const ttlSec = resolveLockTtlSeconds();
     const lockCreatedMs = Date.now();
     const expiresAt = new Date(lockCreatedMs + ttlSec * 1000);
     const lockId = `lk-${crypto.randomBytes(6).toString("hex")}`;
@@ -421,58 +339,68 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       [scopeKey, payloadHash, JSON.stringify(receipt)],
     );
 
-    return receipt;
+    return { receipt, replayed: false, swept };
   });
 
-  publishInventoryEvent(
-    showId,
-    "LOCKED",
-    Number((result as { stockVersion?: number }).stockVersion ?? 0),
-    body.items.map((it) => it.placeId),
-  );
-  return c.json(result, 201);
+  emitSweptEvent(showId, outcome.swept);
+  if (!outcome.replayed) {
+    publishInventoryEvent(
+      showId,
+      "LOCKED",
+      Number((outcome.receipt as { stockVersion?: number }).stockVersion ?? 0),
+      body.items.map((it) => it.placeId),
+    );
+  }
+  return c.json(outcome.receipt, 201);
 });
 
 tradeRoute.get("/shows/:showId/locks/:lockId", async (c) => {
   const user = requireAuth(c);
   const showId = c.req.param("showId");
   const lockId = c.req.param("lockId");
+  const pool = getPool();
 
-  const receipt = await withTx(async (conn) => {
-    await sweepExpiredLocks(conn, showId);
-    const [rows] = await conn.query<RowDataPacket[]>(
-      `SELECT * FROM locks WHERE lock_id = ? AND show_id = ?`,
-      [lockId, showId],
-    );
-    if (!rows.length) {
-      throw new ApiError(410, "LOCK_EXPIRED", "锁座已过期或已释放");
+  /** 先无锁读取锁单与过期状态，消除与写事务反向加锁（locks -> shows）的死锁风险 */
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT l.*, s.stock_version, (l.expires_at <= UTC_TIMESTAMP(3)) AS is_expired
+     FROM locks l
+     JOIN shows s ON s.show_id = l.show_id
+     WHERE l.lock_id = ? AND l.show_id = ?`,
+    [lockId, showId],
+  );
+  if (!rows.length) {
+    throw new ApiError(410, "LOCK_EXPIRED", "锁座已过期或已释放");
+  }
+  const lock = rows[0];
+  if (String(lock.owner_id) !== user.id && user.role !== "admin") {
+    throw new ApiError(403, "FORBIDDEN", "无权查看他人锁座单");
+  }
+  if (Boolean(lock.is_expired)) {
+    if (Number(lock.consumed) === 0) {
+      const swept = await withTx(async (conn) => {
+        await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
+        return sweepExpiredLocks(conn, showId);
+      });
+      emitSweptEvent(showId, swept);
     }
-    const lock = rows[0];
-    if (String(lock.owner_id) !== user.id && user.role !== "admin") {
-      throw new ApiError(403, "FORBIDDEN", "无权查看他人锁座单");
-    }
-    if (Number(lock.consumed) === 1) {
-      throw new ApiError(409, "LOCK_CONSUMED", "该锁座单已下单");
-    }
-    const [verRows] = await conn.query<RowDataPacket[]>(
-      `SELECT stock_version FROM shows WHERE show_id = ?`,
-      [showId],
-    );
-    const lid = String(lock.lock_id);
-    return {
-      id: lid,
-      lockId: lid,
-      showId: String(lock.show_id),
-      revision: Number(lock.show_revision),
-      stockVersion: Number(verRows[0]?.stock_version ?? 1),
-      items: parseJson(lock.items_json),
-      subtotalCents: Number(lock.subtotal_cents),
-      serverTime: new Date().toISOString(),
-      expiresAt: new Date(lock.expires_at).toISOString(),
-    };
+    throw new ApiError(410, "LOCK_EXPIRED", "锁座已过期或已释放");
+  }
+  if (Number(lock.consumed) === 1) {
+    throw new ApiError(409, "LOCK_CONSUMED", "该锁座单已下单");
+  }
+
+  const lid = String(lock.lock_id);
+  return c.json({
+    id: lid,
+    lockId: lid,
+    showId: String(lock.show_id),
+    revision: Number(lock.show_revision),
+    stockVersion: Number(lock.stock_version ?? 1),
+    items: parseJson(lock.items_json),
+    subtotalCents: Number(lock.subtotal_cents),
+    serverTime: new Date().toISOString(),
+    expiresAt: new Date(lock.expires_at).toISOString(),
   });
-
-  return c.json(receipt);
 });
 
 tradeRoute.delete("/shows/:showId/locks/:lockId", async (c) => {
@@ -535,10 +463,13 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     counter?: CounterReceipt;
     attendees?: { name: string; idNo: string; placeId?: string }[];
   };
+  if (!body?.lockId || typeof body.lockId !== "string") {
+    throw new ApiError(422, "VALIDATION_FAILED", "缺少有效的 lockId");
+  }
   if (body?.counter && user.role !== "admin") {
     throw new ApiError(403, "FORBIDDEN", "普通购票者不能提交现场售票结算参数");
   }
-  const extraQty = Math.max(0, Number(body?.extraQty ?? 0));
+  const extraQty = validateExtraQty(body.extraQty);
   const attendees = Array.isArray(body?.attendees)
     ? body.attendees.map((a) => ({
         name: String(a?.name ?? "").trim(),
@@ -557,9 +488,9 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     }),
   );
 
-  const receipt = await withTx(async (conn) => {
+  const outcome = await withTx(async (conn) => {
     const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT plan_version, show_revision, extra_name, extra_price_cents, require_real_name
+      `SELECT plan_version, show_revision, currency, extra_name, extra_price_cents, require_real_name
        FROM shows WHERE show_id = ? FOR UPDATE`,
       [showId],
     );
@@ -574,10 +505,14 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
       if (String(idemRows[0].payload_hash) !== payloadHash) {
         throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "订单幂等键冲突");
       }
-      return parseJson<Record<string, unknown>>(idemRows[0].response_json);
+      return {
+        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        replayed: true,
+        swept: undefined as SweepExpiredLocksResult | undefined,
+      };
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const [lockRows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM locks WHERE lock_id = ? AND show_id = ? FOR UPDATE`,
@@ -614,21 +549,14 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     }
 
     const showMeta = showRows[0];
+    const currency = String(showMeta.currency || "CNY");
     const extraName = showMeta.extra_name ? String(showMeta.extra_name) : null;
     const extraUnitCents =
       showMeta.extra_price_cents == null ? 0 : Number(showMeta.extra_price_cents);
     const requireRealName = Boolean(showMeta.require_real_name);
     const extraCents = extraQty * extraUnitCents;
-    let totalCents = Number(lock.subtotal_cents) + extraCents;
-    if (body.counter) {
-      if (body.counter.method === "COMPLIMENTARY") {
-        totalCents = 0;
-      } else if (body.counter.overrideCents !== undefined) {
-        totalCents = Number(body.counter.overrideCents);
-      } else if (body.counter.discountPercent > 0) {
-        totalCents = Math.round((totalCents * (100 - body.counter.discountPercent)) / 100);
-      }
-    }
+    const baseTotalCents = Number(lock.subtotal_cents) + extraCents;
+    const totalCents = validateCounterSettlement(baseTotalCents, body.counter);
 
     const totalQty = items.reduce((s, it) => s + Number(it.qty || 0), 0);
     if (requireRealName && user.role !== "admin") {
@@ -752,7 +680,7 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
       `SELECT * FROM orders WHERE order_id = ?`,
       [orderId],
     );
-    const [ord] = await assembleOrders(conn, insertedOrder);
+    const [ord] = await assembleOrders(conn, insertedOrder, currency);
 
     await conn.query(
       `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
@@ -760,16 +688,19 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
       [scopeKey, payloadHash, JSON.stringify(ord)],
     );
 
-    return ord;
+    return { receipt: ord, replayed: false, swept };
   });
 
-  publishInventoryEvent(
-    showId,
-    "SOLD",
-    Number((receipt as { stockVersion?: number }).stockVersion ?? 0),
-    ((receipt as { items?: { placeId: string }[] }).items ?? []).map((it) => it.placeId),
-  );
-  return c.json(receipt, 201);
+  emitSweptEvent(showId, outcome.swept);
+  if (!outcome.replayed) {
+    publishInventoryEvent(
+      showId,
+      "SOLD",
+      Number((outcome.receipt as { stockVersion?: number }).stockVersion ?? 0),
+      ((outcome.receipt as { items?: { placeId: string }[] }).items ?? []).map((it) => it.placeId),
+    );
+  }
+  return c.json(outcome.receipt, 201);
 });
 
 tradeRoute.get("/shows/:showId/orders", async (c) => {
@@ -782,8 +713,16 @@ tradeRoute.get("/shows/:showId/orders", async (c) => {
   const pool = getPool();
   const [rows] = await pool.query<RowDataPacket[]>(
     scope === "ALL"
-      ? `SELECT * FROM orders WHERE show_id = ? ORDER BY created_at DESC, order_id DESC LIMIT 100`
-      : `SELECT * FROM orders WHERE show_id = ? AND owner_id = ? ORDER BY created_at DESC, order_id DESC LIMIT 100`,
+      ? `SELECT o.*, s.currency AS show_currency
+         FROM orders o
+         JOIN shows s ON s.show_id = o.show_id
+         WHERE o.show_id = ?
+         ORDER BY o.created_at DESC, o.order_id DESC LIMIT 100`
+      : `SELECT o.*, s.currency AS show_currency
+         FROM orders o
+         JOIN shows s ON s.show_id = o.show_id
+         WHERE o.show_id = ? AND o.owner_id = ?
+         ORDER BY o.created_at DESC, o.order_id DESC LIMIT 100`,
     scope === "ALL" ? [showId] : [showId, user.id],
   );
   const items = await assembleOrders(pool, rows);
@@ -800,7 +739,10 @@ tradeRoute.get("/shows/:showId/orders/:orderId", async (c) => {
   const pool = getPool();
 
   const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT * FROM orders WHERE order_id = ? AND show_id = ?`,
+    `SELECT o.*, s.currency AS show_currency
+     FROM orders o
+     JOIN shows s ON s.show_id = o.show_id
+     WHERE o.order_id = ? AND o.show_id = ?`,
     [orderId, showId],
   );
   if (!rows.length) {
@@ -815,7 +757,7 @@ tradeRoute.get("/shows/:showId/orders/:orderId", async (c) => {
 });
 
 /**
- * 同价位区原子换座接口：校验订单状态与版本、自助换座规则、禁用状态与防孤座，并刷新自包含 `order_items` 票面快照。
+ * 同价位区原子换座接口：校验订单状态与版本、自助换座规则、禁用状态与三态防孤座，并刷新自包含 `order_items` 票面快照。
  */
 tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
   const user = requireAuth(c);
@@ -842,9 +784,9 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
   const scopeKey = `POST:/shows/${showId}/orders/${orderId}/moves:${user.id}:${idemKey}`;
   const payloadHash = sha256(JSON.stringify(body));
 
-  const updated = await withTx(async (conn: PoolConnection) => {
+  const outcome = await withTx(async (conn: PoolConnection) => {
     const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT starts_at, allow_move, prevent_singles, sale_groups_json
+      `SELECT currency, starts_at, allow_move, prevent_singles, prevent_singles_mode, sale_groups_json
        FROM shows WHERE show_id = ? FOR UPDATE`,
       [showId],
     );
@@ -859,12 +801,17 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
       if (String(idemRows[0].payload_hash) !== payloadHash) {
         throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "换座幂等键冲突");
       }
-      return parseJson<Record<string, unknown>>(idemRows[0].response_json);
+      return {
+        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        replayed: true,
+        swept: undefined as SweepExpiredLocksResult | undefined,
+      };
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const showMeta = showRows[0];
+    const currency = String(showMeta.currency || "CNY");
     if (user.role !== "admin") {
       if (!Boolean(showMeta.allow_move)) {
         throw new ApiError(422, "MOVE_NOT_ALLOWED", "本场未开启观众自助换座");
@@ -955,41 +902,42 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
       });
     }
 
-    if (Boolean(showMeta.prevent_singles)) {
+    const preventSinglesMode = resolveEffectivePreventSinglesMode(
+      showMeta.prevent_singles,
+      showMeta.prevent_singles_mode,
+    );
+    if (preventSinglesMode === "block") {
+      const targetEntityIds = new Set([toSeat.entityId]);
       const [free] = await conn.query<RowDataPacket[]>(
-        `SELECT place_id FROM inventory_places
-         WHERE show_id = ? AND kind = 'seat' AND disabled = 0 AND locked = 0 AND sold = 0 AND held = 0
+        `SELECT ip.place_id
+         FROM inventory_places ip
+         JOIN show_places sp ON sp.show_id = ip.show_id AND sp.place_id = ip.place_id
+         WHERE ip.show_id = ?
+           AND ip.kind = 'seat'
+           AND ip.disabled = 0
+           AND ip.locked = 0
+           AND ip.sold = 0
+           AND ip.held = 0
+           AND sp.entity_id IN (?)
+         ORDER BY ip.place_id ASC
          FOR UPDATE`,
-        [showId],
+        [showId, [...targetEntityIds]],
       );
       const available = new Set(
         free.map((r) => String(r.place_id)).filter((id) => !seatById.get(id)?.disabled),
       );
-      if (!fromSeat.disabled) {
+      if (!fromSeat.disabled && fromSeat.entityId === toSeat.entityId) {
         available.add(body.fromPlaceId);
       }
       const check = orphanChecker(
-        [...seatById.values()]
-          .filter((p) => {
-            const bandId = pricing.placeBandMap.get(p.placeId) ?? "";
-            return (
-              !p.disabled &&
-              available.has(p.placeId) &&
-              !whole.has(p.placeId) &&
-              !p.accessible &&
-              !p.companion &&
-              Object.keys(pricing.linksCents[bandId] ?? {}).length > 0
-            );
-          })
-          .map((p) => ({
-            id: p.placeId,
-            index: p.floorId,
-            block: p.entityId,
-            row: p.rowIndex ?? p.rowLabel ?? "",
-            col: p.columnIndex ?? NaN,
-            band: pricing.placeBandMap.get(p.placeId) ?? "",
-            aisle: p.aisleBefore,
-          })),
+        buildOrphanInput(
+          [...seatById.values()],
+          targetEntityIds,
+          available,
+          whole,
+          pricing.placeBandMap,
+          pricing.linksCents,
+        ),
       );
       if (check([body.toPlaceId])) {
         throw new ApiError(422, "ORPHAN_SEAT", "换座后会留下单个孤立空座，请换选相邻位置", {
@@ -1072,7 +1020,7 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
       `SELECT * FROM orders WHERE order_id = ?`,
       [orderId],
     );
-    const [response] = await assembleOrders(conn, updatedOrderRows);
+    const [response] = await assembleOrders(conn, updatedOrderRows, currency);
 
     await conn.query(
       `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
@@ -1080,20 +1028,23 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
       [scopeKey, payloadHash, JSON.stringify(response)],
     );
 
-    return response;
+    return { receipt: response, replayed: false, swept };
   });
 
-  publishInventoryEvent(
-    showId,
-    "SOLD",
-    Number((updated as { stockVersion?: number }).stockVersion ?? 0),
-    [body.fromPlaceId, body.toPlaceId],
-  );
-  return c.json(updated);
+  emitSweptEvent(showId, outcome.swept);
+  if (!outcome.replayed) {
+    publishInventoryEvent(
+      showId,
+      "SOLD",
+      Number((outcome.receipt as { stockVersion?: number }).stockVersion ?? 0),
+      [body.fromPlaceId, body.toPlaceId],
+    );
+  }
+  return c.json(outcome.receipt);
 });
 
 /**
- * 退票释座接口：校验订单版本后将状态流转为 REFUNDED，释放对应库存与票种配额，保留历史成交票面快照。
+ * 退票释座接口：校验订单版本后将状态流转为 `REFUNDED` 并持久化退票原因与时间，释放库存与票种配额。
  */
 tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
   const user = requireAuth(c);
@@ -1110,18 +1061,23 @@ tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
   if (!Number.isSafeInteger(body?.orderVersion) || body.orderVersion < 1) {
     throw new ApiError(422, "VALIDATION_FAILED", "orderVersion 无效");
   }
+  const refundReason =
+    typeof body.reason === "string" && body.reason.trim()
+      ? body.reason.trim().slice(0, 255)
+      : null;
 
   const scopeKey = `POST:/shows/${showId}/orders/${orderId}/refunds:${user.id}:${idemKey}`;
   const payloadHash = sha256(JSON.stringify(body));
 
-  const refunded = await withTx(async (conn) => {
+  const outcome = await withTx(async (conn) => {
     const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE`,
+      `SELECT currency FROM shows WHERE show_id = ? FOR UPDATE`,
       [showId],
     );
     if (!showRows.length) {
       throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
     }
+    const currency = String(showRows[0].currency || "CNY");
     const [idemRows] = await conn.query<RowDataPacket[]>(
       `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
       [scopeKey],
@@ -1130,10 +1086,14 @@ tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
       if (String(idemRows[0].payload_hash) !== payloadHash) {
         throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "退票幂等键冲突");
       }
-      return parseJson<Record<string, unknown>>(idemRows[0].response_json);
+      return {
+        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        replayed: true,
+        swept: undefined as SweepExpiredLocksResult | undefined,
+      };
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const [ordRows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM orders WHERE order_id = ? AND show_id = ? FOR UPDATE`,
@@ -1182,15 +1142,21 @@ tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
     const nextStockVersion = Number(verRows[0].stock_version);
 
     await conn.query(
-      `UPDATE orders SET status = 'REFUNDED', version = ?, stock_version = ? WHERE order_id = ?`,
-      [currentVer + 1, nextStockVersion, orderId],
+      `UPDATE orders
+       SET status = 'REFUNDED',
+           refund_reason = ?,
+           refunded_at = UTC_TIMESTAMP(3),
+           version = ?,
+           stock_version = ?
+       WHERE order_id = ?`,
+      [refundReason, currentVer + 1, nextStockVersion, orderId],
     );
 
     const [updatedOrderRows] = await conn.query<RowDataPacket[]>(
       `SELECT * FROM orders WHERE order_id = ?`,
       [orderId],
     );
-    const [response] = await assembleOrders(conn, updatedOrderRows);
+    const [response] = await assembleOrders(conn, updatedOrderRows, currency);
 
     await conn.query(
       `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
@@ -1198,14 +1164,17 @@ tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
       [scopeKey, payloadHash, JSON.stringify(response)],
     );
 
-    return response;
+    return { receipt: response, replayed: false, swept };
   });
 
-  publishInventoryEvent(
-    showId,
-    "RELEASED",
-    Number((refunded as { stockVersion?: number }).stockVersion ?? 0),
-    ((refunded as { items?: { placeId: string }[] }).items ?? []).map((it) => it.placeId),
-  );
-  return c.json(refunded);
+  emitSweptEvent(showId, outcome.swept);
+  if (!outcome.replayed) {
+    publishInventoryEvent(
+      showId,
+      "RELEASED",
+      Number((outcome.receipt as { stockVersion?: number }).stockVersion ?? 0),
+      ((outcome.receipt as { items?: { placeId: string }[] }).items ?? []).map((it) => it.placeId),
+    );
+  }
+  return c.json(outcome.receipt);
 });

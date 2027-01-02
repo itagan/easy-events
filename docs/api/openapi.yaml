@@ -1584,6 +1584,12 @@ components:
                 items: { type: string }
         preventSingles:
           type: boolean
+        preventSinglesMode:
+          type: string
+          enum:
+            - off
+            - warn
+            - block
         sceneMode:
           type: string
           enum:
@@ -2117,6 +2123,12 @@ components:
                     items: { type: string }
             preventSingles:
               type: boolean
+            preventSinglesMode:
+              type: string
+              enum:
+                - off
+                - warn
+                - block
             sceneMode:
               type: string
               enum:

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 import { toVenueDocument, validateVenueDocument, type Plan, type VenueDocument } from "@itagan/venue-engine";
+import { seats as expandBlockSeats } from "@itagan/venue-engine/layout";
 import { isVenueError } from "@itagan/venue-engine/scene";
 import { parseJson } from "./db";
 import { ApiError } from "./errors";
@@ -48,6 +49,8 @@ export interface WireShow {
   requireRealName?: boolean;
   saleGroups?: import("@ep/scenarios/performance").SaleGroup[];
   preventSingles?: boolean;
+  /** 三态防孤座策略（`off` 关闭 / `warn` 仅提示 / `block` 服务端强拦截） */
+  preventSinglesMode?: "off" | "warn" | "block";
   extra?: { name: string; priceCents: number };
   office?: WireOffice;
   tickets: WireTicket[];
@@ -252,6 +255,94 @@ export function extractPlaceTuples(
   return rows;
 }
 
+const BULK_CHUNK_SIZE = 1000;
+
+/**
+ * 将大规模批量插入元组按固定批次分片执行，防止万级场馆触发 MySQL `max_allowed_packet` 或占位符上限。
+ *
+ * @param conn 数据库事务连接
+ * @param sql 包含单个 `VALUES ?` 占位符的 INSERT 语句
+ * @param tuples 完整元组数组
+ * @param chunkSize 单批行数（默认 1000）
+ */
+export async function insertTuplesInChunks<T extends unknown[]>(
+  conn: PoolConnection,
+  sql: string,
+  tuples: readonly T[],
+  chunkSize = BULK_CHUNK_SIZE,
+): Promise<void> {
+  for (let i = 0; i < tuples.length; i += chunkSize) {
+    const batch = tuples.slice(i, i + chunkSize);
+    await conn.query(sql, [batch]);
+  }
+}
+
+/**
+ * 将场次级 `show_place_bands` 覆盖写回克隆后的 `Plan` 快照，
+ * 使 `GET /shows/:showId/catalog` 渲染的价位色带与服务端实际计价 100% 一致。
+ *
+ * @param plan 场次绑定的原始座位图对象（内部深拷贝关键节点，不原地污染入参）
+ * @param placeBandMap `placeId -> bandId` 场次级生效映射
+ * @returns 已同步价位区覆盖的 `Plan` 对象
+ */
+export function applyPlaceBandOverridesToPlan(
+  plan: Plan,
+  placeBandMap: ReadonlyMap<string, string>,
+): Plan {
+  if (!placeBandMap.size) return plan;
+  const doc = checkedVenueDocument(plan);
+  const blockBandByEntity = new Map<string, string>();
+  const seatBandByEntityAndId = new Map<string, Map<string, string>>();
+
+  for (const e of doc.entities) {
+    if (e.kind !== "standing") continue;
+    const assigned = placeBandMap.get(e.id);
+    if (assigned && assigned !== e.styleId) {
+      blockBandByEntity.set(e.id, assigned);
+    }
+  }
+  for (const s of doc.seats) {
+    const assigned = placeBandMap.get(s.id);
+    if (!assigned || assigned === s.styleId) continue;
+    let map = seatBandByEntityAndId.get(s.entityId);
+    if (!map) {
+      map = new Map();
+      seatBandByEntityAndId.set(s.entityId, map);
+    }
+    map.set(s.id, assigned);
+  }
+  if (!blockBandByEntity.size && !seatBandByEntityAndId.size) return plan;
+
+  const cloned = structuredClone(plan);
+  for (const area of cloned.areas ?? []) {
+    for (const blk of area.blocks ?? []) {
+      const nextStandingBand = blockBandByEntity.get(blk.id);
+      if (blk.kind === "standing" && nextStandingBand) {
+        blk.band = nextStandingBand;
+        continue;
+      }
+      const seatOverrides = seatBandByEntityAndId.get(blk.id);
+      if (!seatOverrides) continue;
+      const expanded = expandBlockSeats(blk);
+      const slotBySeatId = new Map<string, string>();
+      for (const s of expanded) {
+        slotBySeatId.set(s.id, s.key);
+      }
+      const nextOverrides = { ...(blk.overrides ?? {}) };
+      for (const [seatId, bandId] of seatOverrides.entries()) {
+        const slotKey = slotBySeatId.get(seatId);
+        if (!slotKey) continue;
+        nextOverrides[slotKey] = {
+          ...(nextOverrides[slotKey] ?? {}),
+          band: bandId,
+        };
+      }
+      blk.overrides = nextOverrides;
+    }
+  }
+  return cloned;
+}
+
 /**
  * 格式化席位的人类可读票面位置标签（如 `正厅 中区 A排 1座` 或 `正厅 摇滚站区`）。
  *
@@ -328,13 +419,14 @@ export async function savePlanDraftInTx(
   const tuples = extractPlaceTuples(plan.id, plan, doc);
   await conn.query(`DELETE FROM venue_plan_places WHERE plan_id = ?`, [plan.id]);
   if (tuples.length > 0) {
-    await conn.query(
+    await insertTuplesInChunks(
+      conn,
       `INSERT INTO venue_plan_places (
         plan_id, place_id, kind, floor_id, floor_name, entity_id, section_name, name,
         row_label, seat_label, row_index, column_index,
         aisle_before, \`accessible\`, companion, disabled, tags_json, capacity
       ) VALUES ?`,
-      [tuples],
+      tuples,
     );
   }
 
@@ -516,9 +608,9 @@ export async function materializeShowSnapshotInTx(
        series_id, city, venue_id, venue_name,
        name, currency, time_zone, starts_at,
        allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
-       order_limit, prevent_singles, extra_name, extra_price_cents,
+       order_limit, prevent_singles, prevent_singles_mode, extra_name, extra_price_cents,
        office_json, sale_groups_json, show_revision, published_layout_json, stock_version
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
      ON DUPLICATE KEY UPDATE
        plan_version = VALUES(plan_version),
        status = VALUES(status),
@@ -537,6 +629,7 @@ export async function materializeShowSnapshotInTx(
        require_real_name = VALUES(require_real_name),
        order_limit = VALUES(order_limit),
        prevent_singles = VALUES(prevent_singles),
+       prevent_singles_mode = VALUES(prevent_singles_mode),
        extra_name = VALUES(extra_name),
        extra_price_cents = VALUES(extra_price_cents),
        office_json = VALUES(office_json),
@@ -563,7 +656,8 @@ export async function materializeShowSnapshotInTx(
       show.durationMinutes ?? null,
       show.requireRealName ? 1 : 0,
       show.limit ?? null,
-      show.preventSingles ? 1 : 0,
+      show.preventSinglesMode ? (show.preventSinglesMode === "block" ? 1 : 0) : (show.preventSingles ? 1 : 0),
+      show.preventSinglesMode ?? null,
       show.extra?.name ?? null,
       show.extra?.priceCents ?? null,
       show.office ? JSON.stringify(show.office) : null,
@@ -582,13 +676,14 @@ export async function materializeShowSnapshotInTx(
   // 1. 场次交易席位快照（含 floor_name, section_name, disabled, tags_json）
   const placeRows = extractPlaceTuples(showId, map, doc);
   if (placeRows.length > 0) {
-    await conn.query(
+    await insertTuplesInChunks(
+      conn,
       `INSERT INTO show_places (
         show_id, place_id, kind, floor_id, floor_name, entity_id, section_name, name,
         row_label, seat_label, row_index, column_index,
         aisle_before, \`accessible\`, companion, disabled, tags_json, capacity
       ) VALUES ?`,
-      [placeRows],
+      placeRows,
     );
   }
 
@@ -641,9 +736,10 @@ export async function materializeShowSnapshotInTx(
     );
   }
   if (placeBandRows.length > 0) {
-    await conn.query(
+    await insertTuplesInChunks(
+      conn,
       `INSERT INTO show_place_bands (show_id, place_id, band_id) VALUES ?`,
-      [placeBandRows],
+      placeBandRows,
     );
   }
 
@@ -678,31 +774,44 @@ export async function materializeShowSnapshotInTx(
   }
 
   if (invTuples.length > 0) {
-    await conn.query(
+    await insertTuplesInChunks(
+      conn,
       `INSERT INTO inventory_places (show_id, place_id, kind, capacity, disabled)
        VALUES ?
        ON DUPLICATE KEY UPDATE
          capacity = VALUES(capacity),
          disabled = VALUES(disabled)`,
-      [invTuples],
+      invTuples,
     );
   }
 
-  // 6. 可选：按图纸标签（tags）将空闲且未禁用的指定座批量初始化为运营预留（holds）
+  // 6. 可选：按图纸标签（tags）将空闲且未禁用的指定座按原因分组批量初始化为运营预留（holds）
   if (holdTags?.length) {
     const targetTags = new Set(holdTags.map((t) => t.trim()).filter(Boolean));
     if (targetTags.size > 0) {
+      const idsByReason = new Map<string, string[]>();
       for (const s of doc.seats) {
         if (s.disabled || !s.tags?.length) continue;
         const matched = s.tags.filter((t) => targetTags.has(t));
         if (!matched.length) continue;
         const reason = `标签预留: ${matched.join(",")}`.slice(0, 64);
-        await conn.query(
-          `UPDATE inventory_places
-           SET held = 1, hold_reason = ?
-           WHERE show_id = ? AND place_id = ? AND disabled = 0 AND sold = 0 AND locked = 0 AND held = 0`,
-          [reason, showId, s.id],
-        );
+        let group = idsByReason.get(reason);
+        if (!group) {
+          group = [];
+          idsByReason.set(reason, group);
+        }
+        group.push(s.id);
+      }
+      for (const [reason, seatIds] of idsByReason.entries()) {
+        for (let i = 0; i < seatIds.length; i += BULK_CHUNK_SIZE) {
+          const batch = seatIds.slice(i, i + BULK_CHUNK_SIZE);
+          await conn.query(
+            `UPDATE inventory_places
+             SET held = 1, hold_reason = ?
+             WHERE show_id = ? AND place_id IN (?) AND disabled = 0 AND sold = 0 AND locked = 0 AND held = 0`,
+            [reason, showId, batch],
+          );
+        }
       }
     }
   }
@@ -832,7 +941,7 @@ export async function loadWireShow(
     `SELECT show_id, series_id, city, venue_id, venue_name,
             name, currency, time_zone, starts_at,
             allow_move, scene_mode, format_tag, duration_minutes, require_real_name,
-            order_limit, prevent_singles, extra_name, extra_price_cents,
+            order_limit, prevent_singles, prevent_singles_mode, extra_name, extra_price_cents,
             office_json, sale_groups_json
      FROM shows
      WHERE show_id = ?`,
@@ -843,7 +952,9 @@ export async function loadWireShow(
   const tickets = await loadShowTickets(db, showId);
   const linksCents = await loadShowLinksCents(db, showId);
   const validModes = new Set(["auto", "concert", "cinema", "general"]);
+  const validSingleModes = new Set(["off", "warn", "block"]);
   const rawMode = r.scene_mode ? String(r.scene_mode) : undefined;
+  const rawSingleMode = r.prevent_singles_mode ? String(r.prevent_singles_mode) : undefined;
   return {
     id: String(r.show_id),
     ...(r.series_id ? { seriesId: String(r.series_id) } : {}),
@@ -855,7 +966,7 @@ export async function loadWireShow(
     currency: String(r.currency),
     timeZone: String(r.time_zone),
     ...(r.starts_at ? { startsAt: new Date(r.starts_at).toISOString() } : {}),
-    ...(r.allowMove != null || r.allow_move ? { allowMove: Boolean(r.allow_move) } : {}),
+    ...(r.allow_move != null && Boolean(r.allow_move) ? { allowMove: true } : {}),
     ...(rawMode && validModes.has(rawMode)
       ? { sceneMode: rawMode as WireShow["sceneMode"] }
       : {}),
@@ -871,6 +982,9 @@ export async function loadWireShow(
       ? { office: parseJson<WireOffice>(r.office_json) }
       : {}),
     preventSingles: Boolean(r.prevent_singles),
+    ...(rawSingleMode && validSingleModes.has(rawSingleMode)
+      ? { preventSinglesMode: rawSingleMode as WireShow["preventSinglesMode"] }
+      : {}),
     ...(r.extra_name != null && r.extra_price_cents != null
       ? { extra: { name: String(r.extra_name), priceCents: Number(r.extra_price_cents) } }
       : {}),
@@ -896,7 +1010,16 @@ export async function loadShowDetail(
   const r = rows[0];
   const show = await loadWireShow(db, showId, options);
   if (!show) return null;
-  const map = parseJson<Plan>(r.published_layout_json);
+  const rawMap = parseJson<Plan>(r.published_layout_json);
+  const [bandRows] = await db.query<RowDataPacket[]>(
+    `SELECT place_id, band_id FROM show_place_bands WHERE show_id = ?`,
+    [showId],
+  );
+  const placeBandMap = new Map<string, string>();
+  for (const br of bandRows) {
+    placeBandMap.set(String(br.place_id), String(br.band_id));
+  }
+  const map = applyPlaceBandOverridesToPlan(rawMap, placeBandMap);
   return {
     showId: String(r.show_id),
     planId: String(r.plan_id),

@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS shows (
   require_real_name TINYINT(1) NOT NULL DEFAULT 0,
   order_limit INT NULL,
   prevent_singles TINYINT(1) NOT NULL DEFAULT 0,
+  prevent_singles_mode ENUM('off', 'warn', 'block') NULL,
   extra_name VARCHAR(255) NULL,
   extra_price_cents INT NULL,
   office_json JSON NULL,
@@ -187,6 +188,11 @@ CREATE TABLE IF NOT EXISTS inventory_places (
   sold INT NOT NULL DEFAULT 0,
   hold_reason VARCHAR(255) NULL,
   PRIMARY KEY (show_id, place_id),
+  CONSTRAINT chk_inv_capacity CHECK (capacity >= 0),
+  CONSTRAINT chk_inv_held CHECK (held >= 0),
+  CONSTRAINT chk_inv_locked CHECK (locked >= 0),
+  CONSTRAINT chk_inv_sold CHECK (sold >= 0),
+  CONSTRAINT chk_inv_total CHECK (held + locked + sold <= capacity),
   CONSTRAINT fk_inv_show FOREIGN KEY (show_id) REFERENCES shows(show_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -213,6 +219,8 @@ CREATE TABLE IF NOT EXISTS orders (
   lock_id VARCHAR(128) NOT NULL,
   owner_id VARCHAR(128) NOT NULL,
   status ENUM('CONFIRMED', 'REFUNDED', 'CANCELLED') NOT NULL DEFAULT 'CONFIRMED',
+  refund_reason VARCHAR(255) NULL,
+  refunded_at DATETIME(3) NULL,
   plan_version INT NOT NULL,
   show_revision INT NOT NULL,
   version INT NOT NULL DEFAULT 1,

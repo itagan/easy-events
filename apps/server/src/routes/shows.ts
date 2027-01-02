@@ -3,9 +3,9 @@ import { Hono } from "hono";
 import type { RowDataPacket } from "mysql2/promise";
 import { diffVenueDocuments, type Plan } from "@itagan/venue-engine";
 import { requireAdmin, requireAuth } from "../auth";
-import { getPool, parseJson, sweepExpiredLocks, withTx } from "../db";
+import { getPool, hasExpiredLocks, parseJson, sweepExpiredLocks, withTx } from "../db";
 import { ApiError } from "../errors";
-import { getChangedPlaceIdsSince } from "../events";
+import { getChangedPlaceIdsSince, publishInventoryEvent } from "../events";
 import { remainingTickets, ticketUsage } from "../quota";
 import {
   checkedVenueDocument,
@@ -255,7 +255,7 @@ showsRoute.put("/shows/:showId", async (c) => {
       });
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const doc = checkedVenueDocument(parseJson<Plan>(rows[0].published_layout_json));
     const groupErr = groupIssue(
@@ -290,6 +290,14 @@ showsRoute.put("/shows/:showId", async (c) => {
     const startsAtVal = startsAt && !Number.isNaN(startsAt.getTime()) ? startsAt : null;
     const nextStatus: ShowStatus = body.status ?? (String(rows[0].status) as ShowStatus);
     const nextRev = currentRev + 1;
+    const nextPreventSinglesMode = body.show.preventSinglesMode ?? null;
+    const nextPreventSinglesFlag = nextPreventSinglesMode
+      ? nextPreventSinglesMode === "block"
+        ? 1
+        : 0
+      : body.show.preventSingles
+        ? 1
+        : 0;
 
     await conn.query(
       `UPDATE shows
@@ -309,6 +317,7 @@ showsRoute.put("/shows/:showId", async (c) => {
            require_real_name = ?,
            order_limit = ?,
            prevent_singles = ?,
+           prevent_singles_mode = ?,
            extra_name = ?,
            extra_price_cents = ?,
            office_json = ?,
@@ -332,7 +341,8 @@ showsRoute.put("/shows/:showId", async (c) => {
         body.show.durationMinutes ?? null,
         body.show.requireRealName ? 1 : 0,
         body.show.limit ?? null,
-        body.show.preventSingles ? 1 : 0,
+        nextPreventSinglesFlag,
+        nextPreventSinglesMode,
         body.show.extra?.name ?? null,
         body.show.extra?.priceCents ?? null,
         body.show.office ? JSON.stringify(body.show.office) : null,
@@ -349,12 +359,24 @@ showsRoute.put("/shows/:showId", async (c) => {
       body.show.linksCents,
     );
 
+    const [verRows] = await conn.query<RowDataPacket[]>(
+      `SELECT stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
     const updated = await loadShowDetail(conn, showId);
     if (!updated) throw new ApiError(500, "INTERNAL_ERROR", "场次加载失败");
-    return updated;
+    return {
+      updated,
+      swept,
+      stockVersion: Number(verRows[0]?.stock_version ?? 0),
+    };
   });
 
-  return c.json(detail);
+  if (detail.swept.sweptCount > 0 && detail.swept.stockVersion !== undefined) {
+    publishInventoryEvent(showId, "RELEASED", detail.swept.stockVersion, detail.swept.placeIds);
+  }
+  publishInventoryEvent(showId, "RESET", detail.stockVersion, []);
+  return c.json(detail.updated);
 });
 
 /**
@@ -403,7 +425,7 @@ showsRoute.post("/shows/:showId/apply-version", async (c) => {
       });
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const { plan: nextPlan, doc: nextDoc } = await requirePlanVersion(
       conn,
@@ -499,11 +521,13 @@ showsRoute.post("/shows/:showId/apply-version", async (c) => {
           relabelled++;
           affectedSeatOrMetaIds.add(id);
         }
+        const normalizeTags = (list: readonly string[]) =>
+          [...new Set(list)].sort().join("\0");
         const nextTags = [...(next.tags ?? [])];
         const attrDiff =
           prev.accessible !== Boolean(next.accessible) ||
           prev.companion !== Boolean(next.companion) ||
-          JSON.stringify(prev.tags) !== JSON.stringify(nextTags);
+          normalizeTags(prev.tags) !== normalizeTags(nextTags);
         if (attrDiff) {
           affectedSeatOrMetaIds.add(id);
         }
@@ -636,14 +660,18 @@ showsRoute.post("/shows/:showId/apply-version", async (c) => {
 
     if (body.dryRun) {
       return {
-        canApply: conflicts.length === 0,
-        applied: false,
-        showId,
-        planId,
-        planVersion: body.planVersion,
-        showRevision: currentRev,
-        summary,
-        conflicts,
+        response: {
+          canApply: conflicts.length === 0,
+          applied: false,
+          showId,
+          planId,
+          planVersion: body.planVersion,
+          showRevision: currentRev,
+          summary,
+          conflicts,
+        },
+        swept,
+        stockVersion: undefined as number | undefined,
       };
     }
 
@@ -673,19 +701,33 @@ showsRoute.post("/shows/:showId/apply-version", async (c) => {
       holdTags: body.holdTags,
     });
 
+    const [verRows] = await conn.query<RowDataPacket[]>(
+      `SELECT stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
     return {
-      canApply: true,
-      applied: true,
-      showId,
-      planId,
-      planVersion: body.planVersion,
-      showRevision: nextRev,
-      summary,
-      conflicts: [],
+      response: {
+        canApply: true,
+        applied: true,
+        showId,
+        planId,
+        planVersion: body.planVersion,
+        showRevision: nextRev,
+        summary,
+        conflicts: [],
+      },
+      swept,
+      stockVersion: Number(verRows[0]?.stock_version ?? 0),
     };
   });
 
-  return c.json(result);
+  if (result.swept.sweptCount > 0 && result.swept.stockVersion !== undefined) {
+    publishInventoryEvent(showId, "RELEASED", result.swept.stockVersion, result.swept.placeIds);
+  }
+  if (result.response.applied && result.stockVersion !== undefined) {
+    publishInventoryEvent(showId, "RESET", result.stockVersion, []);
+  }
+  return c.json(result.response);
 });
 
 showsRoute.get("/shows/:showId/catalog", async (c) => {
@@ -712,68 +754,81 @@ showsRoute.get("/shows/:showId/inventory", async (c) => {
       ? Number(sinceRaw)
       : null;
 
-  const payload = await withTx(async (conn) => {
-    const [showRows] = await conn.query<RowDataPacket[]>(
-      `SELECT show_revision, stock_version FROM shows WHERE show_id = ? FOR UPDATE`,
-      [showId],
-    );
-    if (!showRows.length) {
-      throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
-    }
-    await sweepExpiredLocks(conn, showId);
-    const [verRows] = await conn.query<RowDataPacket[]>(
-      `SELECT show_revision, stock_version FROM shows WHERE show_id = ?`,
-      [showId],
-    );
-    const currentVersion = Number(verRows[0].stock_version);
-    const ticketRemaining = await remainingTickets(conn, showId);
-    const changedIds =
-      sinceVersion !== null
-        ? getChangedPlaceIdsSince(showId, sinceVersion, currentVersion)
-        : null;
-    const incremental = changedIds !== null;
-
-    let places: RowDataPacket[] = [];
-    if (!incremental) {
-      const [allRows] = await conn.query<RowDataPacket[]>(
-        `SELECT place_id, kind, capacity, disabled, held, locked, sold
-         FROM inventory_places
-         WHERE show_id = ?`,
+  const pool = getPool();
+  if (await hasExpiredLocks(pool, showId)) {
+    const swept = await withTx(async (conn) => {
+      const [showRows] = await conn.query<RowDataPacket[]>(
+        `SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE`,
         [showId],
       );
-      places = allRows;
-    } else if (changedIds.length > 0) {
-      const [deltaRows] = await conn.query<RowDataPacket[]>(
-        `SELECT place_id, kind, capacity, disabled, held, locked, sold
-         FROM inventory_places
-         WHERE show_id = ? AND place_id IN (?)`,
-        [showId, changedIds],
-      );
-      places = deltaRows;
+      if (!showRows.length) {
+        throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+      }
+      return sweepExpiredLocks(conn, showId);
+    });
+    if (swept.sweptCount > 0 && swept.stockVersion !== undefined) {
+      publishInventoryEvent(showId, "RELEASED", swept.stockVersion, swept.placeIds);
     }
+  }
 
-    return {
-      revision: Number(verRows[0].show_revision),
-      stockVersion: currentVersion,
-      incremental,
-      serverTime: new Date().toISOString(),
-      ticketRemaining,
-      places: places.map((p) => {
-        const cap = Number(p.capacity);
-        const disabled = Boolean(p.disabled);
-        const held = Number(p.held);
-        const locked = Number(p.locked);
-        const sold = Number(p.sold);
-        return {
-          placeId: String(p.place_id),
-          held,
-          locked,
-          sold,
-          remaining: disabled ? 0 : Math.max(0, cap - held - locked - sold),
-        };
-      }),
-    };
-  });
+  const [verRows] = await pool.query<RowDataPacket[]>(
+    `SELECT show_revision, stock_version FROM shows WHERE show_id = ?`,
+    [showId],
+  );
+  if (!verRows.length) {
+    throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+  }
+  const currentVersion = Number(verRows[0].stock_version);
+  const ticketRemaining = await remainingTickets(
+    pool as unknown as Parameters<typeof remainingTickets>[0],
+    showId,
+  );
+  const changedIds =
+    sinceVersion !== null
+      ? getChangedPlaceIdsSince(showId, sinceVersion, currentVersion)
+      : null;
+  const incremental = changedIds !== null;
+
+  let places: RowDataPacket[] = [];
+  if (!incremental) {
+    const [allRows] = await pool.query<RowDataPacket[]>(
+      `SELECT place_id, kind, capacity, disabled, held, locked, sold
+       FROM inventory_places
+       WHERE show_id = ?`,
+      [showId],
+    );
+    places = allRows;
+  } else if (changedIds.length > 0) {
+    const [deltaRows] = await pool.query<RowDataPacket[]>(
+      `SELECT place_id, kind, capacity, disabled, held, locked, sold
+       FROM inventory_places
+       WHERE show_id = ? AND place_id IN (?)`,
+      [showId, changedIds],
+    );
+    places = deltaRows;
+  }
+
+  const payload = {
+    revision: Number(verRows[0].show_revision),
+    stockVersion: currentVersion,
+    incremental,
+    serverTime: new Date().toISOString(),
+    ticketRemaining,
+    places: places.map((p) => {
+      const cap = Number(p.capacity);
+      const disabled = Boolean(p.disabled);
+      const held = Number(p.held);
+      const locked = Number(p.locked);
+      const sold = Number(p.sold);
+      return {
+        placeId: String(p.place_id),
+        held,
+        locked,
+        sold,
+        remaining: disabled ? 0 : Math.max(0, cap - held - locked - sold),
+      };
+    }),
+  };
 
   return c.json(payload);
 });
@@ -808,7 +863,7 @@ showsRoute.put("/shows/:showId/place-bands", async (c) => {
         currentRevision: currentRev,
       });
     }
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const placeIds = [...new Set(body.assignments.map((a) => String(a.placeId)))];
     const bandIds = [...new Set(body.assignments.map((a) => String(a.bandId)))];
@@ -851,10 +906,27 @@ showsRoute.put("/shows/:showId/place-bands", async (c) => {
       `UPDATE shows SET show_revision = ?, stock_version = stock_version + 1 WHERE show_id = ?`,
       [updatedRev, showId],
     );
-    return updatedRev;
+    const [verRows] = await conn.query<RowDataPacket[]>(
+      `SELECT stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
+    return {
+      updatedRev,
+      swept,
+      stockVersion: Number(verRows[0]?.stock_version ?? 0),
+    };
   });
 
-  return c.json({ showId, showRevision: nextRevision, updated: body.assignments.length });
+  if (nextRevision.swept.sweptCount > 0 && nextRevision.swept.stockVersion !== undefined) {
+    publishInventoryEvent(
+      showId,
+      "RELEASED",
+      nextRevision.swept.stockVersion,
+      nextRevision.swept.placeIds,
+    );
+  }
+  publishInventoryEvent(showId, "RESET", nextRevision.stockVersion, []);
+  return c.json({ showId, showRevision: nextRevision.updatedRev, updated: body.assignments.length });
 });
 
 /**
@@ -886,7 +958,7 @@ showsRoute.put("/shows/:showId/pricing", async (c) => {
         currentRevision: currentRev,
       });
     }
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
 
     const usage = await ticketUsage(conn, showId);
     for (const [ticketId, usedQty] of usage) {
@@ -914,9 +986,26 @@ showsRoute.put("/shows/:showId/pricing", async (c) => {
       `UPDATE shows SET show_revision = ?, stock_version = stock_version + 1 WHERE show_id = ?`,
       [updatedRev, showId],
     );
-    return updatedRev;
+    const [verRows] = await conn.query<RowDataPacket[]>(
+      `SELECT stock_version FROM shows WHERE show_id = ?`,
+      [showId],
+    );
+    return {
+      updatedRev,
+      swept,
+      stockVersion: Number(verRows[0]?.stock_version ?? 0),
+    };
   });
 
+  if (nextRevision.swept.sweptCount > 0 && nextRevision.swept.stockVersion !== undefined) {
+    publishInventoryEvent(
+      showId,
+      "RELEASED",
+      nextRevision.swept.stockVersion,
+      nextRevision.swept.placeIds,
+    );
+  }
+  publishInventoryEvent(showId, "RESET", nextRevision.stockVersion, []);
   const tickets = await loadShowTickets(getPool(), showId);
-  return c.json({ showId, showRevision: nextRevision, tickets });
+  return c.json({ showId, showRevision: nextRevision.updatedRev, tickets });
 });

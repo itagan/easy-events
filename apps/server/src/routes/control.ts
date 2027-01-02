@@ -1,33 +1,48 @@
-import { remainingTickets } from "../quota";
 import { Hono } from "hono";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import type { RowDataPacket } from "mysql2/promise";
 import { requireAdmin } from "../auth";
-import { parseJson, sweepExpiredLocks, withTx } from "../db";
+import {
+  getPool,
+  hasExpiredLocks,
+  parseJson,
+  sweepExpiredLocks,
+  withTx,
+  type SweepExpiredLocksResult,
+} from "../db";
 import { ApiError } from "../errors";
+import { publishInventoryEvent } from "../events";
+import { remainingTickets } from "../quota";
+import type { Queryable } from "../repo";
 
 export const controlRoute = new Hono();
 
+const HOLD_CHUNK_SIZE = 500;
+
 /**
- * 组装场次售控接口所需的完整库存、预留原因与锁座过期时间载荷（遵循场次快照 disabled 标记）。
+ * 组装场次售控接口所需的完整库存、预留原因与锁座过期时间载荷（遵循场次快照 `disabled` 标记）。
+ *
+ * @param db 连接池（无过期锁快路径）或事务连接（写路径）
+ * @param showId 场次唯一 ID
+ * @returns 售控载荷对象
  */
-async function buildControlPayload(conn: PoolConnection, showId: string) {
-  await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
-  await sweepExpiredLocks(conn, showId);
-  const [showRows] = await conn.query<RowDataPacket[]>(
+async function readControlPayload(db: Queryable, showId: string) {
+  const [showRows] = await db.query<RowDataPacket[]>(
     `SELECT show_revision, stock_version FROM shows WHERE show_id = ?`,
     [showId],
   );
   if (!showRows.length) {
     throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
   }
-  const ticketRemaining = await remainingTickets(conn, showId);
-  const [places] = await conn.query<RowDataPacket[]>(
+  const ticketRemaining = await remainingTickets(db as Parameters<typeof remainingTickets>[0], showId);
+  const [places] = await db.query<RowDataPacket[]>(
     `SELECT place_id, capacity, disabled, held, locked, sold, hold_reason
      FROM inventory_places WHERE show_id = ?`,
     [showId],
   );
-  const [activeLocks] = await conn.query<RowDataPacket[]>(
-    `SELECT items_json, expires_at FROM locks WHERE show_id = ? AND consumed = 0`,
+  const [activeLocks] = await db.query<RowDataPacket[]>(
+    `SELECT items_json, expires_at
+     FROM locks
+     WHERE show_id = ? AND consumed = 0 AND expires_at > UTC_TIMESTAMP(3)`,
     [showId],
   );
   const expiresAtBySeat: Record<string, string> = {};
@@ -71,10 +86,35 @@ async function buildControlPayload(conn: PoolConnection, showId: string) {
   };
 }
 
+/**
+ * 广播过期锁释放产生的 SSE 事件。
+ */
+function emitSweptEvent(showId: string, swept: SweepExpiredLocksResult): void {
+  if (swept.sweptCount > 0 && swept.stockVersion !== undefined) {
+    publishInventoryEvent(showId, "RELEASED", swept.stockVersion, swept.placeIds);
+  }
+}
+
 controlRoute.get("/shows/:showId/control", async (c) => {
   requireAdmin(c);
   const showId = c.req.param("showId");
-  const data = await withTx((conn) => buildControlPayload(conn, showId));
+  const pool = getPool();
+
+  if (await hasExpiredLocks(pool, showId)) {
+    const swept = await withTx(async (conn) => {
+      const [showRows] = await conn.query<RowDataPacket[]>(
+        "SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE",
+        [showId],
+      );
+      if (!showRows.length) {
+        throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
+      }
+      return sweepExpiredLocks(conn, showId);
+    });
+    emitSweptEvent(showId, swept);
+  }
+
+  const data = await readControlPayload(pool, showId);
   return c.json(data);
 });
 
@@ -87,12 +127,16 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
     action: "HOLD" | "RELEASE";
     reason?: string;
   };
-  if (!Array.isArray(body?.placeIds) || !body.placeIds.length) {
-    throw new ApiError(422, "VALIDATION_FAILED", "请选择要操作的座位");
+  if (
+    !Array.isArray(body?.placeIds) ||
+    !body.placeIds.length ||
+    (body.action !== "HOLD" && body.action !== "RELEASE")
+  ) {
+    throw new ApiError(422, "VALIDATION_FAILED", "请选择要操作的座位及有效动作");
   }
 
   const sorted = [...new Set(body.placeIds)].sort();
-  const data = await withTx(async (conn) => {
+  const outcome = await withTx(async (conn) => {
     const [showRows] = await conn.query<RowDataPacket[]>(
       `SELECT show_revision FROM shows WHERE show_id = ? FOR UPDATE`,
       [showId],
@@ -107,7 +151,7 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
       });
     }
 
-    await sweepExpiredLocks(conn, showId);
+    const swept = await sweepExpiredLocks(conn, showId);
     const placeholders = sorted.map(() => "?").join(",");
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT place_id, capacity, disabled, held, locked, sold
@@ -138,28 +182,47 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
             placeIds: [String(r.place_id)],
           });
         }
+      } else if (held <= 0) {
+        throw new ApiError(409, "SEAT_UNAVAILABLE", "所选座位当前非保留状态", {
+          placeIds: [String(r.place_id)],
+        });
+      }
+    }
+
+    const reason = (body.reason || "").slice(0, 255);
+    for (let i = 0; i < sorted.length; i += HOLD_CHUNK_SIZE) {
+      const batch = sorted.slice(i, i + HOLD_CHUNK_SIZE);
+      if (body.action === "HOLD") {
         await conn.query(
-          `UPDATE inventory_places SET held = held + 1, hold_reason = ? WHERE show_id = ? AND place_id = ?`,
-          [body.reason || "", showId, r.place_id],
+          `UPDATE inventory_places
+           SET held = held + 1, hold_reason = ?
+           WHERE show_id = ? AND place_id IN (?)`,
+          [reason, showId, batch],
         );
       } else {
-        if (held <= 0) {
-          throw new ApiError(409, "SEAT_UNAVAILABLE", "所选座位当前非保留状态", {
-            placeIds: [String(r.place_id)],
-          });
-        }
         await conn.query(
-          `UPDATE inventory_places SET held = GREATEST(0, held - 1), hold_reason = NULL WHERE show_id = ? AND place_id = ?`,
-          [showId, r.place_id],
+          `UPDATE inventory_places
+           SET held = GREATEST(0, held - 1), hold_reason = NULL
+           WHERE show_id = ? AND place_id IN (?)`,
+          [showId, batch],
         );
       }
     }
+
     await conn.query(
       `UPDATE shows SET stock_version = stock_version + 1 WHERE show_id = ?`,
       [showId],
     );
-    return buildControlPayload(conn, showId);
+    const payload = await readControlPayload(conn, showId);
+    return { payload, swept };
   });
 
-  return c.json(data);
+  emitSweptEvent(showId, outcome.swept);
+  publishInventoryEvent(
+    showId,
+    body.action === "HOLD" ? "LOCKED" : "RELEASED",
+    outcome.payload.inventory.stockVersion,
+    sorted,
+  );
+  return c.json(outcome.payload);
 });
