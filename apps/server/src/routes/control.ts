@@ -7,12 +7,12 @@ import {
   parseJson,
   sweepExpiredLocks,
   withTx,
-  type SweepExpiredLocksResult,
 } from "../db";
 import { ApiError } from "../errors";
 import { publishInventoryEvent } from "../events";
 import { remainingTickets } from "../quota";
 import type { Queryable } from "../repo";
+import { emitSweptLockEvent } from "../services/idempotency";
 
 export const controlRoute = new Hono();
 
@@ -86,15 +86,6 @@ async function readControlPayload(db: Queryable, showId: string) {
   };
 }
 
-/**
- * 广播过期锁释放产生的 SSE 事件。
- */
-function emitSweptEvent(showId: string, swept: SweepExpiredLocksResult): void {
-  if (swept.sweptCount > 0 && swept.stockVersion !== undefined) {
-    publishInventoryEvent(showId, "RELEASED", swept.stockVersion, swept.placeIds);
-  }
-}
-
 controlRoute.get("/shows/:showId/control", async (c) => {
   requireAdmin(c);
   const showId = c.req.param("showId");
@@ -111,7 +102,7 @@ controlRoute.get("/shows/:showId/control", async (c) => {
       }
       return sweepExpiredLocks(conn, showId);
     });
-    emitSweptEvent(showId, swept);
+    emitSweptLockEvent(showId, swept);
   }
 
   const data = await readControlPayload(pool, showId);
@@ -217,7 +208,7 @@ controlRoute.post("/shows/:showId/holds", async (c) => {
     return { payload, swept };
   });
 
-  emitSweptEvent(showId, outcome.swept);
+  emitSweptLockEvent(showId, outcome.swept);
   publishInventoryEvent(
     showId,
     body.action === "HOLD" ? "LOCKED" : "RELEASED",

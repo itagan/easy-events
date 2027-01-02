@@ -14,6 +14,11 @@ import {
   type WireShow,
 } from "../repo";
 import {
+  emitSweptLockEvent,
+  lookupIdempotencyInTx,
+  saveIdempotencyInTx,
+} from "../services/idempotency";
+import {
   assembleOrders,
   buildOrphanInput,
   resolveEffectivePreventSinglesMode,
@@ -31,15 +36,6 @@ import {
  * 绝不读取设计草稿表，零 `layout_json` 解析，并在 `order_items` 中固化自包含成交票面与价格快照。
  */
 export const tradeRoute = new Hono();
-
-/**
- * 在事务提交后广播过期锁释放事件。
- */
-function emitSweptEvent(showId: string, swept: SweepExpiredLocksResult | undefined): void {
-  if (swept && swept.sweptCount > 0 && swept.stockVersion !== undefined) {
-    publishInventoryEvent(showId, "RELEASED", swept.stockVersion, swept.placeIds);
-  }
-}
 
 tradeRoute.post("/shows/:showId/locks", async (c) => {
   const user = requireAuth(c);
@@ -74,16 +70,15 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
     if (!showRows.length) {
       throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
     }
-    const [idemRows] = await conn.query<RowDataPacket[]>(
-      `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
-      [scopeKey],
+    const cached = await lookupIdempotencyInTx(
+      conn,
+      scopeKey,
+      payloadHash,
+      "幂等键与请求内容不一致",
     );
-    if (idemRows.length) {
-      if (String(idemRows[0].payload_hash) !== payloadHash) {
-        throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "幂等键与请求内容不一致");
-      }
+    if (cached) {
       return {
-        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        receipt: cached,
         replayed: true,
         swept: undefined as SweepExpiredLocksResult | undefined,
       };
@@ -333,16 +328,12 @@ tradeRoute.post("/shows/:showId/locks", async (c) => {
       expiresAt: expiresAt.toISOString(),
     };
 
-    await conn.query(
-      `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
-       VALUES (?, ?, 201, ?)`,
-      [scopeKey, payloadHash, JSON.stringify(receipt)],
-    );
+    await saveIdempotencyInTx(conn, scopeKey, payloadHash, 201, receipt);
 
     return { receipt, replayed: false, swept };
   });
 
-  emitSweptEvent(showId, outcome.swept);
+  emitSweptLockEvent(showId, outcome.swept);
   if (!outcome.replayed) {
     publishInventoryEvent(
       showId,
@@ -381,7 +372,7 @@ tradeRoute.get("/shows/:showId/locks/:lockId", async (c) => {
         await conn.query("SELECT show_id FROM shows WHERE show_id = ? FOR UPDATE", [showId]);
         return sweepExpiredLocks(conn, showId);
       });
-      emitSweptEvent(showId, swept);
+      emitSweptLockEvent(showId, swept);
     }
     throw new ApiError(410, "LOCK_EXPIRED", "锁座已过期或已释放");
   }
@@ -497,16 +488,15 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     if (!showRows.length) {
       throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
     }
-    const [idemRows] = await conn.query<RowDataPacket[]>(
-      `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
-      [scopeKey],
+    const cached = await lookupIdempotencyInTx(
+      conn,
+      scopeKey,
+      payloadHash,
+      "订单幂等键冲突",
     );
-    if (idemRows.length) {
-      if (String(idemRows[0].payload_hash) !== payloadHash) {
-        throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "订单幂等键冲突");
-      }
+    if (cached) {
       return {
-        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        receipt: cached,
         replayed: true,
         swept: undefined as SweepExpiredLocksResult | undefined,
       };
@@ -682,16 +672,12 @@ tradeRoute.post("/shows/:showId/orders", async (c) => {
     );
     const [ord] = await assembleOrders(conn, insertedOrder, currency);
 
-    await conn.query(
-      `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
-       VALUES (?, ?, 201, ?)`,
-      [scopeKey, payloadHash, JSON.stringify(ord)],
-    );
+    await saveIdempotencyInTx(conn, scopeKey, payloadHash, 201, ord);
 
     return { receipt: ord, replayed: false, swept };
   });
 
-  emitSweptEvent(showId, outcome.swept);
+  emitSweptLockEvent(showId, outcome.swept);
   if (!outcome.replayed) {
     publishInventoryEvent(
       showId,
@@ -793,16 +779,15 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
     if (!showRows.length) {
       throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
     }
-    const [idemRows] = await conn.query<RowDataPacket[]>(
-      `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
-      [scopeKey],
+    const cached = await lookupIdempotencyInTx(
+      conn,
+      scopeKey,
+      payloadHash,
+      "换座幂等键冲突",
     );
-    if (idemRows.length) {
-      if (String(idemRows[0].payload_hash) !== payloadHash) {
-        throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "换座幂等键冲突");
-      }
+    if (cached) {
       return {
-        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        receipt: cached,
         replayed: true,
         swept: undefined as SweepExpiredLocksResult | undefined,
       };
@@ -1022,16 +1007,12 @@ tradeRoute.post("/shows/:showId/orders/:orderId/moves", async (c) => {
     );
     const [response] = await assembleOrders(conn, updatedOrderRows, currency);
 
-    await conn.query(
-      `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
-       VALUES (?, ?, 200, ?)`,
-      [scopeKey, payloadHash, JSON.stringify(response)],
-    );
+    await saveIdempotencyInTx(conn, scopeKey, payloadHash, 200, response);
 
     return { receipt: response, replayed: false, swept };
   });
 
-  emitSweptEvent(showId, outcome.swept);
+  emitSweptLockEvent(showId, outcome.swept);
   if (!outcome.replayed) {
     publishInventoryEvent(
       showId,
@@ -1078,16 +1059,15 @@ tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
       throw new ApiError(404, "NOT_FOUND", `场次 ${showId} 不存在`);
     }
     const currency = String(showRows[0].currency || "CNY");
-    const [idemRows] = await conn.query<RowDataPacket[]>(
-      `SELECT payload_hash, response_json FROM idempotency_keys WHERE scope_key = ? FOR UPDATE`,
-      [scopeKey],
+    const cached = await lookupIdempotencyInTx(
+      conn,
+      scopeKey,
+      payloadHash,
+      "退票幂等键冲突",
     );
-    if (idemRows.length) {
-      if (String(idemRows[0].payload_hash) !== payloadHash) {
-        throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "退票幂等键冲突");
-      }
+    if (cached) {
       return {
-        receipt: parseJson<Record<string, unknown>>(idemRows[0].response_json),
+        receipt: cached,
         replayed: true,
         swept: undefined as SweepExpiredLocksResult | undefined,
       };
@@ -1158,16 +1138,12 @@ tradeRoute.post("/shows/:showId/orders/:orderId/refunds", async (c) => {
     );
     const [response] = await assembleOrders(conn, updatedOrderRows, currency);
 
-    await conn.query(
-      `INSERT INTO idempotency_keys (scope_key, payload_hash, status, response_json)
-       VALUES (?, ?, 200, ?)`,
-      [scopeKey, payloadHash, JSON.stringify(response)],
-    );
+    await saveIdempotencyInTx(conn, scopeKey, payloadHash, 200, response);
 
     return { receipt: response, replayed: false, swept };
   });
 
-  emitSweptEvent(showId, outcome.swept);
+  emitSweptLockEvent(showId, outcome.swept);
   if (!outcome.replayed) {
     publishInventoryEvent(
       showId,

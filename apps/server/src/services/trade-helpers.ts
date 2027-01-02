@@ -248,6 +248,13 @@ export async function assembleOrders(
       typeof ord.show_currency === "string" && ord.show_currency
         ? ord.show_currency
         : defaultCurrency;
+    const refundReason =
+      typeof ord.refund_reason === "string" && ord.refund_reason.trim()
+        ? ord.refund_reason.trim()
+        : undefined;
+    const refundedAt = ord.refunded_at
+      ? new Date(ord.refunded_at).toISOString()
+      : undefined;
     return {
       id: oid,
       orderId: oid,
@@ -257,6 +264,8 @@ export async function assembleOrders(
       revision: Number(ord.show_revision),
       version: Number(ord.version),
       status: String(ord.status) as "CONFIRMED" | "REFUNDED" | "CANCELLED",
+      ...(refundReason ? { refundReason } : {}),
+      ...(refundedAt ? { refundedAt } : {}),
       currency,
       stockVersion: Number(ord.stock_version ?? 1),
       guestLabel: attendees?.[0]?.name || String(ord.owner_id),
