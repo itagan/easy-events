@@ -1,8 +1,18 @@
 <script setup lang="ts">
 import { ElDialog } from "element-plus";
 import "element-plus/es/components/dialog/style/css";
-defineProps<{ title: string }>();
-defineEmits(["close"]);
+
+/** 票务浮层弹窗属性 */
+defineProps<{
+  /** 弹窗标题文本 */
+  title: string;
+}>();
+
+/** 票务浮层弹窗事件 */
+defineEmits<{
+  /** 关闭弹窗事件 */
+  close: [];
+}>();
 </script>
 <template>
   <ElDialog

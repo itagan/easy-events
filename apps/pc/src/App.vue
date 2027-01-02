@@ -23,16 +23,19 @@ import "element-plus/es/components/option/style/css";
 import "element-plus/es/components/select/style/css";
 import "element-plus/es/components/slider/style/css";
 import "element-plus/es/components/switch/style/css";
-import { resolveDisabledSeatColor } from "../../../config/seat-status";
 import {
   resolveFloorEnvelopeConfig,
   type FloorEnvelopeConfig,
 } from "@ep/scenarios/envelope";
-import {
-  computeCinemaSweetSpot,
-  isCinemaScreenObject,
-} from "@ep/scenarios/performance";
 import GuideZonePanel from "./components/GuideZonePanel/GuideZonePanel.vue";
+import DrawToolPanel from "./components/DrawToolPanel/DrawToolPanel.vue";
+import MultiSelectPanel from "./components/MultiSelectPanel/MultiSelectPanel.vue";
+import SeatInspectorPanel from "./components/SeatInspectorPanel/SeatInspectorPanel.vue";
+import VenueOverviewPanel from "./components/VenueOverviewPanel/VenueOverviewPanel.vue";
+import { useCanvasContextMenu } from "./composables/useCanvasContextMenu";
+import { useGuideAndEnvelope } from "./composables/useGuideAndEnvelope";
+import { useSeatInspector } from "./composables/useSeatInspector";
+import { useSightlineActions } from "./composables/useSightlineActions";
 import { confirmAction } from "./utils/confirm";
 import {
   ref,
@@ -60,10 +63,8 @@ import {
   Check,
   Copy,
   X,
-  Accessibility,
   Armchair,
   MousePointer2,
-  Paintbrush,
   Grip,
 } from "@lucide/vue";
 import CanvasContextMenu, {
@@ -107,7 +108,6 @@ const expansions = [
   { value: "section", label: "同分区" },
   { value: "style", label: "同价位" },
 ] as const;
-import BatchNumbering from "./components/BatchNumbering/BatchNumbering.vue";
 const EditorColor = defineAsyncComponent(() => import("./components/EditorColor/EditorColor.vue"));
 const TicketStudio = defineAsyncComponent(
   () => import("./tickets/TicketStudio/TicketStudio.vue"),
@@ -115,11 +115,10 @@ const TicketStudio = defineAsyncComponent(
 import CanvasRulers from "./components/CanvasRulers/CanvasRulers.vue";
 import VenueMinimap from "./components/VenueMinimap/VenueMinimap.vue";
 import SightlinePanel from "./components/SightlinePanel/SightlinePanel.vue";
-import type { SeatOcclusionFinding } from "@ep/scenarios/sightlines";
 import { useScene } from "./scene";
 import { type Block } from "@itagan/venue-engine";
 import { seats, type Layout, layoutOf, capacity, fanMetrics, fanCenter, placeFan, rowCount, rowMode, rowIndex, rowText } from "@itagan/venue-engine/layout";
-import { local, world } from "@itagan/venue-engine/geometry";
+import { world } from "@itagan/venue-engine/geometry";
 import type { Finding } from "./tickets/preflight";
 import type { Plan } from "@itagan/venue-engine";
 import { useData, type ShowWorkspace } from "./data";
@@ -605,277 +604,20 @@ function resetOffsets() {
   ed.execute(Array.from(byBlock, ([blockId, changes]) => ({ op: "overrides", blockId, changes })));
 }
 
-/** 当前方案生效的物理禁用座位颜色 */
-const disabledSeatColor = computed(() =>
-  resolveDisabledSeatColor(
-    (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor,
-  ),
-);
-/**
- * 更新当前方案的物理禁用座位统一显示颜色。
- *
- * @param color 六位十六进制颜色值
- */
-function setDisabledSeatColor(color: string) {
-  const next = resolveDisabledSeatColor(color);
-  edit(() => {
-    (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor =
-      next;
-  });
-}
-/** 引导区绘制模式（复用 native boundary 多边形交互，但在工具栏与属性面板中与排座边界明确区分） */
-const guideZoneMode = ref(false);
-/** 待转换的新绘引导区标记（在 SDK 提交新 boundary 块时消费） */
-let guideDrawingPending = false;
-/** 判断当前选中的块是否为轻量引导区（不用于生成座位） */
-const isGuideBoundary = computed(() => {
-  const b = current.value;
-  if (!b || b.kind !== "boundary") return false;
-  return (
-    b.objectType === "guide" ||
-    b.objectType === "sweet-spot" ||
-    b.objectType === "sightline-note"
-  );
-});
-/** 切换到轻量引导区绘制模式 */
-function chooseGuideTool() {
-  guideZoneMode.value = true;
-  guideDrawingPending = true;
-  choose("boundary");
-}
-watch(tool, (next) => {
-  if (next !== "boundary") {
-    guideZoneMode.value = false;
-  }
-});
-/**
- * 将引导区边界置于当前楼层 blocks 数组最前，确保在画布中始终渲染在所有座位下方。
- *
- * @param blockId 目标边界块 ID
- */
-function moveBoundaryToBottom(blockId: string) {
-  const blocks = area.value.blocks;
-  const idx = blocks.findIndex((b) => b.id === blockId);
-  if (idx > 0) {
-    const [blk] = blocks.splice(idx, 1);
-    blocks.unshift(blk);
-  }
-}
-/** 监听 SDK 变更事件，在「引导区」模式下新绘制的 boundary 提交后自动打标为 guide 并沉底 */
-onBeforeUnmount(
-  ed.on("change", (change) => {
-    if (!guideDrawingPending || !change?.blockIds?.length) return;
-    if (change.source === "preview") return;
-    const target = area.value.blocks.find(
-      (b) =>
-        change.blockIds.includes(b.id) &&
-        b.kind === "boundary" &&
-        !b.objectType,
-    );
-    if (!target) return;
-    guideDrawingPending = false;
-    guideZoneMode.value = false;
-    const targetId = target.id;
-    queueMicrotask(() => {
-      const blk = area.value.blocks.find((b) => b.id === targetId);
-      if (!blk || blk.kind !== "boundary" || blk.objectType) return;
-      edit(() => {
-        blk.objectType = "guide";
-        if (
-          !blk.name ||
-          blk.name.startsWith("区域边界") ||
-          blk.name.startsWith("边界")
-        ) {
-          blk.name = "引导区";
-        }
-        if (!blk.color) blk.color = "#f43f5e";
-        moveBoundaryToBottom(blk.id);
-      });
-      ed.select([targetId]);
-    });
-  }),
-);
-/** 当前方案生效的楼层矢量外轮廓（大麦风）配置 */
-const floorEnvelope = computed(() =>
-  resolveFloorEnvelopeConfig(
-    (plan.value as Plan & { floorEnvelope?: Partial<FloorEnvelopeConfig> })
-      .floorEnvelope,
-  ),
-);
-/**
- * 更新当前方案的楼层矢量外轮廓配置（随场馆文档保存并导出至 H5）。
- *
- * @param patch 需要更新的字段增量
- */
-function setFloorEnvelope(patch: Partial<FloorEnvelopeConfig>) {
-  const next = resolveFloorEnvelopeConfig({
-    ...floorEnvelope.value,
-    ...patch,
-  });
-  edit(() => {
-    (plan.value as Plan & { floorEnvelope?: FloorEnvelopeConfig }).floorEnvelope =
-      next;
-  });
-}
-/** 当前楼层是否包含影院银幕物体 */
-const hasCinemaScreen = computed(() =>
-  area.value.blocks.some((b) =>
-    isCinemaScreenObject({
-      kind: b.kind,
-      name: b.name,
-      objectType: b.objectType,
-    }),
-  ),
-);
-/**
- * 将块内局部座位坐标转换为画布平面坐标。
- *
- * @param b 所属块对象
- * @param s 局部座位点
- * @returns 平面坐标（绘图单位）
- */
-function toPlanPoint(
-  b: { x: number; y: number; rotation: number; mirrored?: boolean },
-  s: { x: number; y: number },
-): { x: number; y: number } {
-  const rad = (b.rotation * Math.PI) / 180;
-  const c = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const lx = s.x * (b.mirrored ? -1 : 1);
-  return { x: b.x + lx * c - s.y * sin, y: b.y + lx * sin + s.y * c };
-}
-/**
- * 按当前楼层银幕与座位分布一键生成可自由拖顶点、增删角点的「黄金观影区」多边形（native boundary）。
- */
-function generateSweetSpotPolygon() {
-  const mpu = plan.value.metersPerUnit;
-  const floorObjects = area.value.blocks.map((b) => ({
-    id: b.id,
-    kind: b.kind,
-    name: b.name,
-    objectType: b.objectType,
-    x: b.x * mpu,
-    z: b.y * mpu,
-    w: b.w * mpu,
-    h: b.h * mpu,
-    rotation: b.rotation,
-  }));
-  const seatPts = ed.shapes.value.flatMap((o) =>
-    o.list.map((s) => {
-      const p = toPlanPoint(o.b, s);
-      return { x: p.x * mpu, z: p.y * mpu };
-    }),
-  );
-  const guide = computeCinemaSweetSpot(floorObjects, seatPts);
-  if (!guide) return;
-  const [dMin, dMax] = guide.sweetDepthRange;
-  const hw = guide.sweetHalfWidth;
-  const corner = (depth: number, lat: number) => ({
-    x:
-      (guide.screenCenter.x +
-        guide.depthAxis.x * depth +
-        guide.lateralAxis.x * lat) /
-      mpu,
-    y:
-      (guide.screenCenter.z +
-        guide.depthAxis.z * depth +
-        guide.lateralAxis.z * lat) /
-      mpu,
-  });
-  const corners = [
-    corner(dMin, -hw),
-    corner(dMin, hw),
-    corner(dMax, hw),
-    corner(dMax, -hw),
-  ];
-  const cx = corners.reduce((s, p) => s + p.x, 0) / corners.length;
-  const cy = corners.reduce((s, p) => s + p.y, 0) / corners.length;
-  const localPts = corners.map((p) => ({ x: p.x - cx, y: p.y - cy }));
-  const xs = localPts.map((p) => p.x);
-  const ys = localPts.map((p) => p.y);
-  const w = Math.max(20, Math.max(...xs) - Math.min(...xs));
-  const h = Math.max(20, Math.max(...ys) - Math.min(...ys));
-  const normalizedPolygon = localPts.map((p) => ({ x: p.x / w, y: p.y / h }));
-  const id = `sweet-spot-${area.value.id}`;
-  edit(() => {
-    const existing = area.value.blocks.find((b) => b.id === id);
-    const nextBlock = {
-      id,
-      kind: "boundary" as const,
-      name: "黄金观影区",
-      objectType: "sweet-spot",
-      color: "#f43f5e",
-      x: cx,
-      y: cy,
-      z: 0,
-      w,
-      h,
-      height: 0.1,
-      rotation: 0,
-      band: plan.value.bands[0]?.id ?? "",
-      rows: 0,
-      cols: 0,
-      gap: 0,
-      step: 0,
-      curve: 0,
-      rise: 0,
-      pitch: 0,
-      roll: 0,
-      start: 1,
-      first: 1,
-      letters: false,
-      reverse: false,
-      aisles: "",
-      overrides: {},
-      extra: 0,
-      numbering: "continuous" as const,
-      capacity: 0,
-      polygon: normalizedPolygon,
-    };
-    if (existing) {
-      Object.assign(existing, nextBlock);
-      moveBoundaryToBottom(existing.id);
-    } else {
-      area.value.blocks.unshift(nextBlock);
-    }
-  });
-  ed.select([id]);
-}
-/**
- * 切换边界块用途（通用引导区 / 黄金观影区 / 遮挡提示 / 普通分区边界）。
- *
- * @param purpose 目标用途值
- */
-function setBoundaryPurpose(purpose: string) {
-  const b = current.value;
-  if (!b || b.kind !== "boundary") return;
-  edit(() => {
-    if (purpose === "sweet-spot") {
-      b.objectType = "sweet-spot";
-      if (!b.color) b.color = "#f43f5e";
-      if (b.name.startsWith("边界") || b.name.startsWith("区域边界") || b.name === "引导区") {
-        b.name = "黄金观影区";
-      }
-      moveBoundaryToBottom(b.id);
-    } else if (purpose === "guide") {
-      b.objectType = "guide";
-      if (!b.color) b.color = "#0ea5e9";
-      if (b.name.startsWith("边界") || b.name.startsWith("区域边界")) {
-        b.name = "引导区";
-      }
-      moveBoundaryToBottom(b.id);
-    } else if (purpose === "sightline-note") {
-      b.objectType = "sightline-note";
-      if (!b.color) b.color = "#f59e0b";
-      if (b.name.startsWith("边界") || b.name.startsWith("区域边界") || b.name === "引导区") {
-        b.name = "遮挡提示区";
-      }
-      moveBoundaryToBottom(b.id);
-    } else {
-      delete b.objectType;
-    }
-  });
-}
+const {
+  disabledSeatColor,
+  setDisabledSeatColor,
+  guideZoneMode,
+  isGuideBoundary,
+  chooseGuideTool,
+  cancelGuideTool,
+  moveBoundaryToBottom,
+  floorEnvelope,
+  setFloorEnvelope,
+  hasCinemaScreen,
+  generateSweetSpotPolygon,
+  setBoundaryPurpose,
+} = useGuideAndEnvelope(ed);
 /**
  * 切换座位排布局形态（linear / arc / fan）。
  *
@@ -1109,198 +851,34 @@ const toolbarItems = buildToolbarItems(resolveToolDescriptors());
 const drawToolIds = new Set(
   resolveToolDescriptors({ groups: ["draw"] }).map((d) => d.id),
 );
-const isMac =
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
-const modKey = isMac ? "⌘" : "Ctrl+";
-const ctxMenu = ref({
-  visible: false,
-  x: 0,
-  y: 0,
-  width: 0,
-  height: 0,
+const {
+  ctxMenu,
+  ctxMenuItems,
+  closeCanvasMenu,
+  openCanvasMenu,
+  removeSelection,
+  runCanvasMenuAction,
+} = useCanvasContextMenu({
+  ed,
+  host,
+  camera,
+  pickSeat: pick,
+  focusSelection,
+  fit,
+  canOpen: () =>
+    !(
+      preview.value ||
+      busy() ||
+      pathDraft.value ||
+      tickets.value ||
+      ringOpen.value ||
+      opening.value ||
+      saving.value ||
+      help.value ||
+      manage.value ||
+      gallery.value
+    ),
 });
-/**
- * 关闭画布右键上下文菜单。
- */
-function closeCanvasMenu() {
-  if (ctxMenu.value.visible) ctxMenu.value.visible = false;
-}
-
-/**
- * 命中测试指定世界坐标下最上层的画布对象块 ID。
- *
- * @param wx 世界坐标 X
- * @param wy 世界坐标 Y
- * @returns 命中的块 ID；未命中则返回 `undefined`
- */
-function hitBlockAt(wx: number, wy: number): string | undefined {
-  const list = ed.shapes.value;
-  for (let i = list.length - 1; i >= 0; i--) {
-    const { b, w, h, cy, list: seatList } = list[i];
-    const lp = local(b, { x: wx, y: wy });
-    const halfW = (w || 0) / 2;
-    const halfH = (h || 0) / 2;
-    if (
-      Math.abs(lp.x) <= halfW + 8 &&
-      Math.abs(lp.y - (cy || 0)) <= halfH + 8
-    ) {
-      return b.id;
-    }
-    if (
-      seatList.some((s) => Math.hypot(s.x - wx, s.y - wy) <= 13)
-    ) {
-      return b.id;
-    }
-  }
-  return undefined;
-}
-/**
- * 在画布右键事件发生位置打开上下文菜单，必要时自动选中命中对象。
- *
- * @param e 鼠标右键事件
- */
-function openCanvasMenu(e: MouseEvent) {
-  if (
-    preview.value ||
-    busy() ||
-    pathDraft.value ||
-    tickets.value ||
-    ringOpen.value ||
-    opening.value ||
-    saving.value ||
-    help.value ||
-    manage.value ||
-    gallery.value
-  )
-    return;
-  const el = host.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
-  const sx = e.clientX - rect.left;
-  const sy = e.clientY - rect.top;
-  const wx = (sx - camera.value.x) / camera.value.scale;
-  const wy = (sy - camera.value.y) / camera.value.scale;
-
-  if (tool.value === "seat") {
-    const seatId = pick({
-      pointerId: 0,
-      clientX: e.clientX,
-      clientY: e.clientY,
-      button: e.button,
-      shiftKey: e.shiftKey,
-      altKey: e.altKey,
-    });
-    if (seatId && !ids.value.includes(seatId)) {
-      ed.select([seatId]);
-    } else if (!seatId) {
-      ed.select([]);
-    }
-  } else {
-    const blockId = hitBlockAt(wx, wy);
-    if (blockId) {
-      if (!ids.value.includes(blockId)) {
-        ed.select([blockId]);
-      }
-    } else {
-      ed.select([]);
-    }
-  }
-
-  ctxMenu.value = {
-    visible: true,
-    x: sx,
-    y: sy,
-    width: rect.width,
-    height: rect.height,
-  };
-}
-const ctxMenuItems = computed<ContextMenuItem[]>(() => {
-  const hasSelection = ids.value.length > 0;
-  if (hasSelection) {
-    return [
-      { id: "duplicate", label: "复制", shortcut: `${modKey}D` },
-      { id: "focus", label: "聚焦到选区", shortcut: "F" },
-      { id: "sep-1", separator: true },
-      { id: "delete", label: "删除", shortcut: "Delete", danger: true },
-    ];
-  }
-  return [
-    { id: "fit", label: "适应屏幕" },
-    {
-      id: "selectAll",
-      label: tool.value === "seat" ? "全选座位" : "全选当前楼层",
-      shortcut: `${modKey}A`,
-    },
-    { id: "sep-1", separator: true },
-    {
-      id: "undo",
-      label: "撤销",
-      shortcut: `${modKey}Z`,
-      disabled: past.value.length === 0,
-    },
-    {
-      id: "redo",
-      label: "重做",
-      shortcut: isMac ? "⇧⌘Z" : "Ctrl+Shift+Z",
-      disabled: future.value.length === 0,
-    },
-  ];
-});
-/**
- * 移除当前选中的物体或座位；选座模式下若某排块被删至 0 座，则在同一撤销记录中自动移除空排块。
- */
-function removeSelection() {
-  if (!ids.value.length) return;
-  if (tool.value !== "seat") {
-    ed.remove();
-    return;
-  }
-  const removedNames: string[] = [];
-  edit(() => {
-    const affectedBlockIds = new Set(picks.value.map((p) => p.b.id));
-    ed.patchSeats({ removed: true });
-    if (affectedBlockIds.size) {
-      const emptyIds = new Set<string>();
-      for (const b of area.value.blocks) {
-        if (b.kind !== "rows" || !affectedBlockIds.has(b.id)) continue;
-        if (seats(b).length === 0) {
-          emptyIds.add(b.id);
-          removedNames.push(b.name || BLOCK_KIND_NAMES[b.kind] || "座位排");
-        }
-      }
-      if (emptyIds.size) {
-        area.value.blocks = area.value.blocks.filter((b) => !emptyIds.has(b.id));
-      }
-    }
-    ed.select([]);
-  });
-  if (removedNames.length) {
-    const label =
-      removedNames.length === 1
-        ? `「${removedNames[0]}」`
-        : `${removedNames.length} 个排块`;
-    notify(`${label}已无座位，已自动移除（可撤销）`);
-  }
-}
-/**
- * 执行画布右键菜单选中的操作命令。
- *
- * @param id 菜单动作 ID
- */
-function runCanvasMenuAction(id: string) {
-  if (id === "duplicate") ed.duplicate();
-  else if (id === "focus") focusSelection();
-  else if (id === "delete") removeSelection();
-  else if (id === "fit") fit();
-  else if (id === "selectAll") {
-    ed.select(
-      tool.value === "seat"
-        ? ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id))
-        : area.value.blocks.map((b) => b.id),
-    );
-  } else if (id === "undo") history(false);
-  else if (id === "redo") history(true);
-}
 
 /**
  * 注册全局编辑器快捷键与离开确认监听。
@@ -1405,9 +983,31 @@ const sampleNumbers = computed(() => {
     };
   });
 });
-const removedCount = computed(() =>
-  sampleNumbers.value.reduce((sum, line) => sum + line.removed.length, 0),
-);
+const {
+  commonAccess,
+  commonNote,
+  commonDisabled,
+  commonTags,
+  commonRow,
+  removedCount,
+  quickSeatTags,
+  parseSeatTags,
+  setSeatDisabled,
+  setSeatTags,
+  toggleQuickSeatTag,
+  seatChange,
+  restoreSeats,
+} = useSeatInspector({
+  ed,
+  readInputValue: value,
+  rowBlock,
+  sampleNumbers,
+});
+const {
+  selectOccludedSeats,
+  markOccludedNotes,
+  assignOccludedBand,
+} = useSightlineActions(ed, focusSelection);
 const conflictAtSelection = computed(() => {
   const b = rowBlock.value;
   if (!b && (tool.value !== "seat" || !ids.value.length)) return;
@@ -1426,10 +1026,6 @@ function locateDuplicates() {
   ed.select(pair.ids);
   focusSelection();
 }
-const commonRow = computed(() => {
-  const labels = new Set(picks.value.map((p) => p.s.rowLabel));
-  return labels.size === 1 ? picks.value[0].s.rowLabel : "";
-});
 const activeColor = computed(
   () => plan.value.bands.find((v) => v.id === band.value)?.color,
 );
@@ -1507,56 +1103,6 @@ function fieldChange(key: string, e: Event | string) {
 }
 
 /**
- * 在画布中切换到选座工具并高亮聚焦检测出的受遮挡座位。
- *
- * @param seatIds 受遮挡座位 ID 列表
- */
-function selectOccludedSeats(seatIds: string[]) {
-  if (!seatIds.length) return;
-  choose("seat");
-  ed.select(seatIds);
-  focusSelection();
-}
-
-/**
- * 为检测出的受遮挡座位批量写入「视线受限（遮挡物名）」观众说明备注（单步可撤销）。
- *
- * @param findings 座位遮挡检测结果列表
- */
-function markOccludedNotes(findings: SeatOcclusionFinding[]) {
-  if (!findings.length) return;
-  const byBlocker = new Map<string, string[]>();
-  for (const item of findings) {
-    const note = `视线受限（${item.blockerName}遮挡）`;
-    const list = byBlocker.get(note) ?? [];
-    list.push(item.seatId);
-    byBlocker.set(note, list);
-  }
-  choose("seat");
-  edit(() => {
-    for (const [note, targetIds] of byBlocker) {
-      ed.select(targetIds);
-      ed.patchSeats({ note });
-    }
-  });
-  ed.select(findings.map((f) => f.seatId));
-  notify(`已为 ${findings.length} 个座位标记「视线受限」说明`);
-}
-
-/**
- * 将检测出的受遮挡座位批量划入指定特惠价位区（单步可撤销）。
- *
- * @param seatIds 受遮挡座位 ID 列表
- * @param bandId 目标价位区 ID
- */
-function assignOccludedBand(seatIds: string[], bandId: string) {
-  if (!seatIds.length || !bandId) return;
-  choose("seat");
-  ed.select(seatIds);
-  ed.applyBand(bandId);
-  const bandLabel = plan.value.bands.find((b) => b.id === bandId)?.name ?? "";
-  notify(`已将 ${seatIds.length} 个视线受限座位划入「${bandLabel}」`);
-}
 /**
  * 更新座位排的起始排号设置。
  *
@@ -1570,98 +1116,6 @@ function startRow(e: Event) {
     notify("起始排号无效，请按当前排号类型填写");
   else edit(() => (b.start = n));
   (e.target as HTMLInputElement).value = rowText(mode, b.start);
-}
-const commonAccess = computed(() => {
-  const values = new Set(
-    picks.value.map(({ s }) =>
-      s.companion ? "陪同座位" : s.accessible ? "轮椅位" : "无",
-    ),
-  );
-  return values.size === 1 ? [...values][0] : "";
-});
-const commonNote = computed(() =>
-  new Set(picks.value.map((p) => p.s.note)).size === 1
-    ? picks.value[0].s.note
-    : null,
-);
-/** 当前选中座位的统一物理禁用状态（混合时为 null） */
-const commonDisabled = computed<boolean | null>(() => {
-  if (!picks.value.length) return false;
-  const values = new Set(picks.value.map(({ s }) => Boolean(s.disabled)));
-  return values.size === 1 ? [...values][0] : null;
-});
-/** 当前选中座位的统一自定义标签文本（混合时为 null） */
-const commonTags = computed<string | null>(() => {
-  if (!picks.value.length) return "";
-  const values = new Set(
-    picks.value.map(({ s }) => (s.tags ?? []).join("，")),
-  );
-  return values.size === 1 ? [...values][0] : null;
-});
-/** 快捷座位状态标签预设 */
-const quickSeatTags = ["损坏", "维修", "遮挡", "预留设备"];
-/**
- * 解析并去重用户输入的座位标签字符串（按中英文逗号、空格或换行分隔，保持输入顺序）。
- *
- * @param raw 原始标签文本
- * @returns 去重且非空白的标签数组
- */
-function parseSeatTags(raw: string): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const part of raw.split(/[,，\s]+/)) {
-    const t = part.trim();
-    if (!t || seen.has(t)) continue;
-    seen.add(t);
-    result.push(t);
-  }
-  return result;
-}
-/**
- * 更新选中座位的物理禁用状态（保留原有覆盖字段与撤销历史）。
- *
- * @param disabled 是否禁用
- */
-function setSeatDisabled(disabled: boolean) {
-  edit(() => ed.patchSeats({ disabled }));
-}
-/**
- * 更新选中座位的自定义状态标签。
- *
- * @param raw 标签字符串或输入事件
- */
-function setSeatTags(raw: Event | string) {
-  const text = typeof raw === "string" ? raw : value(raw);
-  const tags = parseSeatTags(text);
-  edit(() => ed.patchSeats({ tags }));
-}
-/**
- * 快捷切换某个预设标签在当前选中座位上的挂载状态。
- *
- * @param tag 预设标签名
- */
-function toggleQuickSeatTag(tag: string) {
-  const currentTags = commonTags.value ? parseSeatTags(commonTags.value) : [];
-  const next = currentTags.includes(tag)
-    ? currentTags.filter((t) => t !== tag)
-    : [...currentTags, tag];
-  edit(() => ed.patchSeats({ tags: next }));
-}
-/**
- * 处理单个或多个选中座位的属性变更。
- *
- * @param key 座位属性字段名
- * @param e 输入事件或新值
- */
-function seatChange(key: string, e: Event | string) {
-  const v = (typeof e === "string" ? e : value(e)).trim();
-  edit(() =>
-    ed.patchSeats(
-      key === "access"
-        ? { accessible: v === "轮椅位", companion: v === "陪同座位" }
-        : { [key]: v },
-    ),
-  );
 }
 /**
  * 更新当前座位排的编号规则参数。
@@ -1794,25 +1248,6 @@ function changeTier(key: "rows" | "rise", v: number | null | undefined) {
 function setElevation(v: number | null | undefined) {
   if (typeof v === "number" && Number.isFinite(v))
     edit(() => (area.value.elevation = v));
-}
-/**
- * 恢复指定键或全部被移除/覆盖的座位为默认状态。
- *
- * @param key 可选的单个座位覆写键
- */
-function restoreSeats(key?: string) {
-  const b = rowBlock.value;
-  if (!b) return;
-  const changes: Record<string, Block["overrides"][string] | null> = {};
-  for (const line of sampleNumbers.value) {
-    for (const slot of line.removed) {
-      if (key && slot.key !== key) continue;
-      const meta = { ...b.overrides[slot.key] };
-      delete meta.removed;
-      changes[slot.key] = Object.keys(meta).length ? meta : null;
-    }
-  }
-  ed.execute([{ op: "overrides", blockId: b.id, changes }]);
 }
 </script>
 <template>
@@ -1974,7 +1409,7 @@ function restoreSeats(key?: string) {
         :active-tool="tool"
         :guide-mode="guideZoneMode"
         :space-pressed="space"
-        @choose="(t) => { guideZoneMode = false; guideDrawingPending = false; choose(t as Parameters<typeof choose>[0]); }"
+        @choose="(t) => { cancelGuideTool(); choose(t as Parameters<typeof choose>[0]); }"
         @choose-guide="chooseGuideTool"
         @open-ring="ringOpen = true"
         @open-settings="settings = true"
@@ -2157,36 +1592,17 @@ function restoreSeats(key?: string) {
             >定位重复座位</ElButton
           >
         </ElAlert>
-        <section v-if="pathDraft">
-          <h3>
-            多点曲线<span class="space" />{{ pathDraft.points.length }} 点 ·
-            {{ pathResult.dots.length }} 座
-          </h3>
-          <p>单击加点，拖动白点调形，右键删除点。回车完成，Esc 取消。</p>
-          <p v-if="pathDraft.block">编辑时保留座数和编号，沿新曲线均分座距。</p>
-          <label v-else
-            >目标座距<ElInputNumber
-              v-model="pathDraft.gap"
-              :min="16"
-              :max="200"
-              :precision="0"
-              :value-on-clear="pathDraft.gap"
-              controls-position="right"
-              aria-label="目标座距"
-          /></label>
-          <p v-if="pathResult.error">{{ pathResult.error }}</p>
-          <div class="actions">
-            <button class="outline" @click="pathDraft = undefined">
-              取消绘制</button
-            ><button
-              class="primary"
-              :disabled="!!pathResult.error"
-              @click="pathEditor.finish"
-            >
-              完成曲线
-            </button>
-          </div>
-        </section>
+        <DrawToolPanel
+          v-if="pathDraft"
+          part="path"
+          :path-draft="pathDraft"
+          :path-dot-count="pathResult.dots.length"
+          :path-error="pathResult.error"
+          :meters-per-unit="plan.metersPerUnit"
+          @update:path-gap="(gap) => pathDraft && (pathDraft.gap = gap)"
+          @cancel-path="pathDraft = undefined"
+          @finish-path="pathEditor.finish"
+        />
         <section v-else-if="rowBlock?.path">
           <button class="outline wide" @click="beginPath(rowBlock)">
             编辑控制点
@@ -2453,127 +1869,49 @@ function restoreSeats(key?: string) {
             >
           </div>
         </section>
-        <section v-if="tool === 'measure'" class="measure-panel">
-          <h3>
-            <MoveHorizontal />两点测距<span class="space" /><button
-              title="退出测距"
-              @click="choose()"
-            >
-              <X />
-            </button>
-          </h3>
-          <strong>{{
-            measurement ? measurement.meters.toFixed(3) + " m" : "请选择起点"
-          }}</strong>
-          <p v-if="measurement">
-            横向
-            {{
-              (
-                Math.abs(measurement.to.x - measurement.from.x) *
-                plan.metersPerUnit
-              ).toFixed(3)
-            }}
-            m　纵向
-            {{
-              (
-                Math.abs(measurement.to.y - measurement.from.y) *
-                plan.metersPerUnit
-              ).toFixed(3)
-            }}
-            m
-          </p>
-          <p>
-            {{
-              measurement?.done
-                ? "点击画布开始下一次测量。"
-                : "点击两点或拖动鼠标，按住 Shift 可水平或垂直测量。"
-            }}
-          </p>
-          <p>按图纸比例换算，仅供布局参考，不计入保存和撤销。</p>
-        </section>
-        <section v-else-if="tool === 'boundary' && !current && guideZoneMode" data-testid="guide-tool-panel">
-          <h3><Scan />引导参考区</h3>
-          <p>
-            单击添加角点，点首点或回车闭合，也可拖出矩形。用于绘制黄金观影区、VIP 体验区、遮挡提示等纯视觉引导轮廓，不生成或修改座位。
-          </p>
-          <button
-            v-if="hasCinemaScreen"
-            type="button"
-            class="outline wide"
-            data-testid="btn-generate-sweet-spot"
-            @click="generateSweetSpotPolygon"
-          >
-            按银幕生成黄金观影区
-          </button>
-        </section>
-        <section v-else-if="tool === 'boundary' && !current">
-          <h3><Scan />分区边界</h3>
-          <p>
-            单击添加角点，点首点或回车闭合，也可拖出矩形。用于框选内部座位、统一改价位、智能填充与联动排座。
-          </p>
-        </section>
-        <section v-else-if="tool === 'brush'">
-          <h3><Paintbrush />连续刷区</h3>
-          <div class="segments">
-            <button
-              v-for="r in ranges"
-              :key="r.value"
-              :class="{ active: brush === r.value }"
-              @click="brush = r.value"
-            >
-              {{ r.label }}
-            </button>
-          </div>
-          <p>悬停预览范围，按住拖动上色。Alt 点击取色，每笔可撤销。</p>
-        </section>
-        <section v-else-if="tool === 'seat'" class="seat-panel">
-          <h3>
-            <Armchair />编辑座位<span class="space" /><button @click="choose()">
-              <X />
-            </button>
-          </h3>
-          <div class="segments">
-            <button :class="{ active: !seatMove }" @click="seatMove = false">
-              框选座位
-            </button>
-            <button :class="{ active: seatMove }" @click="seatMove = true">
-              拖动座位
-            </button>
-          </div>
-          <p v-if="seatMove" class="seat-hint">
-            拖动选区微调位置，Shift
-            限制方向。与其他座位或设施重叠时保留上一个有效位置。
-          </p>
-          <button
-            class="outline wide seat-reset"
-            v-if="picks.some((o) => o.b.overrides[o.s.key]?.offset)"
-            @click="resetOffsets"
-          >
-            恢复座位原位
-          </button>
-          <div class="seat-summary">
-            <strong>已选 {{ picks.length }} 个座位</strong>
-            <p class="seat-meta">
-              {{ area.name }} ·
-              {{ picks.length ? selectedName : "点击或框选座位" }}
-            </p>
-            <p v-if="picks.length === 1" class="seat-meta">
-              {{ picks[0].b.section || picks[0].b.name }} ·
-              {{ picks[0].s.row ? picks[0].s.row + " 排" : "" }}
-              {{ picks[0].s.num }} 座
-            </p>
-          </div>
-          <div v-if="picks.length" class="pair seat-actions">
-            <button
-              v-for="scope in expansions"
-              :key="scope.value"
-              class="outline"
-              @click="ed.expandSeats(scope.value)"
-            >
-              选中{{ scope.label }}
-            </button>
-          </div>
-        </section>
+        <DrawToolPanel
+          v-if="tool === 'measure'"
+          part="measure"
+          :measurement="measurement"
+          :meters-per-unit="plan.metersPerUnit"
+          @exit-measure="choose()"
+        />
+        <DrawToolPanel
+          v-else-if="tool === 'boundary' && !current"
+          part="boundary"
+          :guide-zone-mode="guideZoneMode"
+          :has-cinema-screen="hasCinemaScreen"
+          :meters-per-unit="plan.metersPerUnit"
+          @generate-sweet-spot="generateSweetSpotPolygon"
+        />
+        <DrawToolPanel
+          v-else-if="tool === 'brush'"
+          part="brush"
+          :ranges="ranges"
+          :brush="brush"
+          :meters-per-unit="plan.metersPerUnit"
+          @update:brush="(v) => (brush = v)"
+        />
+        <SeatInspectorPanel
+          v-else-if="tool === 'seat'"
+          part="controls"
+          :area-name="area.name"
+          :seat-move="seatMove"
+          :picks="picks"
+          :selected-name="selectedName"
+          :expansions="expansions"
+          :common-row="commonRow"
+          :common-access="commonAccess"
+          :common-disabled="commonDisabled"
+          :common-tags="commonTags"
+          :common-note="commonNote"
+          :quick-seat-tags="quickSeatTags"
+          :parse-seat-tags="parseSeatTags"
+          @close="choose()"
+          @update:seat-move="(v) => (seatMove = v)"
+          @reset-offsets="resetOffsets"
+          @expand-seats="(scope) => ed.expandSeats(scope)"
+        />
         <section v-else-if="isGuideBoundary && current">
           <GuideZonePanel
             :block="current"
@@ -2939,116 +2277,44 @@ function restoreSeats(key?: string) {
               @change="setColor(current, $event)"
           /></label>
         </section>
-        <section v-else-if="selected.length">
-          <h3>已选 {{ selected.length }} 个物体</h3>
-          <div v-if="tierSelection" class="join-stand">
-            <strong>整层设置</strong>
-            <ElSelect
-              aria-label="切换楼座"
-              data-testid="tier-level-select"
-              :model-value="index"
-              style="width: 100%"
-              @change="(v: number) => jumpTier(v)"
-            >
-              <ElOption
-                v-for="{ a, i } in tierLevels"
-                :key="a.id"
-                :value="i"
-                :label="`${a.name} · ${a.elevation} m`"
-              />
-            </ElSelect>
-            <label
-              >本层标高 (m)<ElInputNumber
-                controls-position="right"
-                :step="0.1"
-                :model-value="area.elevation"
-                style="width: 100%"
-                @change="setElevation"
-            /></label>
-            <label
-              >整层排数<ElInputNumber
-                controls-position="right"
-                :min="1"
-                :max="100"
-                placeholder="混合"
-                :model-value="tierNumber('rows') === '' ? undefined : Number(tierNumber('rows'))"
-                style="width: 100%"
-                @change="(v) => changeTier('rows', v)"
-            /></label>
-            <label
-              >整层逐排升高 (m)<ElInputNumber
-                controls-position="right"
-                :step="0.01"
-                :min="0"
-                :max="10"
-                placeholder="混合"
-                :model-value="tierNumber('rise') === '' ? undefined : Number(tierNumber('rise'))"
-                style="width: 100%"
-                @change="(v) => changeTier('rise', v)"
-            /></label>
-            <p>调整排数时固定首排。下方价位区可应用到本层整圈。</p>
-          </div>
-          <p v-if="ed.ringSelection.value">
-            拖动绿色控制点同步调整内径和排数，空心点旋转整组。点击空白处退出多选。
-          </p>
-          <div v-else-if="!tierSelection" class="align-grid">
-            <ElButton
-              v-for="[axis, edge, name] in alignment"
-              :key="name"
-              @click="ed.align(axis, edge)"
-              >{{ name }}</ElButton
-            >
-          </div>
-          <button
-            v-if="selected.length === 2 && selected.every((b) => b.rowWidths)"
-            class="outline wide restore"
-            @click="replaceRows()"
-          >
-            重新合并看台
-          </button>
-          <template
-            v-if="selected.length === 2 && selected.every(canSplitGrid)"
-          >
-            <div class="actions">
-              <button class="outline" @click="replaceRows()">合并排块</button>
-              <button class="outline" @click="replaceRows(undefined, true)">
-                靠拢合并
-              </button>
-            </div>
-            <p>
-              合并要求座号相连、行列对齐。靠拢合并会移动后段，沿用前段分区和起始号，留一条过道。两种操作都会重建后段座位
-              ID。
-            </p>
-          </template>
-          <BatchNumbering
-            v-if="selected.filter((b) => b.kind === 'rows').length > 1"
-            :editor="ed"
-          />
-        </section>
-        <section v-else-if="tool !== 'rows'">
-          <h3><Layers />区域属性</h3>
-          <label>区域名称</label
-          ><input
-            class="field"
-            aria-label="区域名称"
-            :value="area.name"
-            @change="textChange(area, $event)"
-            maxlength="24"
-          />
-          <label>楼层标高 (m)</label>
-          <ElInputNumber
-            controls-position="right"
-            :step="0.1"
-            aria-label="楼层标高 (m)"
-            :model-value="area.elevation"
-            style="width: 100%"
-            @change="setElevation"
-          />
-          <div class="metric">
-            <span>区域座位数</span
-            ><strong>{{ stats.areas[index] }} <small>座</small></strong>
-          </div>
-        </section>
+        <MultiSelectPanel
+          v-else-if="selected.length"
+          :ed="ed"
+          :selected="selected"
+          :area-index="index"
+          :area-elevation="area.elevation"
+          :tier-selection="tierSelection"
+          :tier-levels="tierLevels"
+          :tier-rows="tierNumber('rows')"
+          :tier-rise="tierNumber('rise')"
+          :ring-selection="ed.ringSelection.value"
+          :alignment="alignment"
+          :can-split-grid="canSplitGrid"
+          @jump-tier="jumpTier"
+          @set-elevation="setElevation"
+          @change-tier="changeTier"
+          @align="(axis, edge) => ed.align(axis, edge)"
+          @merge-rows="(reflow) => replaceRows(undefined, reflow)"
+        />
+        <VenueOverviewPanel
+          v-else-if="tool !== 'rows'"
+          part="area"
+          :area-name="area.name"
+          :area-elevation="area.elevation"
+          :area-seat-count="stats.areas[index]"
+          :tool="tool"
+          :selected-ids-count="ids.length"
+          :bands="plan.bands"
+          :band-counts="stats.counts"
+          :active-band="activeBand"
+          :default-band="band"
+          :default-name="defaultName"
+          :quick-bands="quickBands"
+          :manage-open="manage"
+          :can-drop-band="(id) => ed.canDropBand(id)"
+          @change-area-name="textChange(area, $event)"
+          @set-elevation="setElevation"
+        />
         <SightlinePanel
           :key="`sightline-${plan.id}-${index}`"
           :plan="plan"
@@ -3077,182 +2343,56 @@ function restoreSeats(key?: string) {
             />
           </ElSelect>
         </section>
-        <section
+        <VenueOverviewPanel
           v-if="!selected.length || anySeats"
-          :class="{ compact: !!ids.length }"
-        >
-          <h3>
-            <Palette />{{ ids.length ? "指定价位区" : "价位区"
-            }}<span class="space" /><small v-if="!ids.length">全场分布</small>
-          </h3>
-          <div v-if="!ids.length" class="distribution">
-            <span
-              v-for="b in plan.bands"
-              :key="b.id"
-              :style="{ flex: stats.counts[b.id] || 0, background: b.color }"
-            />
-          </div>
-          <div class="bands" v-if="tool !== 'brush' && !quickBands">
-            <button
-              v-for="b in plan.bands"
-              :key="b.id"
-              :class="{ chosen: b.id === activeBand }"
-              @click="ed.applyBand(b.id)"
-            >
-              <b :style="{ background: b.color }" />{{ b.name
-              }}<span class="space" /><span>{{ stats.counts[b.id] || 0 }}</span
-              ><Check v-if="b.id === activeBand" /><span class="blank" v-else />
-            </button>
-          </div>
-          <div class="ink-list" v-else>
-            <div
-              v-for="b in plan.bands"
-              :key="b.id"
-              :class="{ chosen: band === b.id }"
-              @click="
-                band = b.id;
-                brushCount = 0;
-              "
-            >
-              <EditorColor
-                :label="b.name + '颜色'"
-                :color="b.color"
-                @change="setColor(b, $event)"
-              />
-              <input
-                class="ink-name"
-                :value="b.name"
-                :aria-label="b.name + '名称'"
-                maxlength="16"
-                @change="editBand(b, $event)"
-              />
-              <button
-                :aria-label="(quickBands ? '默认价位 ' : '刷区 ') + b.name"
-                :title="'使用' + b.name"
-              >
-                {{ stats.counts[b.id] || 0 }}<Check v-if="b.id === band" /><span
-                  class="blank"
-                  v-else
-                />
-              </button>
-              <button
-                v-if="quickBands"
-                class="remove-band"
-                :disabled="!ed.canDropBand(b.id)"
-                :aria-label="'删除价位区 ' + b.name"
-                :title="
-                  ed.canDropBand(b.id)
-                    ? '删除价位区'
-                    : '保留最后一个或仍有关联的价位区'
-                "
-                @click.stop="ed.dropBand(b.id)"
-              >
-                <Trash2 />
-              </button>
-            </div>
-            <button class="outline wide" v-if="!manage" @click="ed.addBand('价位区')">
-              <Plus />添加价位区
-            </button>
-          </div>
-          <button class="outline wide" @click="manage = true">
-            <Palette />管理价位区
-          </button>
-          <p v-if="!ids.length && tool !== 'seat' && tool !== 'brush'">
-            新建座位默认归入「{{ defaultName }}」。切换到选座工具可批量调整。
-          </p>
-        </section>
-        <section v-if="tool === 'seat' && picks.length">
-          <h3><Accessibility />座位属性</h3>
-          <label>{{ picks.length === 1 ? "单座行标签" : "批量行标签" }}</label>
-          <input
-            class="field"
-            :aria-label="picks.length === 1 ? '单座行标签' : '批量行标签'"
-            maxlength="10"
-            :value="commonRow"
-            :placeholder="
-              picks.length === 1
-                ? '自动 · ' + (picks[0].s.autoRow || '无')
-                : '输入统一标签，留空使用自动排号'
-            "
-            @change="seatChange('rowLabel', $event)"
-          />
-          <button
-            v-if="picks.some((p) => p.s.rowLabel)"
-            class="outline wide restore"
-            @click="edit(() => ed.patchSeats({ rowLabel: '' }))"
-          >
-            恢复自动排号
-          </button>
-          <label>座位类型</label>
-          <ElSelect
-            aria-label="座位类型"
-            data-testid="seat-access-select"
-            :model-value="commonAccess"
-            placeholder="多种类型"
-            style="width: 100%"
-            @change="(v: string) => seatChange('access', v)"
-          >
-            <ElOption value="无" label="无" />
-            <ElOption value="轮椅位" label="轮椅位" />
-            <ElOption value="陪同座位" label="陪同座位" />
-          </ElSelect>
-          <label>物理状态</label>
-          <div class="segments" data-testid="seat-disabled-segments">
-            <button
-              :class="{ active: commonDisabled === false }"
-              @click="setSeatDisabled(false)"
-            >
-              正常可用
-            </button>
-            <button
-              :class="{ active: commonDisabled === true }"
-              @click="setSeatDisabled(true)"
-            >
-              物理禁用
-            </button>
-          </div>
-          <label>状态标签（逗号分隔）</label>
-          <input
-            class="field"
-            aria-label="座位标签"
-            data-testid="seat-tags-input"
-            maxlength="80"
-            :value="commonTags ?? ''"
-            :placeholder="
-              commonTags === null
-                ? '多种标签，输入后统一替换'
-                : '例如：损坏, 维修'
-            "
-            @change="setSeatTags($event)"
-          />
-          <div class="segments" style="margin-top: 6px; flex-wrap: wrap">
-            <button
-              v-for="tag in quickSeatTags"
-              :key="tag"
-              :class="{
-                active:
-                  commonTags !== null &&
-                  parseSeatTags(commonTags).includes(tag),
-              }"
-              @click="toggleQuickSeatTag(tag)"
-            >
-              {{ tag }}
-            </button>
-          </div>
-          <label>向观众显示的说明</label
-          ><input
-            class="field"
-            aria-label="座位说明"
-            maxlength="120"
-            :value="commonNote || ''"
-            :placeholder="
-              commonNote === null
-                ? '多种说明，输入后统一替换'
-                : '例如：侧面视角，部分遮挡'
-            "
-            @change="seatChange('note', $event)"
-          />
-        </section>
+          part="bands"
+          :area-name="area.name"
+          :area-elevation="area.elevation"
+          :area-seat-count="stats.areas[index]"
+          :tool="tool"
+          :selected-ids-count="ids.length"
+          :bands="plan.bands"
+          :band-counts="stats.counts"
+          :active-band="activeBand"
+          :default-band="band"
+          :default-name="defaultName"
+          :quick-bands="quickBands"
+          :manage-open="manage"
+          :can-drop-band="(id) => ed.canDropBand(id)"
+          @apply-band="(id) => ed.applyBand(id)"
+          @select-default-band="
+            (id) => {
+              band = id;
+              brushCount = 0;
+            }
+          "
+          @set-band-color="setColor"
+          @edit-band-name="editBand"
+          @drop-band="(id) => ed.dropBand(id)"
+          @add-band="ed.addBand('价位区')"
+          @open-manage="manage = true"
+        />
+        <SeatInspectorPanel
+          v-if="tool === 'seat' && picks.length"
+          part="attributes"
+          :area-name="area.name"
+          :seat-move="seatMove"
+          :picks="picks"
+          :selected-name="selectedName"
+          :expansions="expansions"
+          :common-row="commonRow"
+          :common-access="commonAccess"
+          :common-disabled="commonDisabled"
+          :common-tags="commonTags"
+          :common-note="commonNote"
+          :quick-seat-tags="quickSeatTags"
+          :parse-seat-tags="parseSeatTags"
+          @reset-row-label="edit(() => ed.patchSeats({ rowLabel: '' }))"
+          @seat-change="seatChange"
+          @set-disabled="setSeatDisabled"
+          @set-tags="setSeatTags"
+          @toggle-tag="toggleQuickSeatTag"
+        />
         <section class="actions" v-if="(selected.length || tool === 'seat') && !isGuideBoundary">
           <button
             v-if="selected.length"

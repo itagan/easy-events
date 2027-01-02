@@ -31,7 +31,7 @@ import {
   money,
 } from "../sales";
 
-import Sheet from "../Sheet.vue";
+import Sheet from "../SheetDialog/SheetDialog.vue";
 import Orders from "../Orders/Orders.vue";
 import PriceSheet from "./components/PriceSheet/PriceSheet.vue";
 import BuyerSeatList from "./components/BuyerSeatList/BuyerSeatList.vue";

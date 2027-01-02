@@ -6,7 +6,7 @@ import "element-plus/es/components/select/style/css";
 import { useData } from "../../data";
 const remote = useData().mode === "http";
 import { computed, ref } from "vue";
-import Sheet from "../Sheet.vue";
+import Sheet from "../SheetDialog/SheetDialog.vue";
 import type { SeatMove } from "../../data";
 import { type Stock, type Binding, usage, canMove } from "../stock";
 import { inventory, money, type Place } from "../sales";

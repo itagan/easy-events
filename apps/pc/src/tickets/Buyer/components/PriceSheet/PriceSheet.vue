@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Sheet from "../../../Sheet.vue";
+import Sheet from "../../../SheetDialog/SheetDialog.vue";
 import type { PriceSheetEmits, PriceSheetProps } from "./type";
 
 /** 组件外部传入属性 */
