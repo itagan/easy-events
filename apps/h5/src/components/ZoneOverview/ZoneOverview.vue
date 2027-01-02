@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { isCustomEntityKind } from "@itagan/venue-engine/scene";
-import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
+import type { VenueDocument } from "@itagan/venue-engine";
 import type { ZoneSummary } from "../../domain/places";
 import type { PlaceInventory } from "../../domain/cart";
 import { formatCents, minBandCents, type ShowConfig } from "../../domain/pricing";
+import { projectOverviewShapes } from "./projection";
 
 const props = defineProps<{
   document?: VenueDocument | null;
@@ -151,73 +151,14 @@ function shortLabel(name: string): string {
   return name.replace(/^内场\s*/, "").replace(/\s*区$/, "").slice(0, 6);
 }
 
-interface DynamicShape {
-  entity: VenueEntity;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotation: number;
-  label: string;
-  isStage: boolean;
-  zone?: ZoneSummary;
-}
-
-const dynamicMap = computed(() => {
-  const entities = (props.document?.entities ?? []).filter(
-    (e) =>
-      (e.kind === "stage" ||
-        e.kind === "standing" ||
-        e.kind === "rows" ||
-        e.kind === "table" ||
-        isCustomEntityKind(e.kind) ||
-        zoneById.value.has(e.id)) &&
-      (svgFloorId.value === "all" || e.floorId === svgFloorId.value),
-  );
-  if (entities.length === 0) {
-    return { viewBox: "0 0 360 220", shapes: [] as DynamicShape[], fontSize: 10 };
-  }
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  const rawShapes: DynamicShape[] = entities.map((e) => {
-    const cx = e.position.x;
-    const cy = e.position.z;
-    const w = Math.max(e.width || 1.2, 0.8);
-    const h = Math.max(e.depth || 0.8, 0.6);
-    const rad = (e.rotation * Math.PI) / 180;
-    const cos = Math.abs(Math.cos(rad));
-    const sin = Math.abs(Math.sin(rad));
-    const bw = w * cos + h * sin;
-    const bh = w * sin + h * cos;
-    minX = Math.min(minX, cx - bw / 2);
-    maxX = Math.max(maxX, cx + bw / 2);
-    minY = Math.min(minY, cy - bh / 2);
-    maxY = Math.max(maxY, cy + bh / 2);
-    return {
-      entity: e,
-      x: cx,
-      y: cy,
-      w,
-      h,
-      rotation: e.rotation,
-      label: shortLabel(e.name || ""),
-      isStage: e.kind === "stage" || (isCustomEntityKind(e.kind) && e.kind.includes("stage")),
-      zone: zoneById.value.get(e.id),
-    };
-  });
-
-  const spanX = Math.max(maxX - minX, 4);
-  const spanY = Math.max(maxY - minY, 3);
-  const padX = spanX * 0.07;
-  const padY = spanY * 0.09;
-  const viewBox = `${(minX - padX).toFixed(2)} ${(minY - padY).toFixed(2)} ${(spanX + padX * 2).toFixed(2)} ${(spanY + padY * 2).toFixed(2)}`;
-  const fontSize = Math.max(spanX, spanY) * 0.029;
-  return { viewBox, shapes: rawShapes, fontSize };
-});
+const dynamicMap = computed(() =>
+  projectOverviewShapes(
+    props.document,
+    svgFloorId.value,
+    zoneById.value,
+    shortLabel,
+  ),
+);
 </script>
 
 <template>
@@ -264,7 +205,11 @@ const dynamicMap = computed(() => {
         <g
           v-for="shape in dynamicMap.shapes"
           :key="shape.entity.id"
-          :transform="`translate(${shape.x}, ${shape.y}) rotate(${shape.rotation})`"
+          :transform="
+            shape.pathD
+              ? undefined
+              : `translate(${shape.x}, ${shape.y}) rotate(${shape.rotation})`
+          "
           :class="{ 'bowl-zone': !shape.isStage && !!shape.zone }"
           :opacity="shape.zone && isDimmed(shape.zone) ? 0.25 : 1"
           :role="shape.zone ? 'button' : undefined"
@@ -282,7 +227,16 @@ const dynamicMap = computed(() => {
           @keydown.enter.prevent="shape.zone && emit('selectZone', shape.zone)"
           @keydown.space.prevent="shape.zone && emit('selectZone', shape.zone)"
         >
+          <path
+            v-if="shape.pathD"
+            :d="shape.pathD"
+            fill-rule="evenodd"
+            :fill="shape.isStage ? '#1f2937' : shape.zone ? zoneColor(shape.zone) : '#e5e7eb'"
+            stroke="#ffffff"
+            :stroke-width="shape.strokeWidth"
+          />
           <rect
+            v-else
             :x="-shape.w / 2"
             :y="-shape.h / 2"
             :width="shape.w"
@@ -290,12 +244,15 @@ const dynamicMap = computed(() => {
             :rx="Math.min(shape.w, shape.h) * 0.14"
             :fill="shape.isStage ? '#1f2937' : shape.zone ? zoneColor(shape.zone) : '#e5e7eb'"
             stroke="#ffffff"
-            :stroke-width="Math.max(shape.w, shape.h) * 0.02"
+            :stroke-width="shape.strokeWidth"
           />
           <text
             v-if="shape.label"
-            x="0"
-            :y="Math.min(dynamicMap.fontSize, shape.w * 0.24, shape.h * 0.42) * 0.35"
+            :x="shape.pathD ? shape.x : 0"
+            :y="
+              (shape.pathD ? shape.y : 0) +
+              Math.min(dynamicMap.fontSize, shape.w * 0.24, shape.h * 0.42) * 0.35
+            "
             text-anchor="middle"
             :fill="shape.zone && zoneAvailableCount(shape.zone) === 0 ? '#4b5563' : '#ffffff'"
             :font-size="Math.min(dynamicMap.fontSize, shape.w * 0.24, shape.h * 0.42)"

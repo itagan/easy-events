@@ -1,6 +1,6 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
-import "vant/lib/index.css";
+import "./styles/vant";
 import "./style.less";
 import App from "./App.vue";
 import { router } from "./router";

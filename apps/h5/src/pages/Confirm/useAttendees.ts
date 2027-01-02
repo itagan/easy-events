@@ -1,5 +1,6 @@
 import { ref, type ComputedRef } from "vue";
 import { showToast } from "vant";
+import { readLocalJson, writeLocalJson } from "../../data/storage";
 import type { MockAttendee } from "./type";
 
 /** 模拟观演人列表在浏览器本地存储中的键名 */
@@ -33,15 +34,9 @@ function isValidAttendee(item: unknown): item is MockAttendee {
  * @returns 观演人数组副本
  */
 function loadStoredAttendees(): MockAttendee[] {
-  try {
-    const raw = localStorage.getItem(ATTENDEES_STORAGE_KEY);
-    if (!raw) return [...DEFAULT_ATTENDEES];
-    const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isValidAttendee)) {
-      return parsed;
-    }
-  } catch {
-    /** 忽略无痕模式或存储配额异常，回退到默认演示数据 */
+  const parsed = readLocalJson<unknown>(ATTENDEES_STORAGE_KEY, null);
+  if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isValidAttendee)) {
+    return parsed;
   }
   return [...DEFAULT_ATTENDEES];
 }
@@ -52,11 +47,7 @@ function loadStoredAttendees(): MockAttendee[] {
  * @param list 待保存的观演人列表
  */
 function saveStoredAttendees(list: MockAttendee[]): void {
-  try {
-    localStorage.setItem(ATTENDEES_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    /** 忽略存储写入异常，保持内存态可用 */
-  }
+  writeLocalJson(ATTENDEES_STORAGE_KEY, list);
 }
 
 /**

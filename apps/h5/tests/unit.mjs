@@ -1,4 +1,4 @@
-import { mergeInventory, normalizeInventory } from "../src/data/normalize.ts";
+import { mergeInventory, normalizeCatalog, normalizeInventory } from "../src/data/normalize.ts";
 import assert from "node:assert/strict";
 import { buildPlaceIndex, listZoneSummaries } from "../src/domain/places.ts";
 import { formatCents, priceOptions, resolvePreventSinglesMode } from "../src/domain/pricing.ts";
@@ -647,4 +647,142 @@ await run();
   }
 
   console.log("EE-046-002 disabled seat domain, mock & contiguity regression tests passed");
+}
+
+// 9. Modular architecture regressions: seat overlay diff, ZoneOverview polygon projection, disabledSeatColor & storage boundary
+{
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const {
+    buildInitialSeatOverlays,
+    buildSeatOverlayIndex,
+    computeSeatOverlayDiff,
+  } = await import("../src/map/overlays.ts");
+  const { projectOverviewShapes } = await import(
+    "../src/components/ZoneOverview/projection.ts"
+  );
+
+  // Overlay priority: disabled > note > couple, plus incremental diff
+  const ovIdx = buildSeatOverlayIndex([
+    { id: "s-normal" },
+    { id: "s-note", hasNote: true },
+    { id: "s-disabled", disabled: true, hasNote: true },
+    { id: "s-couple-a" },
+    { id: "s-couple-b" },
+  ]);
+  const initOv = buildInitialSeatOverlays(
+    ovIdx,
+    new Set(["s-disabled", "s-note", "s-couple-a"]),
+    () => true,
+  );
+  assert.equal(initOv.overlays.has("s-disabled"), false);
+  assert.equal(initOv.overlays.get("s-note")?.badgeColor, "#f59e0b");
+  assert.equal(initOv.overlays.get("s-couple-a")?.badgeColor, "#ec4899");
+  const diffOv = computeSeatOverlayDiff(
+    ovIdx,
+    initOv.nextCoupleOverlayIds,
+    new Set(["s-couple-b"]),
+    () => true,
+  );
+  assert.equal(diffOv.delta.get("s-couple-a"), null);
+  assert.equal(diffOv.delta.get("s-couple-b")?.badgeColor, "#ec4899");
+
+  // ZoneOverview polygon outline + holes SVG projection & rect fallback
+  const dummyDoc = {
+    schemaVersion: 1,
+    id: "ov-test",
+    name: "OV",
+    coordinates: { unit: "m", up: "Y", plane: "XZ", rotation: "clockwise-degrees" },
+    presentation: { metersPerUnit: 1, palette: [{ id: "vip", color: "#f43f5e" }] },
+    floors: [{ id: "f1", name: "F1", elevation: 0 }],
+    entities: [
+      {
+        id: "poly-zone",
+        floorId: "f1",
+        kind: "standing",
+        name: "环形站区",
+        position: { x: 0, y: 0, z: 0 },
+        rotation: 0,
+        width: 10,
+        depth: 10,
+        height: 1,
+        outline: [
+          { x: -5, y: 0, z: -5 },
+          { x: 5, y: 0, z: -5 },
+          { x: 5, y: 0, z: 5 },
+          { x: -5, y: 0, z: 5 },
+        ],
+        holes: [
+          [
+            { x: -1, y: 0, z: -1 },
+            { x: 1, y: 0, z: -1 },
+            { x: 1, y: 0, z: 1 },
+            { x: -1, y: 0, z: 1 },
+          ],
+        ],
+      },
+      {
+        id: "rect-stage",
+        floorId: "f1",
+        kind: "stage",
+        name: "主舞台",
+        position: { x: 0, y: 0, z: -10 },
+        rotation: 0,
+        width: 8,
+        depth: 3,
+        height: 1,
+      },
+    ],
+    seats: [],
+  };
+  const proj = projectOverviewShapes(dummyDoc, "f1", new Map(), (s) => s);
+  assert.equal(proj.shapes.length, 2);
+  const polyShape = proj.shapes.find((s) => s.entity.id === "poly-zone");
+  const rectShape = proj.shapes.find((s) => s.entity.id === "rect-stage");
+  assert.ok(polyShape?.pathD?.startsWith("M-5.000 -5.000"));
+  assert.equal((polyShape?.pathD?.match(/Z/g) ?? []).length, 2, "外环与内孔应生成两条闭合子路径");
+  assert.equal(rectShape?.pathD, undefined, "无 outline 实体应回退矩形路径");
+
+  // normalizeCatalog propagates optional disabledSeatColor and omits it when absent
+  const { createVenueTemplate } = await import("@ep/scenarios/templates");
+  const api2 = createMockBuyerApi();
+  const baseCat = await api2.getCatalog("demo-a");
+  assert.equal(baseCat.disabledSeatColor, undefined);
+  const customPlan = createVenueTemplate("镜框剧场");
+  const withColor = normalizeCatalog(
+    {
+      revision: 99,
+      map: { ...customPlan, disabledSeatColor: "#475569" },
+      show: baseCat.show,
+    },
+    "color-check-show",
+  );
+  assert.equal(withColor.disabledSeatColor, "#475569");
+
+  // Static storage boundary check: only apps/h5/src/data/* may touch browser storage APIs
+  const h5Root = new URL("../src", import.meta.url).pathname;
+  const walkFiles = (dir) => {
+    const out = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkFiles(full));
+      else if (/\.(ts|vue)$/.test(entry.name)) out.push(full);
+    }
+    return out;
+  };
+  const violations = [];
+  for (const file of walkFiles(h5Root)) {
+    if (file.includes("/src/data/")) continue;
+    const text = readFileSync(file, "utf8");
+    if (/\b(localStorage|sessionStorage|navigator\.locks)\b/.test(text)) {
+      violations.push(file);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `H5 页面/组件/Store 禁止直接访问浏览器存储API: ${violations.join(", ")}`,
+  );
+
+  console.log("H5 overlays, ZoneOverview projection, disabledSeatColor & storage boundary checks passed");
 }

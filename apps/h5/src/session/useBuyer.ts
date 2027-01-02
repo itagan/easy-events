@@ -35,6 +35,7 @@ import { createMockBuyerApi } from "../data/mock";
 import { createHttpBuyerApi } from "../data/http";
 import { mergeInventory } from "../data/normalize";
 import { decodeH5BundleParam } from "../data/bundle";
+import { readSessionJson, writeSessionJson } from "../data/storage";
 import type { SeriesSummary, ShowSummary } from "../fixtures/demos";
 
 /**
@@ -87,40 +88,6 @@ export interface SavedOrderEntry extends OrderReceipt {
 
 const ORDERS_STORAGE_KEY = "ep_h5_orders_v1";
 const IDEM_STORAGE_PREFIX = "ep_h5_idem_v1:";
-
-/**
- * 从 `sessionStorage` 安全读取并解析 JSON 数据；异常或缺失时返回默认值。
- *
- * @param key 存储键名
- * @param fallback 默认回退值
- * @returns 解析后的数据或默认值
- */
-function readSessionJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-/**
- * 将对象安全写入 `sessionStorage`；传 `null` / `undefined` 时移除该键。
- *
- * @param key 存储键名
- * @param value 待序列化的值
- */
-function writeSessionJson(key: string, value: unknown): void {
-  try {
-    if (value === null || value === undefined) {
-      window.sessionStorage.removeItem(key);
-    } else {
-      window.sessionStorage.setItem(key, JSON.stringify(value));
-    }
-  } catch {
-    // Ignore storage quota/privacy mode failures
-  }
-}
 
 export const useBuyerStore = defineStore("buyer", () => {
   const api = createApi();
@@ -348,6 +315,10 @@ export const useBuyerStore = defineStore("buyer", () => {
       places.value = idx;
       inventoryMap.value = nextInvMap;
       activeFloorId.value = finalCat.document.floors[0]?.id ?? "";
+      /** 按当前场次快照重置禁用席颜色，防止导入自定义图后切回演示场次残留旧主题色 */
+      disabledSeatColor.value = resolveDisabledSeatColor(
+        finalCat.disabledSeatColor,
+      );
 
       if (finalCat.show.seriesId && api.listSeriesShows) {
         const res = await api.listSeriesShows(finalCat.show.seriesId, signal);
@@ -767,19 +738,21 @@ export const useBuyerStore = defineStore("buyer", () => {
     }
     const mockApi = api as ReturnType<typeof createMockBuyerApi>;
     const res = mockApi.importCustomPlan(planJson);
+    let nextDisabledColor = DEFAULT_DISABLED_SEAT_COLOR;
     try {
       const parsed = JSON.parse(planJson) as {
         disabledSeatColor?: string;
         plan?: { disabledSeatColor?: string };
       };
-      disabledSeatColor.value = resolveDisabledSeatColor(
+      nextDisabledColor = resolveDisabledSeatColor(
         parsed.plan?.disabledSeatColor ?? parsed.disabledSeatColor,
       );
     } catch {
-      disabledSeatColor.value = DEFAULT_DISABLED_SEAT_COLOR;
+      nextDisabledColor = DEFAULT_DISABLED_SEAT_COLOR;
     }
     overlapWarnings.value = res.overlapWarnings;
     await loadShow(res.showId, false);
+    disabledSeatColor.value = nextDisabledColor;
     return res;
   }
 

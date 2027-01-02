@@ -71,11 +71,17 @@ export function normalizeCatalog(
     }
   }
 
+  const disabledSeatColor =
+    typeof (planObj as Plan & { disabledSeatColor?: unknown }).disabledSeatColor === "string"
+      ? (planObj as Plan & { disabledSeatColor?: string }).disabledSeatColor
+      : undefined;
+
   return {
     showId,
     revision,
     document,
     show: { ...showRaw, bandNames },
+    ...(disabledSeatColor ? { disabledSeatColor } : {}),
   };
 }
 

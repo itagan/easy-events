@@ -96,5 +96,39 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
+    modulePreload: {
+      /**
+       * 首屏入口禁止预加载 PixiJS 渲染引擎 chunk，确保仅进入选座页时按需下载。
+       *
+       * @param _filename 入口文件名
+       * @param deps 候选预加载依赖列表
+       * @returns 过滤后的预加载依赖列表
+       */
+      resolveDependencies(_filename: string, deps: string[]) {
+        return deps.filter((dep) => !dep.includes("vendor-pixi"));
+      },
+    },
+    rollupOptions: {
+      output: {
+        /**
+         * 将重型三方依赖拆分为独立可缓存 chunk，确保详情页与票夹不加载渲染引擎。
+         *
+         * @param id 模块绝对路径
+         * @returns 目标 chunk 名称
+         */
+        manualChunks(id: string) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("/vant/") || id.includes("@vant/")) return "vendor-vant";
+          if (
+            id.includes("/vue/") ||
+            id.includes("@vue/") ||
+            id.includes("vue-router") ||
+            id.includes("pinia")
+          ) {
+            return "vendor-vue";
+          }
+        },
+      },
+    },
   },
 });

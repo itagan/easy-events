@@ -7,23 +7,17 @@ import {
   Empty as VanEmpty,
   Loading as VanLoading,
   showConfirmDialog,
-  showDialog,
   showToast,
 } from "vant";
 import { useBuyerStore } from "../../session/useBuyer";
 import {
-  countAccessible,
   getOrphanSeatNotice,
-  quoteGroup,
   validateCheckoutPairing,
 } from "../../domain/cart";
-import type { PlaceRecord, ZoneSummary } from "../../domain/places";
 import {
-  formatCents,
   minBandCents,
   priceOptions,
   resolvePreventSinglesMode,
-  type ResolvedTicketOption,
 } from "../../domain/pricing";
 import SeatMap from "../../components/SeatMap/SeatMap.vue";
 import ZoneOverview from "../../components/ZoneOverview/ZoneOverview.vue";
@@ -31,6 +25,7 @@ import FallbackList from "../../components/FallbackList/FallbackList.vue";
 import CartBar from "../../components/CartBar/CartBar.vue";
 import TicketSheet from "../../components/TicketSheet/TicketSheet.vue";
 import { useInventorySync } from "./useInventorySync";
+import { useSeatSelection } from "./useSeatSelection";
 import type { ViewportSnapshot } from "../../map/port";
 import MinimapHud from "./components/MinimapHud/MinimapHud.vue";
 import SeatsControlsBar from "./components/SeatsControlsBar/SeatsControlsBar.vue";
@@ -51,9 +46,33 @@ const mapReady = ref(false);
 const mapZoomPct = ref(100);
 const viewportSnapshot = ref<ViewportSnapshot | null>(null);
 const webglError = ref<string | null>(null);
-const pendingFocusSeatId = ref<string | null>(null);
 const sessionSheetOpen = ref(false);
-const checkingOut = ref(false);
+
+const {
+  checkingOut,
+  sheetOpen,
+  sheetPlace,
+  sheetOptions,
+  sheetInitialQty,
+  sheetInitialTicketId,
+  handlePlacePick,
+  handleTicketConfirm,
+  handleSwitchTicket,
+  handleZoneSelect,
+  handleMapReady,
+  handleLocateSeat,
+  handleCanvasTap,
+  handleCheckout,
+  handleRecommend,
+} = useSeatSelection({
+  store,
+  router,
+  showIdParam,
+  seatMapRef,
+  mapReady,
+  mapZoomPct,
+  viewportSnapshot,
+});
 
 const orphanBlocking = computed(
   () => resolvePreventSinglesMode(store.show) === "block",
@@ -93,18 +112,6 @@ const recModeLabel = computed(() => {
   return hasCinema ? "黄金观影推荐" : "智能找座";
 });
 
-// Ticket / standing bottom sheet state
-const sheetOpen = ref(false);
-const sheetPlace = ref<PlaceRecord | null>(null);
-const sheetOptions = ref<ResolvedTicketOption[]>([]);
-const sheetInitialQty = ref(1);
-const sheetInitialTicketId = ref<string | undefined>(undefined);
-const lastTicketId = ref<string | undefined>(undefined);
-watch(showIdParam, () => {
-  lastTicketId.value = undefined;
-  sheetOpen.value = false;
-  sheetPlace.value = null;
-});
 const recCount = ref(2);
 const maxRecCount = computed(() => Math.min(8, Math.max(1, store.show?.limit ?? 8)));
 
@@ -210,207 +217,6 @@ const sessionActions = computed(() =>
 );
 
 /**
- * 处理用户在地图或列表中点选座位/站区的交互。
- *
- * @param placeId 席位或站区 ID
- */
-async function handlePlacePick(placeId: string) {
-  if (!store.places || !store.show) return;
-  const place = store.places.byId.get(placeId);
-  if (!place) return;
-
-  // Toggle off if already selected seat (no blocking center toast; bottom tray shows orphan status)
-  const existing = store.cart.find((c) => c.placeId === placeId);
-  if (existing && place.kind === "seat") {
-    store.removeItem(placeId);
-    return;
-  }
-
-  if (place.disabled) {
-    const tagText = place.tags?.length ? `（${place.tags.join("、")}）` : "";
-    showToast(`该座位已禁用${tagText}`);
-    return;
-  }
-
-  const inv = store.inventoryMap.get(placeId);
-  if (!inv || inv.status !== "AVAILABLE") {
-    const msg =
-      inv?.status === "SOLD"
-        ? "该位置已售出"
-        : inv?.status === "LOCKED"
-          ? "该位置正被他人锁定"
-          : "该位置暂不可售";
-    showToast(msg);
-    return;
-  }
-
-  const group=store.show.saleGroups?.find(g=>g.members.includes(placeId));
-  if (group) {
-    const show=store.show;
-    const quote=()=>quoteGroup(group.members, store.cart, store.places!, show, store.inventoryMap,lastTicketId.value);
-    const proposal=quote();
-    if (proposal.items) {
-      let single=false;
-      try {
-        await showConfirmDialog({
-          title:group.name,
-          message:group.members.length+" 座合计 "+formatCents(proposal.price)+"，按各座票价结算",
-          confirmButtonText:"整组加入",
-          cancelButtonText:group.mode==="mixed"?"只选此座":"取消",
-          closeOnClickOverlay:false,
-        });
-      } catch(action) {
-        if(group.mode!=="mixed" || action!=="cancel") return;
-        single=true;
-      }
-      if(store.show!==show || !store.places) return;
-      if(!single) {
-        const latest=quote();
-        if(!latest.items || latest.price!==proposal.price) {
-          showToast(latest.error || "票价已变化，请重新选择");
-          return;
-        }
-        store.cart=latest.items;
-        return;
-      }
-    } else if (group.mode==="whole") {
-      showToast(proposal.error);
-      return;
-    }
-  }
-  if (place.accessible && !existing) {
-    try {
-      await showConfirmDialog({
-        title: "轮椅位使用确认",
-        message: "此位置供使用轮椅的观众使用，请确认符合需求后继续选座。",
-        confirmButtonText: "确认符合",
-        cancelButtonText: "取消",
-        closeOnClickOverlay: false,
-      });
-    } catch {
-      return;
-    }
-  }
-  if (place.companion) {
-    const acc = countAccessible(store.cart, store.places);
-    if (acc.companion + 1 > acc.wheelchair) {
-      void showDialog({
-        title: "陪同座位配对说明",
-        message:
-          "这是供轮椅使用者陪同人员使用的陪同座位（需按 1:1 比例搭配）。请先选择一个轮椅席位，再添加此陪同席。",
-        confirmButtonText: "知道了",
-        closeOnClickOverlay: false,
-      });
-      return;
-    }
-  }
-
-  if (store.priceFilter !== "all" && place.styleId !== store.priceFilter && !existing) {
-    showToast("当前已筛选价位区，请切换筛选或选择高亮席位");
-    return;
-  }
-
-  const opts = priceOptions(store.show, place.styleId);
-  if (!opts.length) {
-    showToast("该价位区暂未关联可售票种");
-    return;
-  }
-
-  if (place.kind === "standing" || opts.length > 1) {
-    sheetPlace.value = place;
-    sheetOptions.value = opts;
-    sheetInitialQty.value = existing?.qty ?? 1;
-    const preferred =
-      lastTicketId.value && opts.some((o) => o.id === lastTicketId.value)
-        ? lastTicketId.value
-        : opts[0].id;
-    sheetInitialTicketId.value = existing?.ticketId ?? preferred;
-    sheetOpen.value = true;
-    return;
-  }
-
-  const res = store.addOrUpdateItem(placeId, opts[0].id, 1);
-  if (!res.ok) {
-    showToast(res.reason || "无法选择该座位");
-  }
-}
-
-/**
- * 确认将选定票种与数量加入或更新至购物车。
- *
- * @param placeId 席位或站区 ID
- * @param ticketId 票种 ID
- * @param qty 购买数量
- */
-function handleTicketConfirm(placeId: string, ticketId: string, qty: number) {
-  const res = store.addOrUpdateItem(placeId, ticketId, qty);
-  if (res.ok) lastTicketId.value = ticketId;
-  if (!res.ok) {
-    showToast(res.reason || "操作失败");
-  }
-}
-
-/**
- * 打开票种切换弹层以更换已选座位的票种。
- *
- * @param placeId 席位 ID
- * @param currentTicketId 当前已选票种 ID
- */
-function handleSwitchTicket(placeId: string, currentTicketId: string) {
-  if (!store.places || !store.show) return;
-  const place = store.places.byId.get(placeId);
-  if (!place) return;
-  sheetPlace.value = place;
-  sheetOptions.value = priceOptions(store.show, place.styleId);
-  sheetInitialQty.value = 1;
-  sheetInitialTicketId.value = currentTicketId;
-  sheetOpen.value = true;
-}
-
-/**
- * 处理总览模式下点击看台或站区的跳转/选票逻辑。
- *
- * @param zone 被选中的看台摘要
- */
-function handleZoneSelect(zone: ZoneSummary) {
-  if (zone.kind === "standing") {
-    const rem = store.inventoryMap.get(zone.entityId)?.remaining ?? 0;
-    if (rem <= 0) {
-      showToast(`${zone.name} 已售罄`);
-      return;
-    }
-    handlePlacePick(zone.entityId);
-    return;
-  }
-  const seats = store.places?.seatsByEntity.get(zone.entityId) ?? [];
-  const hasAvail = seats.some(
-    (s) => !s.disabled && store.inventoryMap.get(s.id)?.status === "AVAILABLE",
-  );
-  if (!hasAvail) {
-    showToast(`${zone.name} 已售罄`);
-    return;
-  }
-  store.activeFloorId = zone.floorId;
-  store.activeZoneId = zone.entityId;
-  pendingFocusSeatId.value = zone.representativePlaceId;
-  if (mapReady.value) {
-    seatMapRef.value?.focus(zone.representativePlaceId);
-    pendingFocusSeatId.value = null;
-  }
-}
-
-/**
- * 标记座位图查看器已完成挂载就绪。
- */
-function handleMapReady() {
-  mapReady.value = true;
-  if (pendingFocusSeatId.value) {
-    seatMapRef.value?.focus(pendingFocusSeatId.value);
-    pendingFocusSeatId.value = null;
-  }
-}
-
-/**
  * 处理 WebGL 渲染失败或上下文丢失并降级为列表选座。
  *
  * @param err 渲染异常对象
@@ -419,40 +225,6 @@ function handleMapFailure(err: unknown) {
   webglError.value =
     err instanceof Error ? err.message : "渲染器不可用，已切换列表模式";
   store.fallbackListMode = true;
-}
-
-/**
- * 将地图视口定位并聚焦到指定已选座位。
- *
- * @param placeId 目标座位 ID
- */
-function handleLocateSeat(placeId: string) {
-  const place = store.places?.byId.get(placeId);
-  if (!place) return;
-  store.activeFloorId = place.floorId;
-  if (store.show?.mode === "zone-first") {
-    store.activeZoneId = place.entityId;
-  }
-  store.fallbackListMode = false;
-  pendingFocusSeatId.value = placeId;
-  if (mapReady.value) {
-    seatMapRef.value?.focus(placeId);
-    pendingFocusSeatId.value = null;
-  }
-}
-
-/**
- * 大麦风格两级点击放大：按真实座位屏幕像素间距自适应计算目标倍率，
- * 概览下确保每座间距 ≥ 22px（中景），再次点击放大至 ≥ 36px（最佳拇指选座）。
- */
-function handleCanvasTap(point: { clientX: number; clientY: number }) {
-  if (!mapReady.value) return;
-  const seatPx = viewportSnapshot.value?.seatPx ?? 0;
-  if (mapZoomPct.value < 150 || (seatPx > 0 && seatPx < 19)) {
-    seatMapRef.value?.zoomToSeatSize(22, 180, point);
-  } else if (mapZoomPct.value < 230 || (seatPx > 0 && seatPx < 31)) {
-    seatMapRef.value?.zoomToSeatSize(36, 260, point);
-  }
 }
 
 /**
@@ -474,45 +246,6 @@ async function handleSelectSession(item: { showId?: string }) {
     }
   }
   await router.replace(`/shows/${item.showId}/seats`);
-}
-
-/**
- * 发起锁座校验并在成功后跳转至订单确认页。
- */
-async function handleCheckout() {
-  if (checkingOut.value) return;
-  checkingOut.value = true;
-  try {
-    const lock = await store.checkoutLock();
-    await router.push(`/shows/${store.showId}/confirm/${lock.lockId}`);
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : "锁座失败，请重试");
-  } finally {
-    checkingOut.value = false;
-  }
-}
-
-/**
- * 按人数一键推荐最佳连座组合并加入购物车。
- *
- * @param count 期望连座人数
- */
-function handleRecommend(count: number) {
-  const res = store.recommendContiguous(
-    count,
-    lastTicketId.value,
-    store.priceFilter,
-  );
-  if (!res.ok) {
-    showToast(res.reason || "暂无合适连座");
-    return;
-  }
-  if (res.firstPlaceId) {
-    handleLocateSeat(res.firstPlaceId);
-  }
-  if (lastTicketId.value && store.cart.some(i => i.ticketId !== lastTicketId.value))
-    showToast("偏好票种不可用或余量不足，已搭配其他票种，请核对金额");
-  else showToast({ message: `已为您优选 ${count} 连座`, position: "top" });
 }
 
 /**

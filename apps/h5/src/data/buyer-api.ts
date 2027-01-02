@@ -25,6 +25,8 @@ export interface CatalogSnapshot {
   revision: number;
   document: VenueDocument;
   show: ShowConfig;
+  /** 可选：来自图纸方案的物理禁用席位主题色 */
+  disabledSeatColor?: string;
 }
 
 export interface InventorySnapshot {

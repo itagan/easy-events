@@ -14,6 +14,8 @@ export interface HttpAdapterOptions {
   getToken?: () => string | null;
   maxRetries?: number;
   retryDelayMs?: number;
+  /** 单次 HTTP 请求超时阈值（毫秒），默认 `15000` */
+  timeoutMs?: number;
 }
 
 /**
@@ -35,6 +37,7 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
   const base = options.baseUrl.replace(/\/$/, "");
   const maxRetries = options.maxRetries ?? 2;
   const retryDelayMs = options.retryDelayMs ?? 150;
+  const timeoutMs = options.timeoutMs ?? 15000;
 
   /**
    * 发起 JSON HTTP 请求并统一处理超时/5xx 指数退避重试、429/503 限流提示及错误映射。
@@ -64,22 +67,46 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
 
     let attempt = 0;
     while (true) {
+      const controller = new AbortController();
+      const upstream = init.signal;
+      let timedOut = false;
+      const forwardAbort = () => controller.abort(upstream?.reason);
+      if (upstream) {
+        if (upstream.aborted) {
+          controller.abort(upstream.reason);
+        } else {
+          upstream.addEventListener("abort", forwardAbort, { once: true });
+        }
+      }
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
       let res: Response;
       try {
         res = await fetch(`${base}${path}`, {
           ...init,
           headers,
+          signal: controller.signal,
         });
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        if (upstream?.aborted) {
+          throw err;
+        }
         if (canRetry && attempt < maxRetries) {
           attempt++;
           await sleep(retryDelayMs * 2 ** (attempt - 1));
           continue;
         }
-        throw new BuyerApiError(0, "NETWORK_ERROR", "网络连接异常，请稍后重试", {
-          retryable: true,
-        });
+        throw new BuyerApiError(
+          0,
+          timedOut ? "REQUEST_TIMEOUT" : "NETWORK_ERROR",
+          timedOut ? "请求超时，请检查网络后重试" : "网络连接异常，请稍后重试",
+          { retryable: true },
+        );
+      } finally {
+        clearTimeout(timer);
+        upstream?.removeEventListener("abort", forwardAbort);
       }
 
       if (res.status === 204) {
