@@ -276,6 +276,10 @@ export function attachMap(
           : "settle";
     const isCinemaVenue =
       state.sceneMode === "cinema" || cinemaGuidesByFloor.size > 0;
+    const hideRowLabels =
+      isCinemaVenue ||
+      state.sceneMode === "concert" ||
+      state.sceneMode === "theater";
     const seatSkin = resolveSeatSkin(
       isCinemaVenue ? "cinema" : state.sceneMode,
       undefined,
@@ -300,7 +304,7 @@ export function attachMap(
         deferDetailDuringTransition: true,
         seatLabelPolicy,
         detailLabelMinScale: 1.65,
-        showRowLabels: !isCinemaVenue,
+        showRowLabels: !hideRowLabels,
       },
       input: { focusable: (t) => t.kind !== "entity" || standing.has(t.id) },
       markers: {
@@ -314,19 +318,22 @@ export function attachMap(
     viewer = current;
     sceneSync = createSceneSync(current);
 
+    const rawEnv = (
+      normalized as typeof normalized & {
+        floorEnvelope?: {
+          enabled?: boolean;
+          paddingM?: number;
+          cornerRadiusM?: number;
+          fill?: string;
+          stroke?: string;
+          strokeWidth?: number;
+        };
+      }
+    ).floorEnvelope;
+    const defaultEnvelopeEnabled =
+      state.sceneMode === "concert" || state.sceneMode === "theater";
     const envConfig = resolveFloorEnvelopeConfig(
-      (
-        normalized as typeof normalized & {
-          floorEnvelope?: {
-            enabled?: boolean;
-            paddingM?: number;
-            cornerRadiusM?: number;
-            fill?: string;
-            stroke?: string;
-            strokeWidth?: number;
-          };
-        }
-      ).floorEnvelope,
+      rawEnv ?? (defaultEnvelopeEnabled ? { enabled: true } : undefined),
     );
     if (envConfig.enabled) {
       type PixiGraphics = InstanceType<typeof Graphics>;

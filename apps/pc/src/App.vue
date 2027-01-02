@@ -379,11 +379,12 @@ const fields = computed(() => {
       ["first", "起始座号", 1, 9999],
     );
   else if (b.kind === "table") {
+    const isRect = b.tableShape === "rect";
     f.push(
       ["cols", "座位数", 1, 60],
-      ["w", b.tableShape === "rect" ? "宽度" : "直径", 32, 500],
+      ["w", isRect ? "宽度" : "直径", isRect ? 16 : 32, 500],
     );
-    if (b.tableShape === "rect") f.push(["h", "高度", 32, 500]);
+    if (isRect) f.push(["h", "高度", 16, 500]);
   } else f.push(["w", "宽度", 8, 5000], ["h", "高度", 8, 5000]);
   if (b.kind === "standing") f.push(["capacity", "容量（人）", 1, 100000]);
   if (b.kind === "rows") f.push(["rise", "逐排升高 (m)", 0, 10]);

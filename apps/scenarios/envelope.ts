@@ -191,7 +191,7 @@ function simplifyCollinear(points: readonly EnvelopePoint[]): EnvelopePoint[] {
 function roundPolygonCorners(
   polygon: readonly EnvelopePoint[],
   cornerRadiusM: number,
-  arcSegments = 6,
+  arcSegments = 16,
 ): EnvelopePoint[] {
   const n = polygon.length;
   if (n < 3 || cornerRadiusM <= 0) return [...polygon];
