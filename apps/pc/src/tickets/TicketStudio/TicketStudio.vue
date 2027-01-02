@@ -721,9 +721,10 @@ onBeforeUnmount(() => {
                 @change="(v: Show['sceneMode']) => (show.sceneMode = v)"
               >
                 <ElOption value="auto" label="自动（银幕=影院 / 舞台=演出）" />
-                <ElOption value="cinema" label="电影放映（黄金观影位优先）" />
-                <ElOption value="concert" label="演唱会（近主舞台/延伸台优先）" />
-                <ElOption value="general" label="通用剧场" /> </ElSelect
+                <ElOption value="cinema" label="电影放映（黄金观影位优先 · 圆角线框座）" />
+                <ElOption value="concert" label="演唱会（近主舞台/延伸台 · 中小场大麦椅）" />
+                <ElOption value="theater" label="话剧/剧场（圆形座位）" />
+                <ElOption value="general" label="通用场馆" /> </ElSelect
             ></label>
           </div>
           <div class="row">

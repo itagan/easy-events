@@ -35,7 +35,7 @@ export interface PlaceRecord {
   stageDistance?: number;
   cinemaScore?: number;
   concertScore?: number;
-  autoSceneMode?: "cinema" | "concert" | "general";
+  autoSceneMode?: "cinema" | "concert" | "theater" | "general";
   hasNote?: boolean;
   /** 物理禁用标记（损坏/维修等不可售席位） */
   disabled?: boolean;

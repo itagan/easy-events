@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatCents } from "../../../../domain/pricing";
+import SeatSkinIcon from "../../../../components/SeatSkinIcon/SeatSkinIcon.vue";
 import type { SeatsControlsBarEmits, SeatsControlsBarProps } from "./type";
 
 /** 组件外部传入属性 */
@@ -79,7 +80,7 @@ function triggerCustomRecommend(): void {
         :class="{ 'is-active': priceFilter === b.id }"
         @click="emit('update:priceFilter', b.id)"
       >
-        <span class="dot" :style="{ background: b.color }" />
+        <SeatSkinIcon :skin="seatSkin" :color="b.color" :size="12" />
         <span class="tnum">
           {{ b.name }} {{ b.minCents !== null ? formatCents(b.minCents) : "" }}{{ b.hasMultiplePrices ? "起" : "" }}
         </span>

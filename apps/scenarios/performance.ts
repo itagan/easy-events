@@ -198,9 +198,10 @@ export function wholeSeatIds(groups: readonly SaleGroup[] | undefined) {
  * - `auto`：按本层是否含「银幕」或「延伸台/控台」自动识别；
  * - `cinema`：影院黄金观影位推荐（约 62% 厅深 + 银幕中轴优先，避开前排仰头区）；
  * - `concert`：演唱会前排优先（主舞台 + 延伸台最近距离优先）；
+ * - `theater`：话剧/剧场（近主舞台优先，H5 默认采用原生圆形座位风格）；
  * - `general`：通用剧场/会务（主舞台欧氏距离优先）。
  */
-export type SceneMode = "auto" | "concert" | "cinema" | "general";
+export type SceneMode = "auto" | "concert" | "cinema" | "theater" | "general";
 
 /** 参与焦点识别与场景评分的场地物体摘要 */
 export interface SceneFocalObject {

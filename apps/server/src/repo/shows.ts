@@ -403,7 +403,7 @@ export async function loadWireShow(
   const r = rows[0];
   const tickets = await loadShowTickets(db, showId);
   const linksCents = await loadShowLinksCents(db, showId);
-  const validModes = new Set(["auto", "concert", "cinema", "general"]);
+  const validModes = new Set(["auto", "concert", "cinema", "theater", "general"]);
   const validSingleModes = new Set(["off", "warn", "block"]);
   const rawMode = r.scene_mode ? String(r.scene_mode) : undefined;
   const rawSingleMode = r.prevent_singles_mode ? String(r.prevent_singles_mode) : undefined;

@@ -1,3 +1,5 @@
+import type { SeatSkinId } from "../../../../map/seatSkins";
+
 /**
  * 楼层切换标签项。
  */
@@ -66,6 +68,8 @@ export interface SeatsControlsBarProps {
   maxRecCount: number;
   /** 当前场景推荐策略短标签（如 `"黄金观影位"` / `"近舞台优先"`） */
   recModeLabel?: string;
+  /** 当前生效的座位皮肤 ID（用于同步价位胶囊小图标） */
+  seatSkin?: SeatSkinId;
 }
 
 /**

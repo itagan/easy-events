@@ -1620,6 +1620,7 @@ components:
             - auto
             - concert
             - cinema
+            - theater
             - general
         formatTag:
           type: string
@@ -2159,6 +2160,7 @@ components:
                 - auto
                 - concert
                 - cinema
+                - theater
                 - general
             formatTag:
               type: string
@@ -2737,6 +2739,7 @@ components:
             - auto
             - concert
             - cinema
+            - theater
             - general
         formatTag:
           type: string

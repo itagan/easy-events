@@ -2,26 +2,33 @@ import type { ViewerRenderHooks } from "@itagan/venue-engine/profiles";
 import type { Graphics } from "pixi.js";
 
 /**
- * H5 选座端内置的三种座位绘制皮肤：
- * - `solid`: SDK 原生实心圆角矩形（默认，大场馆走最高性能栅格化快路径）
- * - `hollow`: 猫眼影院风格白底彩边线框座（影院模式默认）
- * - `armchair`: 大麦演出风格扶手靠背沙发椅
+ * H5 选座端内置的四种座位绘制风格：
+ * - `solid`: SDK 原生实心圆角矩形（默认及超大规模场馆性能快路径）
+ * - `circle`: SDK 原生实心圆形（话剧/剧场默认，走最高性能快路径）
+ * - `hollow`: 猫眼影院风格白底彩边圆角正方形（影院模式默认）
+ * - `armchair`: 大麦演出风格扶手靠背沙发椅（中小规模演唱会默认）
  */
-export type SeatSkinId = "solid" | "hollow" | "armchair";
+export type SeatSkinId = "solid" | "hollow" | "armchair" | "circle";
+
+/** 演唱会模式默认启用 `armchair` 扶手椅皮肤的最大席位阈值，超出后自动回退 SDK 原生 `solid` 快路径 */
+export const CONCERT_ARMCHAIR_MAX_SEATS = 15_000;
 
 const DEFAULT_SEAT_SIZE = 14.8;
+const CORNER_ARC_SEGMENTS = 4;
 
 /**
  * 解析当前场次应使用的座位皮肤。
- * 优先级：URL `?skin=solid|hollow|armchair` > 影院模式自动 `hollow` > 默认 `solid`。
+ * 优先级：URL `?skin=solid|hollow|armchair|circle` > 影院 `hollow` > 话剧 `circle` > 中小规模演唱会 `armchair` > 默认 `solid`。
  *
  * @param sceneMode 场次场景模式
  * @param search 当前 URL 查询串或 hash 查询部分
+ * @param seatCount 当前场馆总席位数（用于超大演唱会自动回退快路径）
  * @returns 规范化后的座位皮肤 ID
  */
 export function resolveSeatSkin(
   sceneMode?: string,
   search?: string,
+  seatCount?: number,
 ): SeatSkinId {
   const raw =
     search ??
@@ -30,10 +37,23 @@ export function resolveSeatSkin(
       : "");
   const query = raw.startsWith("?") ? raw : raw ? `?${raw}` : "";
   const param = new URLSearchParams(query).get("skin");
-  if (param === "solid" || param === "hollow" || param === "armchair") {
+  if (
+    param === "solid" ||
+    param === "hollow" ||
+    param === "armchair" ||
+    param === "circle"
+  ) {
     return param;
   }
-  return sceneMode === "cinema" ? "hollow" : "solid";
+  if (sceneMode === "cinema") return "hollow";
+  if (sceneMode === "theater") return "circle";
+  if (
+    sceneMode === "concert" &&
+    (seatCount === undefined || seatCount <= CONCERT_ARMCHAIR_MAX_SEATS)
+  ) {
+    return "armchair";
+  }
+  return "solid";
 }
 
 /**
@@ -75,39 +95,78 @@ function toWorld(
 }
 
 /**
- * 生成旋转后的圆角矩形近似多边形顶点（用于 Pixi Graphics 旋转绘制）。
+ * 生成旋转后的真圆角矩形采样多边形顶点（四季 1/4 圆弧采样，避免斜切八边形）。
+ *
+ * @param cx 中心点 X
+ * @param cy 中心点 Y
+ * @param angleDeg 旋转角度（度）
+ * @param w 宽度
+ * @param h 高度
+ * @param r 圆角半径
+ * @param segments 每个圆角的弧线分段数（默认 4）
+ * @returns 扁平顶点坐标数组 `[x0, y0, x1, y1, ...]`
  */
-function rotatedRoundedRect(
+export function rotatedRoundedRect(
   cx: number,
   cy: number,
   angleDeg: number,
   w: number,
   h: number,
   r: number,
+  segments = CORNER_ARC_SEGMENTS,
 ): number[] {
   const hw = w / 2;
   const hh = h / 2;
   const cr = Math.min(r, hw, hh);
-  const pts: Array<[number, number]> = [
-    [-hw + cr, -hh],
-    [hw - cr, -hh],
-    [hw, -hh + cr],
-    [hw, hh - cr],
-    [hw - cr, hh],
-    [-hw + cr, hh],
-    [-hw, hh - cr],
-    [-hw, -hh + cr],
+  const seg = Math.max(2, segments);
+  const corners: Array<[number, number, number]> = [
+    [hw - cr, -hh + cr, -Math.PI / 2],
+    [hw - cr, hh - cr, 0],
+    [-hw + cr, hh - cr, Math.PI / 2],
+    [-hw + cr, -hh + cr, Math.PI],
   ];
   const out: number[] = [];
-  for (const [lx, ly] of pts) {
-    const [px, py] = toWorld(cx, cy, angleDeg, lx, ly);
-    out.push(px, py);
+  for (const [ox, oy, startAngle] of corners) {
+    for (let i = 0; i <= seg; i++) {
+      const theta = startAngle + (Math.PI / 2) * (i / seg);
+      const lx = ox + Math.cos(theta) * cr;
+      const ly = oy + Math.sin(theta) * cr;
+      const [px, py] = toWorld(cx, cy, angleDeg, lx, ly);
+      out.push(px, py);
+    }
   }
   return out;
 }
 
 /**
- * 在 Pixi Graphics 上绘制扶手靠背椅轮廓（局部坐标系）。
+ * 在 Pixi Graphics 上绘制单个圆角矩形（未旋转时优先复用原生 `roundRect`，旋转时使用圆弧采样多边形）。
+ */
+function drawRoundedRectPixi(
+  g: Graphics,
+  cx: number,
+  cy: number,
+  angleDeg: number,
+  w: number,
+  h: number,
+  r: number,
+  fillColor: string,
+  strokeColor: string,
+  strokeWidth: number,
+  alpha: number,
+) {
+  if (!angleDeg) {
+    g.roundRect(cx - w / 2, cy - h / 2, w, h, Math.min(r, w / 2, h / 2))
+      .fill({ color: fillColor, alpha })
+      .stroke({ color: strokeColor, width: strokeWidth, alpha });
+    return;
+  }
+  g.poly(rotatedRoundedRect(cx, cy, angleDeg, w, h, r))
+    .fill({ color: fillColor, alpha })
+    .stroke({ color: strokeColor, width: strokeWidth, alpha });
+}
+
+/**
+ * 在 Pixi Graphics 上绘制扶手靠背椅轮廓（局部坐标系，未旋转走原生圆角，旋转走圆弧采样）。
  */
 function drawArmchairPixi(
   g: Graphics,
@@ -118,25 +177,17 @@ function drawArmchairPixi(
   strokeColor: string,
   alpha: number,
 ) {
-  const backPoly = rotatedRoundedRect(cx, cy - 1.2, angleDeg, 11.4, 11.0, 3.2);
-  g.poly(backPoly)
-    .fill({ color: fillColor, alpha })
-    .stroke({ color: strokeColor, width: 1.05, alpha });
+  const [backX, backY] = toWorld(cx, cy, angleDeg, 0, -1.2);
+  drawRoundedRectPixi(g, backX, backY, angleDeg, 11.4, 11.0, 3.2, fillColor, strokeColor, 1.05, alpha);
 
   const armShiftX = 5.4;
   const [lx, ly] = toWorld(cx, cy, angleDeg, -armShiftX, 1.3);
   const [rx, ry] = toWorld(cx, cy, angleDeg, armShiftX, 1.3);
-  g.poly(rotatedRoundedRect(lx, ly, angleDeg, 3.2, 8.6, 1.4))
-    .fill({ color: fillColor, alpha })
-    .stroke({ color: strokeColor, width: 1.0, alpha });
-  g.poly(rotatedRoundedRect(rx, ry, angleDeg, 3.2, 8.6, 1.4))
-    .fill({ color: fillColor, alpha })
-    .stroke({ color: strokeColor, width: 1.0, alpha });
+  drawRoundedRectPixi(g, lx, ly, angleDeg, 3.2, 8.6, 1.4, fillColor, strokeColor, 1.0, alpha);
+  drawRoundedRectPixi(g, rx, ry, angleDeg, 3.2, 8.6, 1.4, fillColor, strokeColor, 1.0, alpha);
 
   const [bx, by] = toWorld(cx, cy, angleDeg, 0, 3.9);
-  g.poly(rotatedRoundedRect(bx, by, angleDeg, 9.6, 3.4, 1.2))
-    .fill({ color: fillColor, alpha })
-    .stroke({ color: strokeColor, width: 0.9, alpha });
+  drawRoundedRectPixi(g, bx, by, angleDeg, 9.6, 3.4, 1.2, fillColor, strokeColor, 0.9, alpha);
 }
 
 /**
@@ -212,8 +263,27 @@ function drawArmchairCanvas(
 }
 
 /**
+ * 判断颜色是否为已售、锁定、筛选弱化等低饱和灰态颜色。
+ * 在 `armchair` 皮肤下将这类席位渲染为大麦风格的白底浅灰描边椅。
+ */
+function isMutedSeatColor(hex: string): boolean {
+  const clean = hex.trim().toLowerCase().replace(/^#/, "");
+  if (!/^[0-9a-f]{6}$/.test(clean)) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const spread = max - min;
+  return spread <= 24 && max >= 150;
+}
+
+/**
  * 根据皮肤 ID 生成 SDK 原生 `ViewerRenderHooks`。
- * `solid` 返回 `undefined`，直接复用 SDK 内置实心矩形与最高性能栅格化快路径。
+ * - `solid` 返回 `undefined`，直接复用 SDK 内置实心矩形与最高性能栅格化快路径。
+ * - `circle` 仅覆盖 `drawSelection`（与 SDK 原生圆同半径 `14.8 / 2`，消除默认 `size + 1.2 + stroke 2` 外扩导致的“选中变大”）。
+ * - `hollow` 将未选描边内缩半个线宽，确保未选与选中态外框像素尺寸完全一致。
+ * - `armchair` 同步白底浅灰细描边不可用态与深棕对勾选中态，消除尺寸跳变。
  *
  * @param skin 目标座位皮肤 ID
  * @returns 可直接传给 `createSceneViewer({ renderHooks })` 的钩子集合
@@ -223,25 +293,43 @@ export function createSeatSkinHooks(
 ): Pick<ViewerRenderHooks, "drawSeat" | "drawSeatCanvas" | "drawSelection"> | undefined {
   if (skin === "solid") return undefined;
 
+  if (skin === "circle") {
+    const r = DEFAULT_SEAT_SIZE / 2;
+    return {
+      drawSelection({ seat, alpha, graphics }) {
+        graphics
+          .circle(seat.x, seat.y, r)
+          .fill({ color: "#10b981", alpha: Math.max(alpha, 0.98) });
+        drawCheckmarkPixi(graphics, seat.x, seat.y, seat.angle);
+        return true;
+      },
+    };
+  }
+
   if (skin === "hollow") {
     const size = DEFAULT_SEAT_SIZE - 0.6;
+    const strokeWidth = 1.55;
+    const insetSize = size - strokeWidth;
     const radius = 3.4;
+    const insetRadius = Math.max(1.8, radius - strokeWidth / 2);
     return {
       drawSeat({ seat, selected, color, alpha, graphics }) {
         if (selected) return true;
         const fill = seat.disabled ? "#f1f5f9" : "#ffffff";
         const stroke = seat.disabled ? "#cbd5e1" : color;
-        if (!seat.angle) {
-          graphics
-            .roundRect(seat.x - size / 2, seat.y - size / 2, size, size, radius)
-            .fill({ color: fill, alpha })
-            .stroke({ color: stroke, width: 1.55, alpha });
-        } else {
-          graphics
-            .poly(rotatedRoundedRect(seat.x, seat.y, seat.angle, size, size, radius))
-            .fill({ color: fill, alpha })
-            .stroke({ color: stroke, width: 1.55, alpha });
-        }
+        drawRoundedRectPixi(
+          graphics,
+          seat.x,
+          seat.y,
+          seat.angle,
+          insetSize,
+          insetSize,
+          insetRadius,
+          fill,
+          stroke,
+          strokeWidth,
+          alpha,
+        );
         if (seat.disabled) {
           const [x1, y1] = toWorld(seat.x, seat.y, seat.angle, -4.5, 4.5);
           const [x2, y2] = toWorld(seat.x, seat.y, seat.angle, 4.5, -4.5);
@@ -273,8 +361,15 @@ export function createSeatSkinHooks(
         ctx.globalAlpha = alpha;
         ctx.fillStyle = seat.disabled ? "#f1f5f9" : "#ffffff";
         ctx.strokeStyle = seat.disabled ? "#cbd5e1" : color;
-        ctx.lineWidth = 1.55;
-        traceRoundedRectCanvas(ctx, -size / 2, -size / 2, size, size, radius);
+        ctx.lineWidth = strokeWidth;
+        traceRoundedRectCanvas(
+          ctx,
+          -insetSize / 2,
+          -insetSize / 2,
+          insetSize,
+          insetSize,
+          insetRadius,
+        );
         ctx.fill();
         ctx.stroke();
         if (seat.disabled) {
@@ -295,8 +390,9 @@ export function createSeatSkinHooks(
   return {
     drawSeat({ seat, selected, color, alpha, graphics }) {
       if (selected) return true;
-      const fill = seat.disabled ? "#f1f5f9" : color;
-      const stroke = seat.disabled ? "#cbd5e1" : darkenHex(color, 0.72);
+      const muted = Boolean(seat.disabled) || isMutedSeatColor(color);
+      const fill = seat.disabled ? "#f8fafc" : muted ? "#ffffff" : color;
+      const stroke = muted ? "#d1d5db" : darkenHex(color, 0.72);
       drawArmchairPixi(graphics, seat.x, seat.y, seat.angle, fill, stroke, alpha);
       if (seat.disabled) {
         const [x1, y1] = toWorld(seat.x, seat.y, seat.angle, -4.2, 4.2);
@@ -326,8 +422,9 @@ export function createSeatSkinHooks(
       ctx.translate(seat.x, seat.y);
       if (seat.angle) ctx.rotate((seat.angle * Math.PI) / 180);
       ctx.globalAlpha = alpha;
-      const fill = seat.disabled ? "#f1f5f9" : color;
-      const stroke = seat.disabled ? "#cbd5e1" : darkenHex(color, 0.72);
+      const muted = Boolean(seat.disabled) || isMutedSeatColor(color);
+      const fill = seat.disabled ? "#f8fafc" : muted ? "#ffffff" : color;
+      const stroke = muted ? "#d1d5db" : darkenHex(color, 0.72);
       drawArmchairCanvas(ctx, fill, stroke);
       if (seat.disabled) {
         ctx.beginPath();

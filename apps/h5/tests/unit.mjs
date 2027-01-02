@@ -784,5 +784,44 @@ await run();
     `H5 页面/组件/Store 禁止直接访问浏览器存储API: ${violations.join(", ")}`,
   );
 
-  console.log("H5 overlays, ZoneOverview projection, disabledSeatColor & storage boundary checks passed");
+  // Scene-mode seat skins (cinema hollow, theater native circle, concert armchair w/ size fallback) & smooth rounded corners
+  const {
+    CONCERT_ARMCHAIR_MAX_SEATS,
+    createSeatSkinHooks,
+    resolveSeatSkin,
+    rotatedRoundedRect,
+  } = await import("../src/map/seatSkins.ts");
+  const { createDisabledSeatTheme } = await import("@ep/scenarios/overlays");
+  assert.equal(resolveSeatSkin("cinema", "", 500), "hollow");
+  assert.equal(resolveSeatSkin("theater", "", 800), "circle");
+  assert.equal(resolveSeatSkin("concert", "", CONCERT_ARMCHAIR_MAX_SEATS), "armchair");
+  assert.equal(resolveSeatSkin("concert", "", CONCERT_ARMCHAIR_MAX_SEATS + 1), "solid");
+  assert.equal(resolveSeatSkin("concert", "", undefined), "armchair");
+  assert.equal(resolveSeatSkin("general", "", 500), "solid");
+  assert.equal(resolveSeatSkin("auto", "", 500), "solid");
+  assert.equal(resolveSeatSkin("cinema", "?skin=circle", 500), "circle");
+  assert.equal(resolveSeatSkin("concert", "?skin=solid", 500), "solid");
+  assert.equal(resolveSeatSkin("theater", "?skin=armchair", 500), "armchair");
+  assert.equal(createSeatSkinHooks("solid"), undefined);
+  const circleHooks = createSeatSkinHooks("circle");
+  assert.ok(circleHooks?.drawSelection, "circle 应覆盖 drawSelection 以避免 SDK 默认外扩描边导致选中变大");
+  assert.equal(circleHooks?.drawSeat, undefined, "circle 未选中态应继续复用 SDK 原生圆形快路径");
+  assert.ok(createSeatSkinHooks("hollow")?.drawSeat);
+  assert.ok(createSeatSkinHooks("armchair")?.drawSeat);
+  assert.equal(
+    createDisabledSeatTheme("#64748b", { seatShape: "circle" }).seat.shape,
+    "circle",
+  );
+  assert.equal(
+    createDisabledSeatTheme("#64748b").seat.shape,
+    undefined,
+  );
+  const roundedPts = rotatedRoundedRect(0, 0, 0, 14, 14, 3.4);
+  assert.equal(roundedPts.length, 4 * 5 * 2, "四季圆弧采样应生成 20 个平滑顶点而非 8 个斜切角");
+  // Check top-right arc midpoint (segments=4 -> index 2 of corner 0) sits on radius 3.4 from (3.6, -3.6)
+  const midX = roundedPts[2 * 2];
+  const midY = roundedPts[2 * 2 + 1];
+  assert.ok(Math.abs(Math.hypot(midX - 3.6, midY - (-3.6)) - 3.4) < 1e-6);
+
+  console.log("H5 overlays, seatSkins, ZoneOverview projection, disabledSeatColor & storage boundary checks passed");
 }

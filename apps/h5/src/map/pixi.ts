@@ -91,6 +91,7 @@ export function attachMap(
   let sceneSync: ReturnType<typeof createSceneSync> | undefined;
   let appliedImages: PaintState["underlayImages"];
   let appliedDisabledColor: string | undefined;
+  let appliedSeatShape: "rounded-rect" | "circle" | undefined;
   /** 缓存已同步的耦合席位集合引用，避免选座与库存更新时反复全量扫描 doc.seats */
   let appliedCoupleSeatIds: PaintState["coupleSeatIds"];
   /** 标记 seatOverlays 是否已完成首次全量同步 */
@@ -165,6 +166,7 @@ export function attachMap(
         v.setTheme(
           createDisabledSeatTheme(nextDisabledColor, {
             seatNumberRotation: "seat",
+            seatShape: appliedSeatShape,
           }),
         );
       }
@@ -276,7 +278,11 @@ export function attachMap(
       state.sceneMode === "cinema" || cinemaGuidesByFloor.size > 0;
     const seatSkin = resolveSeatSkin(
       isCinemaVenue ? "cinema" : state.sceneMode,
+      undefined,
+      normalized.seats.length,
     );
+    const seatShape = seatSkin === "circle" ? "circle" : undefined;
+    appliedSeatShape = seatShape;
     const renderHooks = createSeatSkinHooks(seatSkin);
     const initialDisabledColor = resolveDisabledThemeColor(state.palette);
     appliedDisabledColor = initialDisabledColor;
@@ -288,6 +294,7 @@ export function attachMap(
       renderHooks,
       theme: createDisabledSeatTheme(initialDisabledColor, {
         seatNumberRotation: "seat",
+        seatShape,
       }),
       lod: {
         deferDetailDuringTransition: true,

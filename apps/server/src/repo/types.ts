@@ -42,7 +42,7 @@ export interface WireShow {
   timeZone: string;
   startsAt?: string;
   allowMove?: boolean;
-  sceneMode?: "auto" | "concert" | "cinema" | "general";
+  sceneMode?: "auto" | "concert" | "cinema" | "theater" | "general";
   formatTag?: string;
   durationMinutes?: number | null;
   requireRealName?: boolean;

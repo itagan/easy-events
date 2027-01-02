@@ -4,6 +4,8 @@ import { Button as VanButton, Popup as VanPopup, Empty as VanEmpty } from "vant"
 import type { CartItem } from "../../domain/cart";
 import type { PlaceIndex } from "../../domain/places";
 import { formatCents, resolveUnitCents, type ShowConfig } from "../../domain/pricing";
+import type { SeatSkinId } from "../../map/seatSkins";
+import SeatSkinIcon from "../SeatSkinIcon/SeatSkinIcon.vue";
 
 const props = defineProps<{
   cart: readonly CartItem[];
@@ -17,7 +19,20 @@ const props = defineProps<{
   orphanBlocking?: boolean;
   submitting: boolean;
   cinema?: boolean;
+  /** 当前生效的座位皮肤 ID（用于同步已选座位芯片图标） */
+  seatSkin?: SeatSkinId;
+  /** 价位区 ID -> 颜色映射表 */
+  bandColors?: Readonly<Record<string, string>>;
 }>();
+
+/**
+ * 查询购物车条目对应座位所属价位区的颜色。
+ */
+function itemColor(item: CartItem): string {
+  const p = props.places.byId.get(item.placeId);
+  if (!p?.styleId) return "#94a3b8";
+  return props.bandColors?.[p.styleId] ?? "#94a3b8";
+}
 
 const emit = defineEmits<{
   locate: [placeId: string];
@@ -107,6 +122,12 @@ function canSwitchTicket(item: CartItem): boolean {
             class="chip-label"
             @click="item.kind === 'seat' && emit('locate', item.placeId)"
           >
+            <SeatSkinIcon
+              v-if="item.kind === 'seat' && !item.conflictReason"
+              :skin="seatSkin"
+              :color="itemColor(item)"
+              :size="12"
+            />
             <span v-if="item.conflictReason" class="chip-conflict-tag">冲突</span>
             <span>{{ placeTitle(item) }}</span>
             <span class="chip-price tnum">{{ linePrice(item) }}</span>

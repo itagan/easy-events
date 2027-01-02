@@ -75,7 +75,7 @@ ID 按不透明字符串处理。样例价位 ID 包含字符串 0。位置 ID �
 |---|---|
 |limit / preventSingles|整单张数上限含站区，可空或 1–100。防孤座默认未开启。|
 |allowMove / startsAt|自助换座开关、浏览器当地日期时间字符串。缺少时间时本地不检查截止。|
-|sceneMode / formatTag / durationMinutes|推荐与画布引导场景模式（`auto` 按银幕或延伸台自动识别、`cinema` 黄金观影位、`concert` 近主舞台/延伸台、`general` 通用）、放映制式或演出标签（如 `IMAX 3D`）、时长（分钟）。|
+|sceneMode / formatTag / durationMinutes|推荐与画布引导场景模式（`auto` 按银幕或延伸台自动识别、`cinema` 黄金观影位与圆角线框座、`concert` 近主舞台/延伸台与中小场扶手椅、`theater` 话剧/剧场与原生圆形座、`general` 通用）、放映制式或演出标签（如 `IMAX 3D`）、时长（分钟）。|
 |requireRealName|一票一证实名观演人开关。开启后核单必须提交与总票张数相等且证件号不重复的观演人数组 `attendees`。|
 |tickets[]|id、name、price、description、perOrder、minPerOrder、quota、saleStartAt、saleEndAt。perOrder 与 minPerOrder 为单笔上/下限，saleStartAt/saleEndAt 为开售/停售时间窗，quota 是本场跨价位额外总量，空值表示不限。|
 |links|两层字典，外键为 bandId，内键为 ticketId。同一个座位可选择多个票种之一。|

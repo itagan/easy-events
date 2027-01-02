@@ -31,6 +31,7 @@ import MinimapHud from "./components/MinimapHud/MinimapHud.vue";
 import SeatsControlsBar from "./components/SeatsControlsBar/SeatsControlsBar.vue";
 import LegendStrip from "./components/LegendStrip/LegendStrip.vue";
 import SeatsHeader from "./components/SeatsHeader/SeatsHeader.vue";
+import { resolveSeatSkin } from "../../map/seatSkins";
 
 const route = useRoute();
 const router = useRouter();
@@ -104,6 +105,22 @@ const coupleSeatIds = computed<ReadonlySet<string>>(
 );
 
 const isCinema = computed(() => store.show?.sceneMode === "cinema");
+/** 当前生效的座位皮肤（供顶部价位胶囊、底部已选座芯片与图例同步图标形态） */
+const seatSkin = computed(() =>
+  resolveSeatSkin(
+    store.show?.sceneMode,
+    undefined,
+    store.document?.seats.length,
+  ),
+);
+/** 价位区 ID -> 颜色映射表 */
+const bandColors = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const b of store.document?.presentation?.palette ?? []) {
+    map[b.id] = b.color;
+  }
+  return map;
+});
 const recModeLabel = computed(() => {
   const explicit = store.show?.sceneMode;
   if (explicit === "cinema") return "黄金观影推荐";
@@ -305,6 +322,7 @@ async function handleSimClaim() {
         v-model:rec-count="recCount"
         :rec-mode-label="recModeLabel"
         :max-rec-count="maxRecCount"
+        :seat-skin="seatSkin"
         @select-overview="
           store.activeZoneId = null;
           store.fallbackListMode = false;
@@ -453,7 +471,7 @@ async function handleSimClaim() {
         </template>
       </div>
 
-      <LegendStrip v-if="!store.fallbackListMode" :cinema="isCinema" />
+      <LegendStrip v-if="!store.fallbackListMode" :cinema="isCinema" :seat-skin="seatSkin" />
 
       <CartBar
         :cart="store.cart"
@@ -466,6 +484,8 @@ async function handleSimClaim() {
         :orphan-blocking="orphanBlocking"
         :submitting="checkingOut"
         :cinema="isCinema"
+        :seat-skin="seatSkin"
+        :band-colors="bandColors"
         @locate="handleLocateSeat"
         @remove="(id, tId) => store.removeItem(id, tId)"
         @clear-all="store.cart = []"

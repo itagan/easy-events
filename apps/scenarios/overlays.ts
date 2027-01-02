@@ -89,6 +89,8 @@ export interface CinemaGuideVisualDefaults {
 export interface DisabledSeatThemeOptions {
   /** 可选座号旋转策略（如跟随座位朝向 `"seat"`） */
   seatNumberRotation?: "seat";
+  /** 可选座位基础形状（复用 SDK 原生快速路径，如话剧模式 `"circle"`） */
+  seatShape?: "rounded-rect" | "circle";
 }
 
 /**
@@ -121,6 +123,7 @@ export function createDisabledSeatTheme(
         }
       : {}),
     seat: {
+      ...(options?.seatShape ? { shape: options.seatShape } : {}),
       disabled: {
         color,
         strike: true,
