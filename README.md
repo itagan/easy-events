@@ -38,7 +38,7 @@
 
 ### 2. 高性能渲染与同步
 - **核心渲染依赖 · PixiJS 8（`pixi.js`）**：PC 编辑器与 H5 观众端均以 **PixiJS 8 WebGL** 作为核心渲染引擎，承担高性能画布绘制、分层缓存、远景 LOD、局部重绘、视口裁剪与相机同步叠加层，从百席影厅平滑扩展至万级以上大型场馆。
-- **辅助核心依赖 · `@itagan/venue-engine` & `@itagan/venue-seating`（`0.49.0`）**：独立、领域无关的场馆 SDK，围绕 PixiJS 提供数据模型、几何排布与校验、稳定座位 ID、投影与通用差异计算、原生禁用席主题渲染，以及可复用的编辑/选座内核能力。
+- **辅助核心依赖 · `@itagan/venue-engine` & `@itagan/venue-seating`（`0.50.0`）**：独立、领域无关的场馆 SDK，围绕 PixiJS 提供数据模型、几何排布与校验、稳定座位 ID、投影与通用差异计算、原生禁用席主题渲染，以及可复用的编辑/选座内核能力。
 - **动静分离与增量更新**：场次静态底图快照（`GET /shows/:id/catalog`）可强缓存，实时座位状态（`GET /shows/:id/inventory?sinceVersion=N` + SSE）仅传递变更的 `placeId`，无需重拉或重绘整张大图。
 
 ### 3. 自定义可扩展
@@ -57,7 +57,7 @@ flowchart LR
   subgraph FE["前端（核心）"]
     PC["PC 座位设计器 / 售控 / 试选\nVue 3 + TS + Element Plus"]
     H5["H5 移动端选座 / 票夹\nVue 3 + TS + Vant 4 + Pinia"]
-    SDK["渲染与空间内核\nPixiJS 8 + venue-engine / venue-seating 0.49.0"]
+    SDK["渲染与空间内核\nPixiJS 8 + venue-engine / venue-seating 0.50.0"]
     PC --> SDK
     H5 --> SDK
   end
@@ -84,7 +84,7 @@ flowchart LR
 | --- | --- | --- |
 | **PC 前端（`apps/pc`）** | Vue 3（`<script setup>`）、TypeScript、Vite、Element Plus、Lucide、PixiJS 8 | 高性能座位设计器、场次发布、售控、打印与购票试选；默认本机 Mock，可切 HTTP |
 | **H5 前端（`apps/h5`）** | Vue 3、TypeScript、Vite、Vant 4、Pinia、Vue Router、PixiJS 8 | 移动端选座、智能推荐、实名下单、换座与票夹；支持 SSE 增量库存同步 |
-| **场馆渲染与几何内核** | PixiJS 8（WebGL 核心渲染）+ `@itagan/venue-engine` / `@itagan/venue-seating`（`0.49.0`） | 分层缓存、LOD、视口裁剪、稳定座位 ID、投影、差分计算与禁用席原生主题 |
+| **场馆渲染与几何内核** | PixiJS 8（WebGL 核心渲染）+ `@itagan/venue-engine` / `@itagan/venue-seating`（`0.50.0`） | 分层缓存、LOD、视口裁剪、稳定座位 ID、投影、差分计算与禁用席原生主题 |
 | **接口契约与测试** | OpenAPI 3.1、`openapi-typescript`、`openapi-fetch`、Playwright、tsx | 前后端强类型契约校验、桌面/移动多视口 E2E 与并发基准 |
 | **后端参考（`apps/server`）** | Node.js 22、TypeScript、Hono、MySQL 8（InnoDB）、SSE | 仅作架构与联调参考（草稿/不可变版本、事务锁座、订单快照、防孤座、幂等）；**生产环境请结合自身技术栈（Java / Go / Node 等）与业务需求独立实现** |
 
@@ -181,7 +181,7 @@ npm run test:mysql -w @ep/server  # 隔离 MySQL 8 并发抢座、配额与三�
 - **开源协议（License）**：本项目采用 **[MIT License](LICENSE)** 开源协议。
 - **核心依赖与许可边界**：
   - **PixiJS 8（`pixi.js`）**：MIT 开源协议，本项目核心 WebGL 2D 渲染引擎依赖；
-  - **`@itagan/venue-engine` / `@itagan/venue-seating`（`0.49.0`）**：辅助核心 SDK（数据模型、几何校验、投影、差异与编辑内核），通过 npm 引入，其许可与发布版本独立于本仓库管理。
+  - **`@itagan/venue-engine` / `@itagan/venue-seating`（`0.50.0`）**：辅助核心 SDK（数据模型、几何校验、投影、差异与编辑内核），通过 npm 引入，其许可与发布版本独立于本仓库管理。
 - **贡献与协作约定**：
   - 提交前请确保 `npm run typecheck`、`npm run test:docs` 与受影响模块的自动化测试通过；
   - 遵循 [开发规范](docs/development.md)、[前端编码约定](docs/coding-conventions.md) 与 [Agent 协作要求](AGENTS.md)；

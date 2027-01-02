@@ -13,7 +13,7 @@ EasyEvents 的核心是一款**高性能、自定义可扩展的场馆座位设�
 ## 技术栈与核心依赖
 
 - **核心渲染依赖**：**PixiJS 8（`pixi.js`）**——驱动 PC 编辑器与 H5 选座端的高性能 WebGL 2D 渲染引擎。
-- **辅助核心依赖**：**`@itagan/venue-engine` 与 `@itagan/venue-seating`（`0.49.0`）**——领域无关的场馆 SDK，提供数据模型、稳定座位 ID、几何校验、排座投影、通用差异与编辑内核。
+- **辅助核心依赖**：**`@itagan/venue-engine` 与 `@itagan/venue-seating`（`0.50.0`）**——领域无关的场馆 SDK，提供数据模型、稳定座位 ID、几何校验、排座投影、通用差异与编辑内核。
 - **PC 端**：Vue 3.5、TypeScript、Element Plus、PixiJS 8、`openapi-fetch`。
 - **H5 端**：Vue 3、Vant 4、Pinia、PixiJS 8，支持移动端多场景选座与 SSE 增量库存刷新。
 - **服务端**：Node.js 22、Hono、MySQL 8 InnoDB（15 张规范化表），行级锁与 `Idempotency-Key` 保证并发安全与幂等。

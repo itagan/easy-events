@@ -36,7 +36,7 @@ flowchart TD
     H5Comp --> H5Map
   end
 
-  SDK["@itagan/venue-engine@0.49.0 + @ep/scenarios/overlays"]
+  SDK["@itagan/venue-engine@0.50.0 + @ep/scenarios/overlays"]
   PC --> SDK
   H5 --> SDK
 ```
@@ -72,7 +72,7 @@ flowchart TD
   - `apps/pc/src/utils/confirm.ts`（统一 Element Plus 确认框）
   - `apps/h5/src/utils/format.ts`（`formatShortTime`、`formatPlaceStatus`）
 
-## 4. 数据边界与 `@itagan/venue-engine` 0.49.0 接入要点
+## 4. 数据边界与 `@itagan/venue-engine` 0.50.0 接入要点
 
 - **数据隔离**：PC 与 H5 的页面、组件与 Store 均禁止直接访问 `localStorage` / `sessionStorage` / `navigator.locks`，统一经由各自 `src/data/`（PC 由 `tests/data.mjs` 校验，H5 由 `apps/h5/src/data/storage.ts` 收口并由 `apps/h5/tests/unit.mjs` 静态扫描）。
 - **PC 检查器拆分与弹窗命名**：`App.vue` 拆出 `DrawToolPanel`、`MultiSelectPanel`、`SeatInspectorPanel`、`VenueOverviewPanel` 检查器子组件；原 `tickets/Sheet.vue` 迁移至 `tickets/SheetDialog/SheetDialog.vue`。
