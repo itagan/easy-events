@@ -51,6 +51,7 @@ const effectiveEnvelope = computed(() =>
     align-center
     append-to-body
     class="editor-dialog"
+    modal-class="editor-dialog-overlay"
     @close="emit('close')"
   >
     <template v-if="mode === 'gallery'">

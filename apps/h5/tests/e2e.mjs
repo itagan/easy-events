@@ -1,15 +1,38 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { chromium } from "playwright";
 
-const PORT = 5183;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
+/**
+ * 解析 E2E 预览服务器端口：优先使用合法正整数 `H5_E2E_PORT`，否则动态申请本机空闲端口。
+ */
+async function resolvePreviewPort() {
+  const configured = Number(process.env.H5_E2E_PORT);
+  if (Number.isInteger(configured) && configured > 0 && configured <= 65535) {
+    return configured;
+  }
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const addr = probe.address();
+      if (!addr || typeof addr === "string") {
+        probe.close();
+        reject(new Error("Failed to allocate an ephemeral port"));
+        return;
+      }
+      const { port } = addr;
+      probe.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
 
-function startPreviewServer() {
+function startPreviewServer(port) {
   const proc = spawn(
     "npx",
-    ["vite", "preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"],
+    ["vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
     {
       cwd: new URL("..", import.meta.url).pathname,
       stdio: ["ignore", "pipe", "pipe"],
@@ -18,7 +41,7 @@ function startPreviewServer() {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Preview server timeout")), 15000);
     proc.stdout.on("data", (chunk) => {
-      if (chunk.toString().includes(String(PORT))) {
+      if (chunk.toString().includes(String(port))) {
         clearTimeout(timer);
         resolve(proc);
       }
@@ -34,7 +57,9 @@ function startPreviewServer() {
 }
 
 async function run() {
-  const server = await startPreviewServer();
+  const port = await resolvePreviewPort();
+  const BASE_URL = `http://127.0.0.1:${port}`;
+  const server = await startPreviewServer(port);
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     // A three-seat request should retain the preferred two discounted tickets.

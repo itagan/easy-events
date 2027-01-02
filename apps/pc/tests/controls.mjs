@@ -23,6 +23,36 @@ try {
   await click("管理价位区");
   const dialog = page.getByRole("dialog", { name: "管理价位区" });
   await dialog.waitFor();
+  const dialogSurface = await page.evaluate(() => {
+    const el = document.querySelector(".editor-dialog.el-dialog");
+    const header = el?.querySelector(".el-dialog__header");
+    const body = el?.querySelector(".el-dialog__body");
+    const overlay = el?.closest(".el-overlay");
+    const canvas = document.querySelector("canvas");
+    const elCs = el ? getComputedStyle(el) : null;
+    const headerCs = header ? getComputedStyle(header) : null;
+    const bodyCs = body ? getComputedStyle(body) : null;
+    const overlayCs = overlay ? getComputedStyle(overlay) : null;
+    const canvasCs = canvas ? getComputedStyle(canvas) : null;
+    return {
+      dialogBg: elCs?.backgroundColor,
+      dialogOpacity: elCs?.opacity,
+      headerBg: headerCs?.backgroundColor,
+      bodyBg: bodyCs?.backgroundColor,
+      overlayZ: Number(overlayCs?.zIndex || 0),
+      canvasZ: canvasCs?.zIndex === "auto" ? 0 : Number(canvasCs?.zIndex || 0),
+      hasOverlayClass: overlay?.classList.contains("editor-dialog-overlay") ?? false,
+    };
+  });
+  assert.equal(dialogSurface.dialogBg, "rgb(255, 255, 255)", "管理价位区弹窗底色应为不透明纯白");
+  assert.equal(dialogSurface.dialogOpacity, "1", "管理价位区弹窗透明度应为 1");
+  assert.equal(dialogSurface.headerBg, "rgb(255, 255, 255)", "弹窗头部应为不透明纯白");
+  assert.equal(dialogSurface.bodyBg, "rgb(255, 255, 255)", "弹窗内容区应为不透明纯白");
+  assert.ok(dialogSurface.hasOverlayClass, "弹窗遮罩应包含 editor-dialog-overlay 类");
+  assert.ok(
+    dialogSurface.overlayZ >= 2000 && dialogSurface.overlayZ > dialogSurface.canvasZ,
+    `弹窗遮罩层级 (${dialogSurface.overlayZ}) 应 >= 2000 且高于画布 (${dialogSurface.canvasZ})`,
+  );
   const picker = dialog.getByRole("button", { name: "价位区颜色" }).first();
   await picker.click();
   const confirm = page.getByRole("button", { name: "确定", exact: true });
