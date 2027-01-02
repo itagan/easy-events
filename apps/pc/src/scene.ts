@@ -1,7 +1,6 @@
 import { Graphics } from "pixi.js";
 import { watch, onMounted, onBeforeUnmount, type Ref } from "vue";
 import { createScene } from "@itagan/venue-engine/editor";
-import { polygonPoints, world } from "@itagan/venue-engine/geometry";
 import type { Plan } from "@itagan/venue-engine";
 import {
   resolveFloorEnvelopeConfig,
@@ -33,11 +32,33 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
     resolveDisabledSeatColor(
       (plan.value as Plan & { disabledSeatColor?: string }).disabledSeatColor,
     );
+  const readEditorTheme = (disabledColor = readDisabledSeatColor()) => ({
+    ...createDisabledSeatTheme(disabledColor),
+    /** 复用 SDK 0.50 按块分色 boundaryStyle（同时覆盖细节与概览）。 */
+    boundaryStyle(
+      _id: string,
+      objectType: string | undefined,
+      entityColor: string,
+    ) {
+      if (
+        objectType !== "guide" &&
+        objectType !== "sweet-spot" &&
+        objectType !== "sightline-note"
+      ) {
+        return undefined;
+      }
+      return {
+        color: entityColor || "#f43f5e",
+        fillAlpha: 0.07,
+        strokeWidth: 2.6,
+      };
+    },
+  });
   const instance = createScene(ed, {
     /** 概览和座位行分开限额，切换到细节后释放全场贴图。 */
     cacheBudget: editorCacheBudget,
-    /** 复用 SDK 0.49 原生禁用席绘制，替代宿主叠加 SVG。 */
-    theme: createDisabledSeatTheme(readDisabledSeatColor()),
+    /** 复用 SDK 原生禁用席与引导区 boundaryStyle 绘制。 */
+    theme: readEditorTheme(),
     labels: createViewerLabels("演出场馆编辑画布"),
   });
   const scene = instance as VueBindings<typeof instance>;
@@ -52,7 +73,7 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
   watch(preview, redraw);
   watch(() => plan.value.bands.map((b) => b.color).join(","), redraw);
   watch(readDisabledSeatColor, (color) => {
-    instance.setTheme(createDisabledSeatTheme(color));
+    instance.setTheme(readEditorTheme(color));
   });
 
   let envGfx: Graphics | undefined;
@@ -86,67 +107,6 @@ export function useScene(host: Ref<HTMLElement | undefined>, ed: Editor) {
       ),
     () => {
       envLayer.invalidate();
-      redraw();
-    },
-  );
-
-  let guideGfx: Graphics | undefined;
-  const guideLayer = instance.registerLayer("guide-zone-color", {
-    draw(container, frame) {
-      if (!guideGfx || guideGfx.destroyed) {
-        guideGfx = new Graphics();
-        container.addChild(guideGfx);
-      }
-      guideGfx.clear();
-      const mpu = plan.value.metersPerUnit;
-      for (const o of shapes.value) {
-        const b = o.b;
-        if (
-          b.kind !== "boundary" ||
-          (b.objectType !== "guide" &&
-            b.objectType !== "sweet-spot" &&
-            b.objectType !== "sightline-note")
-        ) {
-          continue;
-        }
-        const color = b.color || "#f43f5e";
-        const mirror = b.mirrored ? -1 : 1;
-        const localPts = polygonPoints(b) ?? [
-          { x: (-b.w / 2) * mirror, y: -b.h / 2 },
-          { x: (b.w / 2) * mirror, y: -b.h / 2 },
-          { x: (b.w / 2) * mirror, y: b.h / 2 },
-          { x: (-b.w / 2) * mirror, y: b.h / 2 },
-        ];
-        const pts = localPts.map((p) => {
-          const wp = world(b, p);
-          return frame.toDraw(wp.x * mpu, wp.y * mpu);
-        });
-        if (pts.length < 3) continue;
-        guideGfx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) {
-          guideGfx.lineTo(pts[i].x, pts[i].y);
-        }
-        guideGfx.closePath();
-        // 使用 2.4 绘制单位线宽覆盖 SDK 内置 2px 价位区颜色边框，让引导区独立颜色即时生效
-        guideGfx.stroke({
-          color,
-          width: 2.6,
-          alpha: 0.96,
-        });
-      }
-    },
-  });
-  watch(
-    () =>
-      shapes.value
-        .filter((o) => o.b.kind === "boundary")
-        .map(
-          (o) =>
-            `${o.b.id}:${o.b.objectType ?? ""}:${o.b.color ?? ""}:${o.b.x}:${o.b.y}:${o.b.w}:${o.b.h}:${o.b.rotation}:${o.b.mirrored ? 1 : 0}:${o.b.polygon?.map((p) => `${p.x},${p.y}`).join(";") ?? ""}`,
-        )
-        .join("|"),
-    () => {
-      guideLayer.invalidate();
       redraw();
     },
   );

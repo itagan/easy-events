@@ -1,4 +1,4 @@
-import { isCustomEntityKind } from "@itagan/venue-engine/scene";
+import { isCustomEntityKind, projectFloorOverview } from "@itagan/venue-engine/scene";
 import type { VenueDocument, VenueEntity } from "@itagan/venue-engine";
 import type { ZoneSummary } from "../../domain/places";
 
@@ -127,11 +127,11 @@ function isOverviewEntity(
 
 /**
  * 纯函数投影指定楼层的宏观选区 SVG `viewBox` 与实体形状。
- * 优先复用 SDK `0.49` 文档中的 `entity.outline` 与 `entity.holes` 绘制真实轮廓，
- * 缺省时平滑回退到旋转外接矩形 `<rect>`。
+ * 复用 SDK `0.50` 的 `projectFloorOverview` 计算楼层包围盒与实体足迹（消除手算旋转包围盒），
+ * 对含 `outline` / `holes` 的实体输出真实多边形 `<path>`，其余回退为圆角 `<rect>`。
  *
  * @param doc 场馆渲染文档
- * @param floorId 目标楼层 ID（传 `"all"` 表示不过滤楼层）
+ * @param floorId 目标楼层 ID（传 `"all"` 表示汇总全部楼层）
  * @param zoneById 看台实体 ID 到摘要信息的映射
  * @param formatLabel 标签缩写函数
  * @returns SVG 投影结构
@@ -142,41 +142,66 @@ export function projectOverviewShapes(
   zoneById: ReadonlyMap<string, ZoneSummary>,
   formatLabel: (name: string) => string,
 ): FloorOverviewProjection {
-  const entities = (doc?.entities ?? []).filter(
-    (e) =>
-      isOverviewEntity(e, zoneById) &&
-      (floorId === "all" || e.floorId === floorId),
-  );
-  if (entities.length === 0) {
+  if (!doc) {
     return { viewBox: "0 0 360 220", shapes: [], fontSize: 10 };
   }
-
+  const entityById = new Map(doc.entities.map((e) => [e.id, e]));
+  const kinds = [
+    ...new Set(
+      doc.entities
+        .filter((e) => isOverviewEntity(e, zoneById))
+        .map((e) => e.kind),
+    ),
+  ];
+  const floorIds =
+    floorId === "all" ? doc.floors.map((f) => f.id) : [floorId];
+  const items: ReturnType<typeof projectFloorOverview>["items"] = [];
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
 
-  const shapes: OverviewShape[] = entities.map((e) => {
+  for (const fid of floorIds) {
+    const projected = projectFloorOverview(doc, {
+      floorId: fid,
+      kinds,
+      padding: 0,
+    });
+    for (const item of projected.items) {
+      items.push(item);
+    }
+    if (projected.viewBox) {
+      minX = Math.min(minX, projected.viewBox.x);
+      maxX = Math.max(maxX, projected.viewBox.x + projected.viewBox.width);
+      minY = Math.min(minY, projected.viewBox.z);
+      maxY = Math.max(maxY, projected.viewBox.z + projected.viewBox.depth);
+    }
+  }
+
+  if (items.length === 0 || !Number.isFinite(minX)) {
+    return { viewBox: "0 0 360 220", shapes: [], fontSize: 10 };
+  }
+
+  const shapes: OverviewShape[] = [];
+  for (const item of items) {
+    const e = entityById.get(item.entityId);
+    if (!e) continue;
     const isStage =
       e.kind === "stage" ||
       (isCustomEntityKind(e.kind) && e.kind.includes("stage"));
     const label = formatLabel(e.name || "");
     const zone = zoneById.get(e.id);
 
-    if (e.outline && e.outline.length >= 3) {
-      const m = polygonMetrics(e.outline);
-      const holesD = (e.holes ?? [])
+    if (e.outline && e.outline.length >= 3 && item.shape.polygon.length >= 3) {
+      const m = polygonMetrics(item.shape.polygon);
+      const holesD = (item.shape.holes ?? [])
         .filter((h) => h.length >= 3)
         .map(ringToPathD)
         .join("");
-      const pathD = ringToPathD(e.outline) + holesD;
+      const pathD = ringToPathD(item.shape.polygon) + holesD;
       const w = Math.max(m.maxX - m.minX, 0.8);
       const h = Math.max(m.maxY - m.minY, 0.6);
-      minX = Math.min(minX, m.minX);
-      maxX = Math.max(maxX, m.maxX);
-      minY = Math.min(minY, m.minY);
-      maxY = Math.max(maxY, m.maxY);
-      return {
+      shapes.push({
         entity: e,
         x: m.cx,
         y: m.cy,
@@ -188,26 +213,16 @@ export function projectOverviewShapes(
         label,
         isStage,
         zone,
-      };
+      });
+      continue;
     }
 
-    const cx = e.position.x;
-    const cy = e.position.z;
     const w = Math.max(e.width || 1.2, 0.8);
     const h = Math.max(e.depth || 0.8, 0.6);
-    const rad = (e.rotation * Math.PI) / 180;
-    const cos = Math.abs(Math.cos(rad));
-    const sin = Math.abs(Math.sin(rad));
-    const bw = w * cos + h * sin;
-    const bh = w * sin + h * cos;
-    minX = Math.min(minX, cx - bw / 2);
-    maxX = Math.max(maxX, cx + bw / 2);
-    minY = Math.min(minY, cy - bh / 2);
-    maxY = Math.max(maxY, cy + bh / 2);
-    return {
+    shapes.push({
       entity: e,
-      x: cx,
-      y: cy,
+      x: item.shape.center.x,
+      y: item.shape.center.z,
       w,
       h,
       rotation: e.rotation,
@@ -215,8 +230,8 @@ export function projectOverviewShapes(
       label,
       isStage,
       zone,
-    };
-  });
+    });
+  }
 
   const spanX = Math.max(maxX - minX, 4);
   const spanY = Math.max(maxY - minY, 3);
