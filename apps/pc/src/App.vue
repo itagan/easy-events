@@ -232,6 +232,7 @@ const {
   measurement,
   focusSelection,
   pick,
+  pickTarget,
   zoom,
   fit,
   scale,
@@ -864,6 +865,7 @@ const {
   host,
   camera,
   pickSeat: pick,
+  pickTarget,
   focusSelection,
   fit,
   canOpen: () =>
@@ -936,6 +938,7 @@ useEditorShortcuts({
   cancel,
   save,
   select: (ids) => ed.select(ids),
+  selectAll: () => ed.selectAll(),
   duplicate: () => ed.duplicate(),
   history,
   remove: removeSelection,

@@ -42,6 +42,8 @@ export interface UseEditorShortcutsOptions {
   save: () => void;
   /** 执行全选 */
   select: (ids: string[]) => void;
+  /** SDK 0.51.0 块级全选（自动跳过已锁定块） */
+  selectAll?: () => void;
   /** 复制当前选中对象 */
   duplicate: () => void;
   /** 撤销或重做 */
@@ -117,11 +119,15 @@ export function useEditorShortcuts(options: UseEditorShortcutsOptions): void {
     if (options.preview.value) return;
     if (command === "selectAll" && (options.tool.value === "select" || options.tool.value === "seat")) {
       e.preventDefault();
-      options.select(
-        options.tool.value === "seat"
-          ? options.getAllSeatIds()
-          : options.area.value.blocks.map((b) => b.id),
-      );
+      if (options.tool.value === "seat") {
+        options.select(options.getAllSeatIds());
+      } else if (options.selectAll) {
+        options.selectAll();
+      } else {
+        options.select(
+          options.area.value.blocks.filter((b) => !b.locked).map((b) => b.id),
+        );
+      }
       return;
     }
     if (command === "undo" || command === "redo" || command === "duplicate") {

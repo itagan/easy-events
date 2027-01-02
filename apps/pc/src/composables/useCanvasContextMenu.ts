@@ -1,9 +1,20 @@
 import { computed, ref, type Ref } from "vue";
 import { seats } from "@itagan/venue-engine/layout";
-import { local } from "@itagan/venue-engine/geometry";
 import type { ContextMenuItem } from "../components/CanvasContextMenu/CanvasContextMenu.vue";
 import { BLOCK_KIND_NAMES } from "../components/EditorToolbarLayout/constant";
 import type { Editor } from "../editor";
+
+/**
+ * 画布指针命中入参（兼容 SDK `pick` / `pickTarget`）。
+ */
+interface CanvasPointerInput {
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  button: number;
+  shiftKey: boolean;
+  altKey: boolean;
+}
 
 /**
  * 画布右键上下文菜单组合式逻辑的依赖参数。
@@ -16,14 +27,15 @@ export interface UseCanvasContextMenuOptions {
   /** 相机视图偏移与缩放状态 */
   camera: Ref<{ x: number; y: number; scale: number }>;
   /** 命中单个座位的回调（由渲染场景提供） */
-  pickSeat: (e: {
-    pointerId: number;
-    clientX: number;
-    clientY: number;
-    button: number;
-    shiftKey: boolean;
-    altKey: boolean;
-  }) => string | undefined;
+  pickSeat: (e: CanvasPointerInput) => string | undefined;
+  /** SDK 0.51.0 统一命中目标回调（返回块/座位与锁定态） */
+  pickTarget: (e: CanvasPointerInput) =>
+    | {
+        blockId: string;
+        seatId?: string | undefined;
+        locked: boolean;
+      }
+    | undefined;
   /** 聚焦当前选区 */
   focusSelection: () => void;
   /** 全画布适应窗口 */
@@ -33,13 +45,21 @@ export interface UseCanvasContextMenuOptions {
 }
 
 /**
- * 管理 PC 设计器画布的右键菜单定位、命中选中、删除选区（含自动清理空排块）与动作分发。
+ * 管理 PC 设计器画布的右键菜单定位、命中选中、块级几何锁、删除选区（含自动清理空排块）与动作分发。
  *
  * @param options 编辑器与渲染场景回调依赖
  * @returns 右键菜单状态及操作方法
  */
 export function useCanvasContextMenu(options: UseCanvasContextMenuOptions) {
-  const { ed, host, camera, pickSeat, focusSelection, fit, canOpen } = options;
+  const {
+    ed,
+    host,
+    pickSeat,
+    pickTarget,
+    focusSelection,
+    fit,
+    canOpen,
+  } = options;
   const { area, ids, tool, picks, past, future, edit, notify, history } = ed;
 
   /** 是否为 macOS 平台（用于快捷键文案展示） */
@@ -65,34 +85,7 @@ export function useCanvasContextMenu(options: UseCanvasContextMenuOptions) {
   }
 
   /**
-   * 命中测试指定世界坐标下最上层的画布对象块 ID。
-   *
-   * @param wx 世界坐标 X
-   * @param wy 世界坐标 Y
-   * @returns 命中的块 ID；未命中则返回 `undefined`
-   */
-  function hitBlockAt(wx: number, wy: number): string | undefined {
-    const list = ed.shapes.value;
-    for (let i = list.length - 1; i >= 0; i--) {
-      const { b, w, h, cy, list: seatList } = list[i];
-      const lp = local(b, { x: wx, y: wy });
-      const halfW = (w || 0) / 2;
-      const halfH = (h || 0) / 2;
-      if (
-        Math.abs(lp.x) <= halfW + 8 &&
-        Math.abs(lp.y - (cy || 0)) <= halfH + 8
-      ) {
-        return b.id;
-      }
-      if (seatList.some((s) => Math.hypot(s.x - wx, s.y - wy) <= 13)) {
-        return b.id;
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * 在画布右键事件发生位置打开上下文菜单，必要时自动选中命中对象。
+   * 在画布右键事件发生位置打开上下文菜单，使用 SDK `pickTarget` 自动选中命中对象。
    *
    * @param e 鼠标右键事件
    */
@@ -103,32 +96,29 @@ export function useCanvasContextMenu(options: UseCanvasContextMenuOptions) {
     const rect = el.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    const wx = (sx - camera.value.x) / camera.value.scale;
-    const wy = (sy - camera.value.y) / camera.value.scale;
+    const pointer: CanvasPointerInput = {
+      pointerId: 0,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      button: e.button,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+    };
 
+    const hit = pickTarget(pointer);
     if (tool.value === "seat") {
-      const seatId = pickSeat({
-        pointerId: 0,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        button: e.button,
-        shiftKey: e.shiftKey,
-        altKey: e.altKey,
-      });
+      const seatId = hit?.seatId ?? pickSeat(pointer);
       if (seatId && !ids.value.includes(seatId)) {
         ed.select([seatId]);
       } else if (!seatId) {
         ed.select([]);
       }
-    } else {
-      const blockId = hitBlockAt(wx, wy);
-      if (blockId) {
-        if (!ids.value.includes(blockId)) {
-          ed.select([blockId]);
-        }
-      } else {
-        ed.select([]);
+    } else if (hit?.blockId) {
+      if (!ids.value.includes(hit.blockId)) {
+        ed.select([hit.blockId]);
       }
+    } else {
+      ed.select([]);
     }
 
     ctxMenu.value = {
@@ -140,16 +130,42 @@ export function useCanvasContextMenu(options: UseCanvasContextMenuOptions) {
     };
   }
 
+  /**
+   * 获取当前选中且存在于当前编辑计划中的块 ID 列表。
+   */
+  function selectedBlockIds(): string[] {
+    if (tool.value === "seat") return [];
+    return ids.value.filter((id) => Boolean(ed.getBlock(id)));
+  }
+
   /** 当前上下文菜单展示的条目列表 */
   const ctxMenuItems = computed<ContextMenuItem[]>(() => {
     const hasSelection = ids.value.length > 0;
     if (hasSelection) {
-      return [
+      const blockIds = selectedBlockIds();
+      const allLocked =
+        blockIds.length > 0 && blockIds.every((id) => ed.isLocked(id));
+      const items: ContextMenuItem[] = [
         { id: "duplicate", label: "复制", shortcut: `${modKey}D` },
         { id: "focus", label: "聚焦到选区", shortcut: "F" },
-        { id: "sep-1", separator: true },
-        { id: "delete", label: "删除", shortcut: "Delete", danger: true },
       ];
+      if (blockIds.length > 0) {
+        items.push({
+          id: "toggleLock",
+          label: allLocked ? "解锁几何" : "锁定几何",
+        });
+      }
+      items.push(
+        { id: "sep-1", separator: true },
+        {
+          id: "delete",
+          label: "删除",
+          shortcut: "Delete",
+          danger: true,
+          disabled: allLocked,
+        },
+      );
+      return items;
     }
     return [
       { id: "fit", label: "适应屏幕" },
@@ -175,11 +191,16 @@ export function useCanvasContextMenu(options: UseCanvasContextMenuOptions) {
   });
 
   /**
-   * 移除当前选中的物体或座位；选座模式下若某排块被删至 0 座，则在同一撤销记录中自动移除空排块。
+   * 移除当前选中的物体或座位；物体模式下跳过已锁定块，选座模式下若某排块被删至 0 座，则在同一撤销记录中自动移除空排块。
    */
   function removeSelection(): void {
     if (!ids.value.length) return;
     if (tool.value !== "seat") {
+      const blockIds = selectedBlockIds();
+      if (blockIds.length > 0 && blockIds.every((id) => ed.isLocked(id))) {
+        notify("所选对象已锁定，请先解锁再删除");
+        return;
+      }
       ed.remove();
       return;
     }
@@ -221,14 +242,26 @@ export function useCanvasContextMenu(options: UseCanvasContextMenuOptions) {
   function runCanvasMenuAction(id: string): void {
     if (id === "duplicate") ed.duplicate();
     else if (id === "focus") focusSelection();
-    else if (id === "delete") removeSelection();
+    else if (id === "toggleLock") {
+      const blockIds = selectedBlockIds();
+      if (!blockIds.length) return;
+      const nextLocked = !blockIds.every((bid) => ed.isLocked(bid));
+      ed.execute(
+        blockIds.map((blockId) => ({
+          op: "lock" as const,
+          blockId,
+          value: nextLocked,
+        })),
+      );
+      notify(nextLocked ? "已锁定对象几何" : "已解锁对象几何");
+    } else if (id === "delete") removeSelection();
     else if (id === "fit") fit();
     else if (id === "selectAll") {
-      ed.select(
-        tool.value === "seat"
-          ? ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id))
-          : area.value.blocks.map((b) => b.id),
-      );
+      if (tool.value === "seat") {
+        ed.select(ed.shapes.value.flatMap(({ list }) => list.map((s) => s.id)));
+      } else {
+        ed.selectAll();
+      }
     } else if (id === "undo") history(false);
     else if (id === "redo") history(true);
   }

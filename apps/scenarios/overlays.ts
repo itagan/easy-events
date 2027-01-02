@@ -91,6 +91,14 @@ export interface DisabledSeatThemeOptions {
   seatNumberRotation?: "seat";
   /** 可选座位基础形状（复用 SDK 原生快速路径，如话剧模式 `"circle"`） */
   seatShape?: "rounded-rect" | "circle";
+  /** 可选原生选中态样式（`0.51.0+`，`"fill"` / `"inset"` 与座位同尺寸且保留快路径） */
+  seatSelection?: {
+    mode?: "outline" | "fill" | "inset";
+    fill?: string;
+    stroke?: string;
+    iconColor?: string;
+    strokeWidth?: number;
+  };
 }
 
 /**
@@ -124,6 +132,7 @@ export function createDisabledSeatTheme(
       : {}),
     seat: {
       ...(options?.seatShape ? { shape: options.seatShape } : {}),
+      ...(options?.seatSelection ? { selection: options.seatSelection } : {}),
       disabled: {
         color,
         strike: true,

@@ -961,3 +961,79 @@ const { sameRing, reshapeFan } = await import("@itagan/venue-engine/core");
     "SDK 0.50.0 transaction CONFLICT, wide fan (>150 cols), frozen history, and single-mirror polygonPoints verified",
   );
 }
+
+// 0.51.0 regressions: REQ-038 block lock + BUG-006 offset locked linked fill isolation
+{
+  const { block } = await import("@itagan/venue-engine/layout");
+  const plan51 = {
+    version: 1,
+    id: "p51",
+    name: "0.51 锁定测试",
+    metersPerUnit: 0.03,
+    bands: [{ id: "0", name: "普通", color: "#3b82f6" }],
+    areas: [
+      {
+        id: "a1",
+        name: "一层",
+        elevation: 0,
+        blocks: [
+          block("rows", "自由排", 0, 0, "0", { id: "b-free", rows: 2, cols: 3 }),
+          block("boundary", "关联边界", 0, 240, "0", {
+            id: "b-bound",
+            w: 300,
+            h: 160,
+          }),
+          block("rows", "锁定关联排", 0, 270, "0", {
+            id: "b-linked-locked",
+            boundaryId: "b-bound",
+            locked: true,
+            rows: 2,
+            cols: 4,
+          }),
+        ],
+      },
+    ],
+  };
+  const ed51 = createEditor(plan51);
+  assert.equal(ed51.isLocked("b-free"), false);
+  assert.equal(ed51.isLocked("b-linked-locked"), true);
+
+  // selectAll must skip locked blocks and boundaries linked to locked blocks
+  ed51.selectAll();
+  assert.deepEqual(ed51.ids.value, ["b-free"]);
+
+  // BUG-006: editing unrelated free block must succeed even when linked locked block is offset from boundary center
+  ed51.execute([{ op: "lock", blockId: "b-free", value: true }]);
+  assert.equal(ed51.isLocked("b-free"), true);
+  ed51.undo();
+  assert.equal(ed51.isLocked("b-free"), false);
+  ed51.redo();
+  assert.equal(ed51.isLocked("b-free"), true);
+
+  // Mixed selection nudge & remove must skip locked blocks
+  ed51.execute([{ op: "lock", blockId: "b-free", value: false }]);
+  ed51.select(["b-free", "b-linked-locked"]);
+  const freeBefore = ed51.getBlock("b-free");
+  const lockedBefore = ed51.getBlock("b-linked-locked");
+  ed51.nudge(10, 5);
+  assert.equal(ed51.getBlock("b-free").x, freeBefore.x + 10);
+  assert.equal(ed51.getBlock("b-free").y, freeBefore.y + 5);
+  assert.equal(ed51.getBlock("b-linked-locked").x, lockedBefore.x);
+  assert.equal(ed51.getBlock("b-linked-locked").y, lockedBefore.y);
+
+  ed51.remove();
+  assert.equal(ed51.getBlock("b-free"), undefined);
+  assert.equal(ed51.getBlock("b-linked-locked")?.locked, true);
+
+  // JSON round-trip preserves Block.locked
+  const exported = JSON.parse(JSON.stringify(ed51.exportPlan()));
+  const roundTripLocked = exported.areas[0].blocks.find(
+    (b) => b.id === "b-linked-locked",
+  );
+  assert.equal(roundTripLocked?.locked, true);
+
+  ed51.destroy();
+  console.log(
+    "SDK 0.51.0 block lock, selectAll, mixed nudge/remove, JSON round-trip, and BUG-006 regression verified",
+  );
+}

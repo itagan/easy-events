@@ -13,7 +13,11 @@ import {
 } from "@ep/scenarios/overlays";
 import { createViewerLabels } from "../../../../config/viewer-budget";
 import { resolveDisabledSeatColor } from "../../../../config/seat-status";
-import { createSeatSkinHooks, resolveSeatSkin } from "./seatSkins";
+import {
+  createSeatSkinHooks,
+  getSeatSelectionTheme,
+  resolveSeatSkin,
+} from "./seatSkins";
 import {
   buildInitialSeatOverlays,
   buildSeatOverlayIndex,
@@ -92,6 +96,7 @@ export function attachMap(
   let appliedImages: PaintState["underlayImages"];
   let appliedDisabledColor: string | undefined;
   let appliedSeatShape: "rounded-rect" | "circle" | undefined;
+  let appliedSeatSelection: ReturnType<typeof getSeatSelectionTheme>;
   /** 缓存已同步的耦合席位集合引用，避免选座与库存更新时反复全量扫描 doc.seats */
   let appliedCoupleSeatIds: PaintState["coupleSeatIds"];
   /** 标记 seatOverlays 是否已完成首次全量同步 */
@@ -167,6 +172,7 @@ export function attachMap(
           createDisabledSeatTheme(nextDisabledColor, {
             seatNumberRotation: "seat",
             seatShape: appliedSeatShape,
+            seatSelection: appliedSeatSelection,
           }),
         );
       }
@@ -287,6 +293,8 @@ export function attachMap(
     );
     const seatShape = seatSkin === "circle" ? "circle" : undefined;
     appliedSeatShape = seatShape;
+    const seatSelection = getSeatSelectionTheme(seatSkin);
+    appliedSeatSelection = seatSelection;
     const renderHooks = createSeatSkinHooks(seatSkin);
     const initialDisabledColor = resolveDisabledThemeColor(state.palette);
     appliedDisabledColor = initialDisabledColor;
@@ -299,6 +307,7 @@ export function attachMap(
       theme: createDisabledSeatTheme(initialDisabledColor, {
         seatNumberRotation: "seat",
         seatShape,
+        seatSelection,
       }),
       lod: {
         deferDetailDuringTransition: true,

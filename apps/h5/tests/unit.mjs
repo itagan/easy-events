@@ -788,6 +788,7 @@ await run();
   const {
     CONCERT_ARMCHAIR_MAX_SEATS,
     createSeatSkinHooks,
+    getSeatSelectionTheme,
     resolveSeatSkin,
     rotatedRoundedRect,
   } = await import("../src/map/seatSkins.ts");
@@ -803,11 +804,32 @@ await run();
   assert.equal(resolveSeatSkin("concert", "?skin=solid", 500), "solid");
   assert.equal(resolveSeatSkin("theater", "?skin=armchair", 500), "armchair");
   assert.equal(createSeatSkinHooks("solid"), undefined);
-  const circleHooks = createSeatSkinHooks("circle");
-  assert.ok(circleHooks?.drawSelection, "circle 应覆盖 drawSelection 以避免 SDK 默认外扩描边导致选中变大");
-  assert.equal(circleHooks?.drawSeat, undefined, "circle 未选中态应继续复用 SDK 原生圆形快路径");
+  assert.equal(
+    createSeatSkinHooks("circle"),
+    undefined,
+    "circle 应改走 SDK 0.51.0 原生 theme.seat.selection，保持 rowRaster 快路径",
+  );
+  assert.deepEqual(getSeatSelectionTheme("circle"), {
+    mode: "fill",
+    fill: "#10b981",
+    iconColor: "#ffffff",
+  });
+  assert.equal(getSeatSelectionTheme("solid"), undefined);
+  assert.equal(getSeatSelectionTheme("hollow"), undefined);
+  assert.equal(getSeatSelectionTheme("armchair"), undefined);
   assert.ok(createSeatSkinHooks("hollow")?.drawSeat);
   assert.ok(createSeatSkinHooks("armchair")?.drawSeat);
+  assert.deepEqual(
+    createDisabledSeatTheme("#64748b", {
+      seatShape: "circle",
+      seatSelection: getSeatSelectionTheme("circle"),
+    }).seat.selection,
+    {
+      mode: "fill",
+      fill: "#10b981",
+      iconColor: "#ffffff",
+    },
+  );
   assert.equal(
     createDisabledSeatTheme("#64748b", { seatShape: "circle" }).seat.shape,
     "circle",

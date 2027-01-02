@@ -279,9 +279,35 @@ function isMutedSeatColor(hex: string): boolean {
 }
 
 /**
+ * 返回指定皮肤对应的 SDK `0.51.0+` 原生 `theme.seat.selection` 配置。
+ * - `circle` 与 `solid` 使用原生 `mode: "fill"`，保持选中后座位外径不变大且完整保留 `rowRaster` 快路径。
+ * - `hollow` 与 `armchair` 由各自自定义 `drawSelection` 钩子接管，返回 `undefined`。
+ *
+ * @param skin 目标座位皮肤 ID
+ * @returns 可直接传给 `theme.seat.selection` 的配置对象
+ */
+export function getSeatSelectionTheme(skin: SeatSkinId):
+  | {
+      mode: "outline" | "fill" | "inset";
+      fill?: string;
+      stroke?: string;
+      iconColor?: string;
+      strokeWidth?: number;
+    }
+  | undefined {
+  if (skin === "circle") {
+    return {
+      mode: "fill",
+      fill: "#10b981",
+      iconColor: "#ffffff",
+    };
+  }
+  return undefined;
+}
+
+/**
  * 根据皮肤 ID 生成 SDK 原生 `ViewerRenderHooks`。
- * - `solid` 返回 `undefined`，直接复用 SDK 内置实心矩形与最高性能栅格化快路径。
- * - `circle` 仅覆盖 `drawSelection`（与 SDK 原生圆同半径 `14.8 / 2`，消除默认 `size + 1.2 + stroke 2` 外扩导致的“选中变大”）。
+ * - `solid` 与 `circle` 返回 `undefined`，直接复用 SDK 内置实心形状与原生 `theme.seat.selection`（保留最高性能 `rowRaster` 栅格化快路径）。
  * - `hollow` 将未选描边内缩半个线宽，确保未选与选中态外框像素尺寸完全一致。
  * - `armchair` 同步白底浅灰细描边不可用态与深棕对勾选中态，消除尺寸跳变。
  *
@@ -291,20 +317,7 @@ function isMutedSeatColor(hex: string): boolean {
 export function createSeatSkinHooks(
   skin: SeatSkinId,
 ): Pick<ViewerRenderHooks, "drawSeat" | "drawSeatCanvas" | "drawSelection"> | undefined {
-  if (skin === "solid") return undefined;
-
-  if (skin === "circle") {
-    const r = DEFAULT_SEAT_SIZE / 2;
-    return {
-      drawSelection({ seat, alpha, graphics }) {
-        graphics
-          .circle(seat.x, seat.y, r)
-          .fill({ color: "#10b981", alpha: Math.max(alpha, 0.98) });
-        drawCheckmarkPixi(graphics, seat.x, seat.y, seat.angle);
-        return true;
-      },
-    };
-  }
+  if (skin === "solid" || skin === "circle") return undefined;
 
   if (skin === "hollow") {
     const size = DEFAULT_SEAT_SIZE - 0.6;
