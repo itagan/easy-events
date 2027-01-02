@@ -847,3 +847,20 @@ await run();
 
   console.log("H5 overlays, seatSkins, ZoneOverview projection, disabledSeatColor & storage boundary checks passed");
 }
+
+{
+  // Sold vs unsellable seats must render distinguishably
+  const { classifySeatTone, armchairColors } = await import("../src/map/seatSkins.ts");
+  const { SEAT_SOLD_COLOR, SEAT_RESERVED_COLOR } = await import("../src/map/seatStatusColors.ts");
+  assert.equal(classifySeatTone(SEAT_SOLD_COLOR, false), "sold");
+  assert.equal(classifySeatTone(SEAT_RESERVED_COLOR, false), "unsellable");
+  assert.equal(classifySeatTone("#cbd5e1", true), "unsellable");
+  assert.equal(classifySeatTone(SEAT_SOLD_COLOR, true), "unsellable");
+  assert.equal(classifySeatTone("#e5e7eb", false), "muted");
+  assert.equal(classifySeatTone("#10b981", false), "active");
+  const sold = armchairColors("sold", SEAT_SOLD_COLOR);
+  const unsellable = armchairColors("unsellable", SEAT_RESERVED_COLOR);
+  assert.notEqual(sold.fill, unsellable.fill, "sold is filled, unsellable is hollow");
+  assert.equal(unsellable.fill, "#ffffff");
+  console.log("H5 sold vs unsellable seat tone checks passed");
+}

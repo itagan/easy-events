@@ -1,4 +1,5 @@
 import { createInventoryRefresh } from "./inventoryRefresh";
+import { SEAT_RESERVED_COLOR, SEAT_SOLD_COLOR } from "../map/seatStatusColors";
 import {
   DEFAULT_DISABLED_SEAT_COLOR,
   resolveDisabledSeatColor,
@@ -56,10 +57,10 @@ function generateUuid(): string {
 }
 
 export const INVENTORY_STYLE_PALETTE = [
-  { id: "__sold", color: "#d1d5db" },
+  { id: "__sold", color: SEAT_SOLD_COLOR },
   { id: "__disabled", color: DEFAULT_DISABLED_SEAT_COLOR },
   { id: "__locked", color: "#fca5a5" },
-  { id: "__reserved", color: "#9ca3af" },
+  { id: "__reserved", color: SEAT_RESERVED_COLOR },
   { id: "__dimmed", color: "#e5e7eb" },
   { id: "__conflict", color: "#ef4444" },
   { id: "__standing_picked", color: "#ff3b5c" },

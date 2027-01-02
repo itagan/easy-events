@@ -1,5 +1,6 @@
 import type { ViewerRenderHooks } from "@itagan/venue-engine/profiles";
 import type { Graphics } from "pixi.js";
+import { SEAT_RESERVED_COLOR, SEAT_SOLD_COLOR } from "./seatStatusColors";
 
 /**
  * H5 选座端内置的四种座位绘制风格：
@@ -279,6 +280,58 @@ function isMutedSeatColor(hex: string): boolean {
 }
 
 /**
+ * 座位色调分类：
+ * - `sold`：已售出（实心浅灰）
+ * - `unsellable`：物理禁用或暂不可售（空心灰 + 斜杠）
+ * - `muted`：筛选弱化等其他低饱和灰态（空心浅灰，无标记）
+ * - `active`：可选或其他彩色状态
+ */
+export type SeatTone = "sold" | "unsellable" | "muted" | "active";
+
+/**
+ * 依据座位禁用标记与当前着色判定其色调分类，使"已售出"与"不可售"在画布上可一眼区分。
+ *
+ * @param color 当前解析后的座位颜色
+ * @param disabled 座位是否为物理禁用席
+ * @returns 色调分类
+ */
+export function classifySeatTone(color: string, disabled?: boolean): SeatTone {
+  if (disabled) return "unsellable";
+  const key = color.trim().toLowerCase();
+  if (key === SEAT_SOLD_COLOR) return "sold";
+  if (key === SEAT_RESERVED_COLOR) return "unsellable";
+  return isMutedSeatColor(color) ? "muted" : "active";
+}
+
+/** 不可售斜杠标记颜色 */
+const UNSELLABLE_MARK_COLOR = "#6b7280";
+/** 不可售座位描边色 */
+const UNSELLABLE_STROKE_COLOR = "#9ca3af";
+/** 已售出座位填充色 */
+const SOLD_FILL_COLOR = "#d1d5db";
+/** 已售出座位描边色 */
+const SOLD_STROKE_COLOR = "#b8bec9";
+
+/**
+ * 扶手椅皮肤按色调分类解析填充与描边色：已售为实心浅灰，不可售为白底灰描边（另加斜杠），弱化为白底浅灰描边。
+ *
+ * @param tone 座位色调分类
+ * @param color 当前座位着色
+ * @returns 填充色与描边色
+ */
+export function armchairColors(
+  tone: SeatTone,
+  color: string,
+): { fill: string; stroke: string } {
+  if (tone === "sold") return { fill: SOLD_FILL_COLOR, stroke: SOLD_STROKE_COLOR };
+  if (tone === "unsellable") {
+    return { fill: "#ffffff", stroke: UNSELLABLE_STROKE_COLOR };
+  }
+  if (tone === "muted") return { fill: "#ffffff", stroke: "#d1d5db" };
+  return { fill: color, stroke: darkenHex(color, 0.72) };
+}
+
+/**
  * 返回指定皮肤对应的 SDK `0.51.0+` 原生 `theme.seat.selection` 配置。
  * - `circle` 与 `solid` 使用原生 `mode: "fill"`，保持选中后座位外径不变大且完整保留 `rowRaster` 快路径。
  * - `hollow` 与 `armchair` 由各自自定义 `drawSelection` 钩子接管，返回 `undefined`。
@@ -328,8 +381,15 @@ export function createSeatSkinHooks(
     return {
       drawSeat({ seat, selected, color, alpha, graphics }) {
         if (selected) return true;
-        const fill = seat.disabled ? "#f1f5f9" : "#ffffff";
-        const stroke = seat.disabled ? "#cbd5e1" : color;
+        const tone = classifySeatTone(color, seat.disabled);
+        const fill =
+          tone === "sold" ? SOLD_FILL_COLOR : "#ffffff";
+        const stroke =
+          tone === "sold"
+            ? SOLD_STROKE_COLOR
+            : tone === "unsellable"
+              ? UNSELLABLE_STROKE_COLOR
+              : color;
         drawRoundedRectPixi(
           graphics,
           seat.x,
@@ -343,13 +403,13 @@ export function createSeatSkinHooks(
           strokeWidth,
           alpha,
         );
-        if (seat.disabled) {
+        if (tone === "unsellable") {
           const [x1, y1] = toWorld(seat.x, seat.y, seat.angle, -4.5, 4.5);
           const [x2, y2] = toWorld(seat.x, seat.y, seat.angle, 4.5, -4.5);
           graphics
             .moveTo(x1, y1)
             .lineTo(x2, y2)
-            .stroke({ color: "#94a3b8", width: 1.15, alpha });
+            .stroke({ color: UNSELLABLE_MARK_COLOR, width: 1.3, alpha });
         }
         return true;
       },
@@ -372,8 +432,14 @@ export function createSeatSkinHooks(
         ctx.translate(seat.x, seat.y);
         if (seat.angle) ctx.rotate((seat.angle * Math.PI) / 180);
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = seat.disabled ? "#f1f5f9" : "#ffffff";
-        ctx.strokeStyle = seat.disabled ? "#cbd5e1" : color;
+        const tone = classifySeatTone(color, seat.disabled);
+        ctx.fillStyle = tone === "sold" ? SOLD_FILL_COLOR : "#ffffff";
+        ctx.strokeStyle =
+          tone === "sold"
+            ? SOLD_STROKE_COLOR
+            : tone === "unsellable"
+              ? UNSELLABLE_STROKE_COLOR
+              : color;
         ctx.lineWidth = strokeWidth;
         traceRoundedRectCanvas(
           ctx,
@@ -385,12 +451,12 @@ export function createSeatSkinHooks(
         );
         ctx.fill();
         ctx.stroke();
-        if (seat.disabled) {
+        if (tone === "unsellable") {
           ctx.beginPath();
           ctx.moveTo(-4.5, 4.5);
           ctx.lineTo(4.5, -4.5);
-          ctx.strokeStyle = "#94a3b8";
-          ctx.lineWidth = 1.15;
+          ctx.strokeStyle = UNSELLABLE_MARK_COLOR;
+          ctx.lineWidth = 1.3;
           ctx.stroke();
         }
         ctx.restore();
@@ -403,17 +469,16 @@ export function createSeatSkinHooks(
   return {
     drawSeat({ seat, selected, color, alpha, graphics }) {
       if (selected) return true;
-      const muted = Boolean(seat.disabled) || isMutedSeatColor(color);
-      const fill = seat.disabled ? "#f8fafc" : muted ? "#ffffff" : color;
-      const stroke = muted ? "#d1d5db" : darkenHex(color, 0.72);
+      const tone = classifySeatTone(color, seat.disabled);
+      const { fill, stroke } = armchairColors(tone, color);
       drawArmchairPixi(graphics, seat.x, seat.y, seat.angle, fill, stroke, alpha);
-      if (seat.disabled) {
+      if (tone === "unsellable") {
         const [x1, y1] = toWorld(seat.x, seat.y, seat.angle, -4.2, 4.2);
         const [x2, y2] = toWorld(seat.x, seat.y, seat.angle, 4.2, -4.2);
         graphics
           .moveTo(x1, y1)
           .lineTo(x2, y2)
-          .stroke({ color: "#94a3b8", width: 1.15, alpha });
+          .stroke({ color: UNSELLABLE_MARK_COLOR, width: 1.4, alpha });
       }
       return true;
     },
@@ -435,16 +500,15 @@ export function createSeatSkinHooks(
       ctx.translate(seat.x, seat.y);
       if (seat.angle) ctx.rotate((seat.angle * Math.PI) / 180);
       ctx.globalAlpha = alpha;
-      const muted = Boolean(seat.disabled) || isMutedSeatColor(color);
-      const fill = seat.disabled ? "#f8fafc" : muted ? "#ffffff" : color;
-      const stroke = muted ? "#d1d5db" : darkenHex(color, 0.72);
+      const tone = classifySeatTone(color, seat.disabled);
+      const { fill, stroke } = armchairColors(tone, color);
       drawArmchairCanvas(ctx, fill, stroke);
-      if (seat.disabled) {
+      if (tone === "unsellable") {
         ctx.beginPath();
         ctx.moveTo(-4.2, 4.2);
         ctx.lineTo(4.2, -4.2);
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 1.15;
+        ctx.strokeStyle = UNSELLABLE_MARK_COLOR;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
       ctx.restore();
