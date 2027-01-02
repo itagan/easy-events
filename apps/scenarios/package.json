@@ -5,6 +5,7 @@
   "exports": {
     "./performance": "./performance.ts",
     "./envelope": "./envelope.ts",
+    "./overlays": "./overlays.ts",
     "./sightlines": "./sightlines.ts",
     "./meeting": "./meeting.ts",
     "./templates": "./templates.ts",

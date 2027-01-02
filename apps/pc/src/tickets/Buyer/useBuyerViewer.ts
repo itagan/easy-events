@@ -12,19 +12,38 @@ import {
   type SeatVisualState,
 } from "@itagan/venue-engine";
 import {
-  computeFloorEnvelope,
   resolveFloorEnvelopeConfig,
   type FloorEnvelopeConfig,
 } from "@ep/scenarios/envelope";
 import {
-  resolveEffectiveSceneMode,
-  resolveSweetSpotGuide,
-  type CinemaSweetSpotGuide,
-} from "@ep/scenarios/performance";
+  collectCinemaGuidesByFloor,
+  createDisabledSeatTheme,
+  drawCinemaGuideLayer,
+  drawFloorEnvelopeLayer,
+  type CinemaGuideVisualDefaults,
+  type DashedPolygonDrawer,
+  type OverlayGraphics,
+} from "@ep/scenarios/overlays";
 import { resolveDisabledSeatColor } from "../../../../../config/seat-status";
 import { createViewerLabels } from "../../../../../config/viewer-budget";
 import type { Item, Place, Show } from "../sales";
 import type { Stock } from "../stock";
+
+/** PC 购票试选端影院引导层默认配色与线宽 */
+const PC_CINEMA_GUIDE_DEFAULTS: CinemaGuideVisualDefaults = {
+  axisColor: "#0d9488",
+  axisWidth: 1.4,
+  axisAlpha: 0.42,
+  axisDashPx: 7,
+  axisGapPx: 5,
+  zoneFill: "#f59e0b",
+  zoneFillAlpha: 0.055,
+  zoneStroke: "#d97706",
+  zoneStrokeWidth: 1.5,
+  zoneStrokeAlpha: 0.52,
+  zoneDashPx: 8,
+  zoneGapPx: 5,
+};
 
 /**
  * 购票试选查看器组合式逻辑的依赖参数。
@@ -51,37 +70,6 @@ export interface UseBuyerViewerOptions {
 }
 
 /**
- * 在 Pixi Graphics 上绘制开放的两点世界坐标虚线线段（闭合多边形直接复用 SDK drawDashedPolygon）。
- *
- * @param g Pixi Graphics 实例
- * @param a 起点（绘制单位）
- * @param b 终点（绘制单位）
- * @param dashLen 虚线实线段长度
- * @param gapLen 虚线间隔长度
- */
-function drawDashedLine(
-  g: Graphics,
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  dashLen: number,
-  gapLen: number,
-): void {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy);
-  if (len <= 1e-4) return;
-  const ux = dx / len;
-  const uy = dy / len;
-  for (let t = 0; t < len; t += dashLen + gapLen) {
-    const end = Math.min(len, t + dashLen);
-    g.moveTo(a.x + ux * t, a.y + uy * t).lineTo(
-      a.x + ux * end,
-      a.y + uy * end,
-    );
-  }
-}
-
-/**
  * 封装 PC 购票试选端 PixiJS 查看器的实例管理、增量着色、SeatOverlay 角标、银幕黄金区引导层与固定排号条同步。
  *
  * @param options 查看器所需的场馆、场次、库存与选区依赖
@@ -94,38 +82,10 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   );
 
   /** 按楼层缓存影院银幕中轴线与黄金观影区几何数据 */
-  const cinemaGuidesByFloor = new Map<string, CinemaSweetSpotGuide>();
-  for (const floor of doc.floors) {
-    const floorObjects = doc.entities
-      .filter((e) => e.floorId === floor.id)
-      .map((e) => ({
-        id: e.id,
-        kind: e.kind,
-        name: e.name,
-        objectType: e.appearance?.objectType,
-        x: e.position.x,
-        z: e.position.z,
-        w: e.width,
-        h: e.depth,
-        rotation: e.rotation,
-      }));
-    const effective = resolveEffectiveSceneMode(
-      options.show.sceneMode,
-      floorObjects,
-    );
-    if (effective !== "cinema") continue;
-    const seatPts = doc.seats
-      .filter((s) => s.floorId === floor.id)
-      .map((s) => ({ x: s.position.x, z: s.position.z }));
-    const guide = resolveSweetSpotGuide(
-      floor.id,
-      doc.features,
-      floorObjects,
-      seatPts,
-      doc.entities,
-    );
-    if (guide) cinemaGuidesByFloor.set(floor.id, guide);
-  }
+  const cinemaGuidesByFloor = collectCinemaGuidesByFloor(
+    doc,
+    options.show.sceneMode,
+  );
 
   /** PixiJS 场馆查看器实例 */
   const scene = createSceneViewer(doc, {
@@ -135,15 +95,7 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
       deferDetailDuringTransition: true,
       seatLabelPolicy: "settle",
     },
-    theme: {
-      seat: {
-        disabled: {
-          color: disabledSeatColor,
-          strike: true,
-          showNote: false,
-        },
-      },
-    },
+    theme: createDisabledSeatTheme(disabledSeatColor),
     overlayLabelMode: "none",
     labels: createViewerLabels("购票试选场馆画布"),
   });
@@ -164,24 +116,15 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
           envGfx = new Graphics();
           container.addChild(envGfx);
         }
-        envGfx.clear();
         const pts = doc.seats
           .filter((s) => s.floorId === frame.floorId)
           .map((s) => ({ x: s.position.x, z: s.position.z }));
-        const poly = computeFloorEnvelope(pts, envConfig);
-        if (poly.length < 3) return;
-        const drawn = poly.map((p) => frame.toDraw(p.x, p.z));
-        envGfx.moveTo(drawn[0].x, drawn[0].y);
-        for (let i = 1; i < drawn.length; i++) {
-          envGfx.lineTo(drawn[i].x, drawn[i].y);
-        }
-        envGfx.closePath();
-        envGfx.fill({ color: envConfig.fill, alpha: 0.92 });
-        envGfx.stroke({
-          color: envConfig.stroke,
-          width: frame.worldStrokeWidth(envConfig.strokeWidth),
-          alpha: 0.95,
-        });
+        drawFloorEnvelopeLayer(
+          envGfx as unknown as OverlayGraphics,
+          frame,
+          pts,
+          envConfig,
+        );
       },
     });
   }
@@ -191,79 +134,19 @@ export function useBuyerViewer(options: UseBuyerViewerOptions) {
   scene.registerLayer("cinema-guides", {
     before: "venue",
     draw(container, frame) {
-      hasCinemaGuide.value = cinemaGuidesByFloor.has(frame.floorId);
+      const guide = cinemaGuidesByFloor.get(frame.floorId);
+      hasCinemaGuide.value = !!guide;
       if (!guideGraphics || guideGraphics.destroyed) {
         guideGraphics = new Graphics();
         container.addChild(guideGraphics);
       }
-      guideGraphics.clear();
-      const guide = cinemaGuidesByFloor.get(frame.floorId);
-      if (!guide) return;
-      /** 1. 银幕中轴虚线 */
-      const p0 = frame.toDraw(guide.screenCenter.x, guide.screenCenter.z);
-      const p1 = frame.toDraw(guide.axisEnd.x, guide.axisEnd.z);
-      drawDashedLine(
-        guideGraphics,
-        p0,
-        p1,
-        frame.worldStrokeWidth(7),
-        frame.worldStrokeWidth(5),
+      drawCinemaGuideLayer(
+        guideGraphics as unknown as OverlayGraphics,
+        frame,
+        guide,
+        drawDashedPolygon as unknown as DashedPolygonDrawer,
+        PC_CINEMA_GUIDE_DEFAULTS,
       );
-      guideGraphics.stroke({
-        color: "#0d9488",
-        width: frame.worldStrokeWidth(1.4),
-        alpha: 0.42,
-      });
-
-      /** 2. 黄金观影区虚线多边形（支持任意不规则多边形或自动推算矩形） */
-      const [dMin, dMax] = guide.sweetDepthRange;
-      const hw = guide.sweetHalfWidth;
-      const corner = (depth: number, lat: number) =>
-        frame.toDraw(
-          guide.screenCenter.x +
-            guide.depthAxis.x * depth +
-            guide.lateralAxis.x * lat,
-          guide.screenCenter.z +
-            guide.depthAxis.z * depth +
-            guide.lateralAxis.z * lat,
-        );
-      const rect = guide.polygon?.length
-        ? guide.polygon.map((p) => frame.toDraw(p.x, p.z))
-        : [
-            corner(dMin, -hw),
-            corner(dMin, hw),
-            corner(dMax, hw),
-            corner(dMax, -hw),
-          ];
-      guideGraphics.moveTo(rect[0].x, rect[0].y);
-      for (let i = 1; i < rect.length; i++) {
-        guideGraphics.lineTo(rect[i].x, rect[i].y);
-      }
-      guideGraphics.closePath();
-      const st = guide.style;
-      guideGraphics.fill({
-        color: st?.fill ?? "#f59e0b",
-        alpha: st?.fillAlpha ?? 0.055,
-      });
-      if (st?.dashed === false) {
-        guideGraphics.stroke({
-          color: st?.stroke ?? "#d97706",
-          width: frame.worldStrokeWidth(st?.strokeWidth ?? 1.5),
-          alpha: st?.strokeAlpha ?? 0.52,
-        });
-      } else {
-        drawDashedPolygon(
-          guideGraphics,
-          rect,
-          frame.worldStrokeWidth(st?.dashPx ?? 8),
-          frame.worldStrokeWidth(st?.gapPx ?? 5),
-        );
-        guideGraphics.stroke({
-          color: st?.stroke ?? "#d97706",
-          width: frame.worldStrokeWidth(st?.strokeWidth ?? 1.5),
-          alpha: st?.strokeAlpha ?? 0.52,
-        });
-      }
     },
   });
 
