@@ -173,7 +173,9 @@ export function createHttpBuyerApi(options: HttpAdapterOptions): BuyerApi {
         onStatus?.(false);
         return () => {};
       }
-      const url = `${base}/shows/${encodeURIComponent(showId)}/events`;
+      const token = options.getToken?.()?.trim();
+      const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+      const url = `${base}/shows/${encodeURIComponent(showId)}/events${qs}`;
       const es = new EventSource(url);
       es.addEventListener("connected", () => onStatus?.(true));
       es.addEventListener("inventory", (raw) => {

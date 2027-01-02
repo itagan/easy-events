@@ -7,6 +7,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let pool: Pool | null = null;
 
+const SWEEP_CHUNK_SIZE = 500;
+
 /**
  * 获取或懒初始化 MySQL 连接池单例。
  *
@@ -20,14 +22,25 @@ export function getPool(): Pool {
         "DATABASE_URL is not set. Copy apps/server/.env.example to apps/server/.env and configure MySQL credentials.",
       );
     }
+    const maxConn = Number(process.env.DB_CONNECTION_LIMIT || 20);
     pool = mysql.createPool({
       uri: url,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: Number.isInteger(maxConn) && maxConn > 0 ? maxConn : 20,
       timezone: "Z",
     });
   }
   return pool;
+}
+
+/**
+ * 关闭 MySQL 连接池并清空单例引用（用于优雅停机）。
+ */
+export async function closePool(): Promise<void> {
+  if (!pool) return;
+  const active = pool;
+  pool = null;
+  await active.end();
 }
 
 /**
@@ -82,6 +95,18 @@ export interface LockRow extends RowDataPacket {
 }
 
 /**
+ * 过期锁回收结果（供事务提交后精确广播 `RELEASED` SSE 事件）。
+ */
+export interface SweepExpiredLocksResult {
+  /** 本次实际清理的过期锁数量 */
+  sweptCount: number;
+  /** 被释放库存的去重 `placeId` 列表 */
+  placeIds: string[];
+  /** 若发生清理且递增了版本号，则返回新的 `stock_version` */
+  stockVersion?: number;
+}
+
+/**
  * 兼容 MySQL JSON 列已解析对象或原始 JSON 字符串两种形态的安全解析函数。
  *
  * @param v 数据库字段值
@@ -92,12 +117,37 @@ export function parseJson<T>(v: unknown): T {
 }
 
 /**
- * Releases expired, unconsumed locks inside an existing transaction and increments stock_version.
+ * 无锁快速探测指定场次是否存在已过期的未消费临时锁（用于读接口免锁快路径）。
+ *
+ * @param db 连接池或事务连接
+ * @param showId 场次唯一 ID
+ * @returns 存在过期锁返回 `true`
+ */
+export async function hasExpiredLocks(
+  db: Pool | PoolConnection,
+  showId: string,
+): Promise<boolean> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT 1 FROM locks
+     WHERE show_id = ? AND consumed = 0 AND expires_at <= UTC_TIMESTAMP(3)
+     LIMIT 1`,
+    [showId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * 在已持有 `shows` 行锁的事务内批量回收过期未消费锁，消除逐锁逐席 N+1 更新，
+ * 并返回被释放的 `placeId` 与递增后的 `stockVersion` 以便提交后广播 SSE 事件。
+ *
+ * @param conn 事务连接
+ * @param showId 场次唯一 ID
+ * @returns 回收统计与受影响位置明细
  */
 export async function sweepExpiredLocks(
   conn: PoolConnection,
   showId: string,
-): Promise<number> {
+): Promise<SweepExpiredLocksResult> {
   const [expired] = await conn.query<LockRow[]>(
     `SELECT lock_id, show_id, items_json
      FROM locks
@@ -105,25 +155,60 @@ export async function sweepExpiredLocks(
      FOR UPDATE`,
     [showId],
   );
-  if (!expired.length) return 0;
+  if (!expired.length) {
+    return { sweptCount: 0, placeIds: [] };
+  }
 
+  const releaseQtyByPlace = new Map<string, number>();
+  const lockIds: string[] = [];
   for (const lock of expired) {
+    lockIds.push(String(lock.lock_id));
     const items = parseJson<{ placeId: string; qty: number }[]>(lock.items_json);
-    const sorted = [...items].sort((a, b) => a.placeId.localeCompare(b.placeId));
-    for (const item of sorted) {
-      await conn.query(
-        `UPDATE inventory_places
-         SET locked = GREATEST(0, locked - ?)
-         WHERE show_id = ? AND place_id = ?`,
-        [item.qty, showId, item.placeId],
+    for (const item of items) {
+      const qty = Number(item.qty) || 0;
+      if (qty <= 0) continue;
+      releaseQtyByPlace.set(
+        item.placeId,
+        (releaseQtyByPlace.get(item.placeId) ?? 0) + qty,
       );
     }
-    await conn.query(`DELETE FROM locks WHERE lock_id = ?`, [lock.lock_id]);
+  }
+
+  const sortedPlaceIds = [...releaseQtyByPlace.keys()].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  for (let i = 0; i < sortedPlaceIds.length; i += SWEEP_CHUNK_SIZE) {
+    const batch = sortedPlaceIds.slice(i, i + SWEEP_CHUNK_SIZE);
+    const whenClauses = batch.map(() => "WHEN ? THEN ?").join(" ");
+    const whenParams: (string | number)[] = [];
+    for (const pid of batch) {
+      whenParams.push(pid, releaseQtyByPlace.get(pid)!);
+    }
+    const placeholders = batch.map(() => "?").join(",");
+    await conn.query(
+      `UPDATE inventory_places
+       SET locked = GREATEST(0, locked - CASE place_id ${whenClauses} ELSE 0 END)
+       WHERE show_id = ? AND place_id IN (${placeholders})`,
+      [...whenParams, showId, ...batch],
+    );
+  }
+
+  for (let i = 0; i < lockIds.length; i += SWEEP_CHUNK_SIZE) {
+    const batch = lockIds.slice(i, i + SWEEP_CHUNK_SIZE);
+    await conn.query(`DELETE FROM locks WHERE lock_id IN (?)`, [batch]);
   }
 
   await conn.query(
     `UPDATE shows SET stock_version = stock_version + 1 WHERE show_id = ?`,
     [showId],
   );
-  return expired.length;
+  const [verRows] = await conn.query<RowDataPacket[]>(
+    `SELECT stock_version FROM shows WHERE show_id = ?`,
+    [showId],
+  );
+  return {
+    sweptCount: expired.length,
+    placeIds: sortedPlaceIds,
+    stockVersion: verRows.length ? Number(verRows[0].stock_version) : undefined,
+  };
 }
