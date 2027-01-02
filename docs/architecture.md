@@ -25,8 +25,8 @@ flowchart TB
   Buyer --> Rules
   Viewer --> Layer["共享绘制层"]
   Renderer --> Layer
-  Adapter --> Core["@ep/venue-core"]
-  Adapter --> Renderer["@ep/venue-renderer"]
+  Adapter --> Core["@itagan/venue-engine/core"]
+  Adapter --> Renderer["@itagan/venue-engine/editor"]
   Sales --> Renderer
   Sales --> Core
   Sales --> Rules["sales.ts / stock.ts / useStock.ts"]
@@ -42,23 +42,23 @@ flowchart TB
   SDK["Vue 2.7 → VenueEditor"] --> Renderer
   SDK --> Core
   Renderer --> Core
-  Renderer --> Model["@ep/venue-model"]
+  Renderer --> Model["@itagan/venue-engine"]
   Core --> Model
-  Core --> Layout["@ep/venue-layout"]
+  Core --> Layout["@itagan/venue-engine/layout"]
   Model --> Layout
-  Layout --> Geometry["@ep/venue-geometry"]
+  Layout --> Geometry["@itagan/venue-engine/geometry"]
   Buyer --> Document["VenueDocument"]
   Document --> Viewer
   Viewer --> Geometry
-  Viewer --> Gestures["@ep/venue-interaction 手势"]
+  Viewer --> Gestures["@itagan/venue-engine 手势"]
   Renderer --> Gestures
-  Core --> Tools["@ep/venue-interaction/editor"]
+  Core --> Tools["@itagan/venue-engine/editor"]
   Tools --> Layout
   Gestures --> Geometry
   Rules --> Model
 ```
 
-箭头表示调用或使用。业务层依赖共享包，内核不引用 Vue、票价、DOM 存储或 HTTP 客户端。当前票务逻辑留在 PC，尚无独立 ticket-core 或服务端。
+箭头表示调用或使用。业务层依赖共享包，内核不引用 Vue、票价、DOM 存储或 HTTP 客户端。`@ep/server` 提供可插拔的三层解耦后端参考实现（草稿/不可变版本/场次快照与交易），共享渲染叠加层收敛在 `@ep/scenarios/overlays`。
 
 ## 从用户操作追到代码
 

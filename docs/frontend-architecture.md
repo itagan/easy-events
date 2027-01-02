@@ -36,7 +36,7 @@ flowchart TD
     H5Comp --> H5Map
   end
 
-  SDK["@itagan/venue-engine@0.9.0-local.0"]
+  SDK["@itagan/venue-engine@0.49.0 + @ep/scenarios/overlays"]
   PC --> SDK
   H5 --> SDK
 ```
@@ -48,9 +48,15 @@ flowchart TD
 | PC | `apps/pc/src/composables/useH5Export.ts` | H5 导出预检、bundle 构建、体积计算、JSON 下载与剪贴板复制 | `App.vue` + `H5ExportDialog` |
 | PC | `apps/pc/src/composables/useEditorShortcuts.ts` | 全局快捷键分发、Alt/Space 临时态、失焦恢复与离开确认 | `App.vue` |
 | PC | `apps/pc/src/composables/usePath.ts` | 自由曲线座位排的路径点编辑、实时采样与提交 | `App.vue` |
+| PC | `apps/pc/src/composables/useCanvasContextMenu.ts` | 画布右键上下文菜单定位、命中选中、删座清理空排块与动作分发 | `App.vue` |
+| PC | `apps/pc/src/composables/useSeatInspector.ts` | 单座/多座属性聚合、物理禁用、自定义标签与恢复删座 | `App.vue` + `SeatInspectorPanel` |
+| PC | `apps/pc/src/composables/useGuideAndEnvelope.ts` | 方案级禁用席颜色、楼层外轮廓与轻量引导参考区逻辑 | `App.vue` |
+| PC | `apps/pc/src/composables/useSightlineActions.ts` | 2.5D 视线遮挡分析结果选中、批量备注与改价位联动 | `App.vue` |
 | PC | `apps/pc/src/tickets/Buyer/useBuyerViewer.ts` | 试选查看器实例、调色板/席位状态增量补丁与选区高亮同步 | `Buyer.vue` 自用 |
+| H5 | `apps/h5/src/pages/Seats/useSeatSelection.ts` | 选座点击、整组专售/无障碍配对确认、票种弹窗、看台钻取、双级放大与推荐 | `Seats.vue` 自用 |
 | H5 | `apps/h5/src/pages/Seats/useInventorySync.ts` | SSE 订阅、版本断档补拉、`visibilitychange`、离线/重连与 15s 兜底轮询 | `Seats.vue` 自用 |
 | H5 | `apps/h5/src/session/useBuyer.ts` | Pinia 购票会话 Store（目录、库存、购物车、锁座与下单） | H5 全页面共享 |
+| 共享 | `apps/scenarios/overlays.ts`（`@ep/scenarios/overlays`） | 零 Pixi 运行时依赖的共享叠加层（禁用席主题、楼层包络、银幕引导区、镜像安全座坐标提取） | PC `scene.ts` / `useBuyerViewer.ts` / H5 `pixi.ts` |
 
 ## 3. 组件组织与配置抽取现状
 
@@ -66,11 +72,13 @@ flowchart TD
   - `apps/pc/src/utils/confirm.ts`（统一 Element Plus 确认框）
   - `apps/h5/src/utils/format.ts`（`formatShortTime`、`formatPlaceStatus`）
 
-## 4. 数据边界与 `@itagan/venue-engine` 0.9.0 接入要点
+## 4. 数据边界与 `@itagan/venue-engine` 0.49.0 接入要点
 
-- **数据隔离**：页面与组件禁止直接访问 `localStorage` / `sessionStorage` / `navigator.locks`，统一经由 `apps/pc/src/data/`（由 `tests/data.mjs` 自动校验），例如 H5 预览源地址偏好收口在 [preferences.ts](../apps/pc/src/data/preferences.ts)。
+- **数据隔离**：PC 与 H5 的页面、组件与 Store 均禁止直接访问 `localStorage` / `sessionStorage` / `navigator.locks`，统一经由各自 `src/data/`（PC 由 `tests/data.mjs` 校验，H5 由 `apps/h5/src/data/storage.ts` 收口并由 `apps/h5/tests/unit.mjs` 静态扫描）。
+- **PC 检查器拆分与弹窗命名**：`App.vue` 拆出 `DrawToolPanel`、`MultiSelectPanel`、`SeatInspectorPanel`、`VenueOverviewPanel` 检查器子组件；原 `tickets/Sheet.vue` 迁移至 `tickets/SheetDialog/SheetDialog.vue`。
+- **H5 首屏优化与模块拆分**：`apps/h5/src/router.ts` 启用路由级懒加载、`apps/h5/src/styles/vant.ts` 按需引入 14 个组件样式、`apps/h5/package.json` 显式声明 `pixi.js`；`map/pixi.ts` 拆出 `map/overlays.ts`（角标索引与差分）与 `map/viewport.ts`（视口快照与缩放包围盒）；`ZoneOverview` 拆出 `projection.ts` 并优先渲染 SDK `outline` / `holes` 真实多边形轮廓。
 - **SDK 枚举规范**：底层数据结构与 SDK 传参统一使用英文枚举（`linear` / `arc` / `fan` / `ellipse`、`circle` / `rect`、`circle` / `ellipse` / `racetrack`），UI 展示文案由业务层映射为中文。
-- **H5 渲染优化**：[pixi.ts](../apps/h5/src/map/pixi.ts) 启用 `renderProfile: "compact"`、`textureWarningBytes: 24 MiB`、`onTexturePressure(() => current.trimCaches())`、`isSelectableArea` 及 `@itagan/venue-engine/scene` 的 `migrateVenueDocument`（兼容 Schema v1/v2）。
+- **H5 渲染优化**：[pixi.ts](../apps/h5/src/map/pixi.ts) 启用 `renderProfile: "auto"`、`profile: "compact"`、原生禁用席主题、`isSelectableArea` 及 `@itagan/venue-engine/scene` 的 `migrateVenueDocument`（兼容 Schema v1/v2）。
 - **测试入口稳定性**：`apps/pc/src/tickets/{sales,stock,preflight}.ts`、`apps/pc/src/data/*`、`apps/h5/src/domain/{places,pricing,cart}.ts` 与 `apps/h5/src/data/*` 路径保持不变，确保全部单元测试与跨端基线测试零破坏。
 
 ## 5. 文档与注释质量现状

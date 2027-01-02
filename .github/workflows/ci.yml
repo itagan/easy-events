@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Verify documentation links
+        run: npm run test:docs
+
+      - name: Verify OpenAPI contract and mappings
+        run: npm run test:contract
+
+      - name: Run headless core, scenarios, data, HTTP, and server tests
+        run: |
+          npm run test:core
+          npm run test:scenarios
+          npm run test:data
+          npm run test:http
+          npm run test:server
+
+      - name: Build PC and H5 (Mock mode)
+        env:
+          VITE_DATA_SOURCE: mock
+        run: |
+          npm run build:pc
+          npm run build:h5
